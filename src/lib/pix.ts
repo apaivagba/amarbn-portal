@@ -2,12 +2,27 @@
  * Payload Pix (BR Code / EMV) conforme o padrão do Banco Central.
  * Gera o "copia e cola" a partir da chave Pix configurada pelo administrador.
  * A chave NUNCA é presumida a partir do CNPJ: ela vem das configurações.
+ *
+ * Correções aplicadas:
+ * - A chave é normalizada: CPF/CNPJ/telefone com pontos, barra, traço ou
+ *   espaços viram só dígitos (o Pix exige o CNPJ com 14 dígitos, sem
+ *   formatação). E-mail e chave aleatória passam intactas.
+ * - Os tamanhos dos campos e o CRC16 são calculados em bytes UTF-8 (o padrão
+ *   BR Code conta bytes, não caracteres), e o nome do beneficiário e a cidade
+ *   perdem os acentos para máxima compatibilidade com os bancos.
  */
 
+const encoder = new TextEncoder();
+
+function tamanhoBytes(valor: string): number {
+  return encoder.encode(valor).length;
+}
+
 function crc16Ccitt(payload: string): string {
+  const bytes = encoder.encode(payload);
   let crc = 0xffff;
-  for (let i = 0; i < payload.length; i++) {
-    crc ^= payload.charCodeAt(i) << 8;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
     for (let j = 0; j < 8; j++) {
       crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
     }
@@ -16,7 +31,38 @@ function crc16Ccitt(payload: string): string {
 }
 
 function campo(id: string, valor: string): string {
-  return `${id}${String(valor.length).padStart(2, '0')}${valor}`;
+  return `${id}${String(tamanhoBytes(valor)).padStart(2, '0')}${valor}`;
+}
+
+/** Remove acentos e caracteres fora do ASCII (ex.: "—" vira "-"). */
+function semAcentos(valor: string): string {
+  return valor
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[—–]/g, '-')
+    .replace(/[^\x00-\x7F]/g, '');
+}
+
+/**
+ * Normaliza a chave Pix digitada pelo administrador.
+ * CPF (11 dígitos), CNPJ (14 dígitos) e telefone passam a ter só dígitos,
+ * mesmo que tenham sido digitados com pontos, barra, traço ou espaços.
+ * E-mail e chave aleatória (UUID) não são alterados.
+ */
+export function normalizarChavePix(chave: string): string {
+  const limpa = chave.trim();
+  if (/^[+\d\s()./-]+$/.test(limpa)) {
+    const digitos = limpa.replace(/\D/g, '');
+    if (
+      digitos.length === 10 ||
+      digitos.length === 11 ||
+      digitos.length === 13 ||
+      digitos.length === 14
+    ) {
+      return digitos;
+    }
+  }
+  return limpa;
 }
 
 export interface PixDados {
@@ -29,10 +75,13 @@ export interface PixDados {
 
 /** Monta o payload BR Code completo (com CRC16) para o QR Code Pix. */
 export function gerarPayloadPix(dados: PixDados): string {
+  const chave = normalizarChavePix(dados.chave);
+  const beneficiario = semAcentos(dados.beneficiario || 'AMARBN').slice(0, 25);
+  const cidade = semAcentos(dados.cidade || 'Guarabira').slice(0, 15);
   const gui = campo('00', 'br.gov.bcb.pix');
-  const chave = campo('01', dados.chave);
+  const chaveCampo = campo('01', chave);
   const descricao = dados.txid ? campo('02', dados.txid.slice(0, 25)) : '';
-  const merchantAccount = campo('26', gui + chave + descricao);
+  const merchantAccount = campo('26', gui + chaveCampo + descricao);
   const valor = campo('54', dados.valor.toFixed(2));
   const semCrc =
     campo('00', '01') +
@@ -41,8 +90,8 @@ export function gerarPayloadPix(dados: PixDados): string {
     campo('53', '986') +
     valor +
     campo('58', 'BR') +
-    campo('59', dados.beneficiario.slice(0, 25)) +
-    campo('60', (dados.cidade || 'Guarabira').slice(0, 15)) +
+    campo('59', beneficiario) +
+    campo('60', cidade) +
     campo('62', campo('05', dados.txid.slice(0, 25))) +
     '6304';
   return semCrc + crc16Ccitt(semCrc);
