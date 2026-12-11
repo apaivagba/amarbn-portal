@@ -1,0 +1,588 @@
+import { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import { useAuth } from '../lib/auth';
+import {
+  getAssociado, getOuCriarCarteirinha, getTodasConfigs, listComunicados, listDocumentos,
+  listMensalidades, listPagamentos, listRecibos, saveAssociado,
+  type Associado, type Carteirinha, type Comunicado, type Documento,
+  type Mensalidade, type Pagamento, type Recibo,
+} from '../lib/db';
+import { requireSupabase } from '../lib/supabase';
+import { hashSenha } from '../lib/auth';
+import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf } from '../lib/format';
+import { gerarPayloadPix, gerarTxid } from '../lib/pix';
+import { gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
+import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
+
+type Aba =
+  | 'painel' | 'cadastro' | 'mensalidades' | 'pagar' | 'historico'
+  | 'recibos' | 'carteirinha' | 'documentos' | 'comunicados' | 'senha';
+
+const ABAS: { id: Aba; rotulo: string }[] = [
+  { id: 'painel', rotulo: 'Painel' },
+  { id: 'cadastro', rotulo: 'Meu cadastro' },
+  { id: 'mensalidades', rotulo: 'Minhas mensalidades' },
+  { id: 'pagar', rotulo: 'Pagar contribuição' },
+  { id: 'historico', rotulo: 'Histórico de pagamentos' },
+  { id: 'recibos', rotulo: 'Meus recibos' },
+  { id: 'carteirinha', rotulo: 'Minha carteirinha digital' },
+  { id: 'documentos', rotulo: 'Documentos' },
+  { id: 'comunicados', rotulo: 'Comunicados' },
+  { id: 'senha', rotulo: 'Alterar senha' },
+];
+
+export default function MemberArea() {
+  const { sessao } = useAuth();
+  const [aba, setAba] = useState<Aba>('painel');
+  const [associado, setAssociado] = useState<Associado | null>(null);
+  const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
+  const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
+  const [recibos, setRecibos] = useState<Recibo[]>([]);
+  const [comunicados, setComunicados] = useState<Comunicado[]>([]);
+  const [documentos, setDocumentos] = useState<Documento[]>([]);
+  const [carteirinha, setCarteirinha] = useState<Carteirinha | null>(null);
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
+
+  const associadoId = sessao?.associadoId ?? '';
+
+  async function carregar() {
+    if (!associadoId) return;
+    try {
+      const [a, m, p, r, c, d, cart, cfg] = await Promise.all([
+        getAssociado(associadoId),
+        listMensalidades({ associadoId }),
+        listPagamentos({ associadoId }),
+        listRecibos(associadoId),
+        listComunicados(true),
+        listDocumentos(),
+        getOuCriarCarteirinha(associadoId),
+        getTodasConfigs(),
+      ]);
+      setAssociado(a);
+      setMensalidades(m);
+      setPagamentos(p);
+      setRecibos(r);
+      setComunicados(c);
+      setDocumentos(d);
+      setCarteirinha(cart);
+      setConfig(cfg);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível carregar seus dados.');
+    }
+  }
+
+  useEffect(() => {
+    carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [associadoId]);
+
+  const pendentes = useMemo(
+    () => mensalidades.filter((m) => m.situacao !== 'pago'),
+    [mensalidades],
+  );
+  const proximoVencimento = useMemo(() => {
+    const ordenadas = [...pendentes].sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    return ordenadas[0];
+  }, [pendentes]);
+  const ultimoPagamento = pagamentos[0];
+
+  if (!associado) {
+    return (
+      <main className="pagina">
+        {erro ? <Aviso tipo="erro" texto={erro} /> : <p>Carregando sua área…</p>}
+      </main>
+    );
+  }
+
+  return (
+    <main className="pagina">
+      <div className="menu-lateral">
+        {ABAS.map((a) => (
+          <button
+            key={a.id}
+            className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
+            onClick={() => { setAba(a.id); setErro(''); setOk(''); }}
+          >
+            {a.rotulo}
+          </button>
+        ))}
+      </div>
+      {erro && <Aviso tipo="erro" texto={erro} />}
+      {ok && <Aviso tipo="sucesso" texto={ok} />}
+
+      {aba === 'painel' && (
+        <div className="grade">
+          <Cartao titulo={`Olá, ${associado.nome.split(' ')[0]}!`}>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+              {associado.foto_url && (
+                <img src={associado.foto_url} alt="Foto do associado" style={{ width: 96, height: 120, objectFit: 'cover', borderRadius: 8 }} />
+              )}
+              <div>
+                <p><b>Matrícula:</b> {associado.matricula}</p>
+                <p><b>Situação cadastral:</b> <span className={`etiqueta etiqueta-${associado.situacao}`}>{associado.situacao}</span></p>
+                <p><b>Situação financeira:</b> {pendentes.length === 0 ? 'em dia' : `${pendentes.length} mensalidade(s) pendente(s)`}</p>
+                <p><b>Valor da mensalidade:</b> {brl(associado.valor_mensalidade)}</p>
+                <p><b>Próximo vencimento:</b> {proximoVencimento ? `${competenciaLabel(proximoVencimento.competencia)} — ${formatarData(proximoVencimento.vencimento)}` : 'nenhum pendente'}</p>
+                <p><b>Último pagamento:</b> {ultimoPagamento ? `${brl(ultimoPagamento.valor)} em ${formatarDataHora(ultimoPagamento.data_pagamento)}` : 'nenhum registrado'}</p>
+              </div>
+            </div>
+          </Cartao>
+        </div>
+      )}
+
+      {aba === 'cadastro' && (
+        <Cartao titulo="Meu cadastro">
+          <DadosAssociado associado={associado} />
+          <div className="acoes">
+            <Botao variante="secundario" onClick={() => setAba('senha')}>Atualizar meus dados</Botao>
+          </div>
+        </Cartao>
+      )}
+
+      {aba === 'mensalidades' && (
+        <Cartao titulo="Minhas mensalidades">
+          <TabelaMensalidades lista={mensalidades} />
+        </Cartao>
+      )}
+
+      {aba === 'pagar' && (
+        <PagarContribuicao
+          pendentes={pendentes}
+          associado={associado}
+          config={config}
+          aoAvisar={() => setOk('Obrigado! Após o pagamento, a administração confirmará a baixa e emitirá seu recibo.')}
+        />
+      )}
+
+      {aba === 'historico' && (
+        <Cartao titulo="Histórico de pagamentos">
+          {pagamentos.length === 0 ? (
+            <p>Nenhum pagamento registrado ainda.</p>
+          ) : (
+            <div className="tabela-wrap">
+              <table className="tabela">
+                <thead>
+                  <tr><th>Data</th><th>Referência</th><th>Valor</th><th>Forma</th><th>Transação</th></tr>
+                </thead>
+                <tbody>
+                  {pagamentos.map((p) => (
+                    <tr key={p.id}>
+                      <td>{formatarDataHora(p.data_pagamento)}</td>
+                      <td>{p.mensalidade ? competenciaLabel(p.mensalidade.competencia) : '—'}</td>
+                      <td>{brl(p.valor)}</td>
+                      <td>{p.forma}</td>
+                      <td>{p.txid ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Cartao>
+      )}
+
+      {aba === 'recibos' && (
+        <Cartao titulo="Meus recibos">
+          {recibos.length === 0 ? (
+            <p>Nenhum recibo emitido ainda.</p>
+          ) : (
+            <div className="tabela-wrap">
+              <table className="tabela">
+                <thead>
+                  <tr><th>Nº</th><th>Referência</th><th>Valor</th><th>Data</th><th></th></tr>
+                </thead>
+                <tbody>
+                  {recibos.map((r) => (
+                    <tr key={r.id}>
+                      <td>{String(r.numero).padStart(4, '0')}</td>
+                      <td>{r.referencia}</td>
+                      <td>{brl(r.valor)}</td>
+                      <td>{formatarData(r.data_pagamento)}</td>
+                      <td>
+                        <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboPdf(r, associado)}>
+                          Baixar PDF
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Cartao>
+      )}
+
+      {aba === 'carteirinha' && carteirinha && (
+        <CarteirinhaView associado={associado} carteirinha={carteirinha} pendentes={pendentes.length} />
+      )}
+
+      {aba === 'documentos' && (
+        <Cartao titulo="Documentos da associação">
+          {documentos.length === 0 ? (
+            <p>Nenhum documento publicado ainda.</p>
+          ) : (
+            <ul>
+              {documentos.map((d) => (
+                <li key={d.id}>
+                  <a href={d.url} target="_blank" rel="noreferrer">{d.titulo}</a>
+                  {d.tipo ? ` (${d.tipo})` : ''}
+                  {d.descricao ? ` — ${d.descricao}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Cartao>
+      )}
+
+      {aba === 'comunicados' && (
+        <div className="grade">
+          {comunicados.length === 0 && <p>Nenhum comunicado publicado ainda.</p>}
+          {comunicados.map((c) => (
+            <Cartao key={c.id} titulo={c.titulo}>
+              <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                {c.tipo} • {formatarData(c.data_publicacao)}
+              </p>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{c.corpo}</p>
+              <div className="acoes">
+                <a
+                  className="btn btn-secundario"
+                  href={`https://wa.me/?text=${encodeURIComponent(`AMARBN — ${c.titulo}\n\n${c.corpo}`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Compartilhar no WhatsApp
+                </a>
+              </div>
+            </Cartao>
+          ))}
+        </div>
+      )}
+
+      {aba === 'senha' && (
+        <Cartao titulo="Atualizar meus dados e alterar senha">
+          <AtualizarDados associado={associado} aoSalvar={async () => { await carregar(); setOk('Dados atualizados.'); }} />
+          <hr style={{ border: 0, borderTop: '1px solid var(--borda)', margin: '18px 0' }} />
+          <AlterarSenha />
+        </Cartao>
+      )}
+    </main>
+  );
+}
+
+export function DadosAssociado({ associado }: { associado: Associado }) {
+  const linhas: [string, string][] = [
+    ['Nome completo', associado.nome],
+    ['Matrícula', associado.matricula],
+    ['CPF', mascararCpf(associado.cpf)],
+    ['RG', associado.rg ?? '—'],
+    ['Data de nascimento', formatarData(associado.nascimento)],
+    ['Telefone', associado.telefone ?? '—'],
+    ['WhatsApp', associado.whatsapp ?? '—'],
+    ['E-mail', associado.email ?? '—'],
+    ['Endereço', associado.endereco ?? '—'],
+    ['Bairro', associado.bairro ?? '—'],
+    ['Cidade/UF', `${associado.cidade ?? ''}/${associado.estado ?? ''}`],
+    ['CEP', associado.cep ?? '—'],
+    ['Data de filiação', formatarData(associado.data_filiacao)],
+    ['Categoria', associado.categoria ?? '—'],
+    ['Valor da mensalidade', brl(associado.valor_mensalidade)],
+    ['Dia de vencimento', String(associado.dia_vencimento)],
+    ['Situação', associado.situacao],
+  ];
+  return (
+    <div className="grade grade-2">
+      {linhas.map(([rotulo, valor]) => (
+        <p key={rotulo} style={{ margin: '4px 0' }}>
+          <b>{rotulo}:</b> {valor}
+        </p>
+      ))}
+      {associado.agricultor && (
+        <>
+          <p style={{ margin: '4px 0' }}><b>Tipo de produção:</b> {associado.tipo_producao ?? '—'}</p>
+          <p style={{ margin: '4px 0' }}><b>Comunidade/propriedade:</b> {associado.comunidade ?? '—'}</p>
+          <p style={{ margin: '4px 0' }}><b>Área de atuação:</b> {associado.area_atuacao ?? '—'}</p>
+          <p style={{ margin: '4px 0' }}><b>Programas agrícolas:</b> {associado.programas ?? '—'}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function TabelaMensalidades({ lista }: { lista: Mensalidade[] }) {
+  if (lista.length === 0) return <p>Nenhuma mensalidade gerada ainda.</p>;
+  return (
+    <div className="tabela-wrap">
+      <table className="tabela">
+        <thead>
+          <tr><th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+        </thead>
+        <tbody>
+          {lista.map((m) => (
+            <tr key={m.id}>
+              <td>{competenciaLabel(m.competencia)}</td>
+              <td>{formatarData(m.vencimento)}</td>
+              <td>{brl(m.valor)}</td>
+              <td><span className={`etiqueta etiqueta-${m.situacao}`}>{m.situacao}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PagarContribuicao({
+  pendentes, associado, config, aoAvisar,
+}: {
+  pendentes: Mensalidade[];
+  associado: Associado;
+  config: Record<string, string>;
+  aoAvisar: () => void;
+}) {
+  const [selecionada, setSelecionada] = useState<string>(pendentes[0]?.id ?? '');
+  const [payload, setPayload] = useState('');
+  const [qr, setQr] = useState('');
+  const [copiado, setCopiado] = useState(false);
+
+  const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
+
+  useEffect(() => {
+    if (!mensalidade) { setPayload(''); setQr(''); return; }
+    const chave = config.pix_chave ?? '';
+    if (!chave) { setPayload(''); setQr(''); return; }
+    const txid = gerarTxid(associado.matricula, mensalidade.competencia);
+    const p = gerarPayloadPix({
+      chave,
+      beneficiario: config.pix_beneficiario || 'AMARBN',
+      cidade: config.pix_cidade || 'Guarabira',
+      valor: mensalidade.valor,
+      txid,
+    });
+    setPayload(p);
+    QRCode.toDataURL(p, { width: 300, margin: 1 }).then(setQr).catch(() => setQr(''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mensalidade?.id, config.pix_chave]);
+
+  if (pendentes.length === 0) {
+    return (
+      <Cartao titulo="Pagar contribuição">
+        <p>Você está em dia. Nenhuma mensalidade pendente no momento.</p>
+      </Cartao>
+    );
+  }
+  if (!config.pix_chave) {
+    return (
+      <Cartao titulo="Pagar contribuição">
+        <Aviso tipo="info" texto="A chave Pix da associação ainda não foi configurada pela administração. Procure a diretoria ou pague diretamente na sede." />
+        <TabelaMensalidades lista={pendentes} />
+      </Cartao>
+    );
+  }
+
+  return (
+    <Cartao titulo="Pagar contribuição via Pix">
+      <SelectCampo
+        rotulo="Escolha a mensalidade"
+        value={selecionada}
+        onChange={(e) => setSelecionada(e.target.value)}
+      >
+        {pendentes.map((m) => (
+          <option key={m.id} value={m.id}>
+            {competenciaLabel(m.competencia)} — {brl(m.valor)} — vence {formatarData(m.vencimento)}
+          </option>
+        ))}
+      </SelectCampo>
+      {mensalidade && (
+        <>
+          <p><b>Associado:</b> {associado.nome} — matrícula {associado.matricula}</p>
+          <p><b>Referência:</b> {competenciaLabel(mensalidade.competencia)}</p>
+          <p><b>Valor devido:</b> {brl(mensalidade.valor)}</p>
+          <p><b>Vencimento:</b> {formatarData(mensalidade.vencimento)}</p>
+          <p><b>Beneficiário:</b> {config.pix_beneficiario}</p>
+          <p><b>CNPJ do beneficiário:</b> {config.cnpj}</p>
+          <div className="qr">
+            {qr && <img src={qr} alt="QR Code Pix" />}
+            <code>{payload}</code>
+          </div>
+          <div className="acoes">
+            <Botao
+              onClick={async () => {
+                await navigator.clipboard.writeText(payload);
+                setCopiado(true);
+                setTimeout(() => setCopiado(false), 2500);
+              }}
+            >
+              {copiado ? 'Copiado!' : 'Copiar código Pix'}
+            </Botao>
+            <Botao variante="secundario" onClick={aoAvisar}>
+              Já paguei — avisar a administração
+            </Botao>
+          </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            Após o pagamento, a administração confirma a baixa e emite seu recibo. O Pix é
+            processado pelo seu banco, com o valor e a identificação da transação acima.
+          </p>
+        </>
+      )}
+    </Cartao>
+  );
+}
+
+function CarteirinhaView({
+  associado, carteirinha, pendentes,
+}: {
+  associado: Associado;
+  carteirinha: Carteirinha;
+  pendentes: number;
+}) {
+  const [qrValidacao, setQrValidacao] = useState('');
+  const situacaoFinanceira = pendentes === 0 ? 'em dia' : `${pendentes} pendência(s)`;
+  const urlValidacao = `${window.location.origin}/?validar=${carteirinha.codigo}`;
+
+  useEffect(() => {
+    QRCode.toDataURL(urlValidacao, { width: 300, margin: 1 }).then(setQrValidacao).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carteirinha.codigo]);
+
+  return (
+    <div className="grade">
+      <div className="carteirinha">
+        <div className="cab">
+          <span className="logo-caixa">
+            <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+          </span>
+          <div>
+            <b>AMARBN</b>
+            <div style={{ fontSize: '0.75rem' }}>CNPJ 08.582.678/0001-31</div>
+          </div>
+        </div>
+        <div className="corpo">
+          {associado.foto_url ? (
+            <img className="foto" src={associado.foto_url} alt="Foto do associado" />
+          ) : (
+            <div className="foto" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
+              Sem foto
+            </div>
+          )}
+          <div className="dados">
+            <p><b>{associado.nome}</b></p>
+            <p>Matrícula: {associado.matricula}</p>
+            <p>Filiação: {formatarData(associado.data_filiacao)}</p>
+            <p>Situação cadastral: {associado.situacao}</p>
+            <p>Situação financeira: {situacaoFinanceira}</p>
+            <p>Emissão: {formatarData(carteirinha.data_emissao)}</p>
+          </div>
+          <div className="qr">
+            {qrValidacao && <img src={qrValidacao} alt="QR Code de validação" style={{ width: 110, height: 110 }} />}
+            <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Aponte a câmera para validar</div>
+          </div>
+        </div>
+        <div className="rodape-card">Carteirinha digital — AMARBN • Guarabira/PB</div>
+      </div>
+      <Cartao titulo="Ações da carteirinha">
+        <div className="acoes">
+          <Botao
+            onClick={() =>
+              gerarCarteirinhaPdf(associado, carteirinha.codigo, qrValidacao, situacaoFinanceira)
+            }
+          >
+            Baixar em PDF
+          </Botao>
+          <a
+            className="btn btn-secundario"
+            href={`https://wa.me/?text=${encodeURIComponent(`Minha carteirinha digital AMARBN — ${associado.nome}, matrícula ${associado.matricula}. Valide em: ${urlValidacao}`)}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Compartilhar no WhatsApp
+          </a>
+          <Botao variante="secundario" onClick={() => window.print()}>
+            Imprimir
+          </Botao>
+        </div>
+        <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+          A carteirinha continua válida mesmo com mensalidades pendentes; a situação financeira é
+          indicada separadamente. A página de validação exibe apenas nome, matrícula e situações.
+        </p>
+      </Cartao>
+    </div>
+  );
+}
+
+function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalvar: () => Promise<void> }) {
+  const [erro, setErro] = useState('');
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setErro('');
+        try {
+          const fd = new FormData(e.currentTarget);
+          await saveAssociado({
+            id: associado.id,
+            telefone: String(fd.get('telefone')),
+            whatsapp: String(fd.get('whatsapp')),
+            email: String(fd.get('email')),
+            endereco: String(fd.get('endereco')),
+            bairro: String(fd.get('bairro')),
+            cidade: String(fd.get('cidade')),
+            estado: String(fd.get('estado')),
+            cep: String(fd.get('cep')),
+          });
+          await aoSalvar();
+        } catch (err) {
+          setErro(err instanceof Error ? err.message : 'Não foi possível atualizar.');
+        }
+      }}
+    >
+      {erro && <Aviso tipo="erro" texto={erro} />}
+      <div className="form-linha">
+        <Campo name="telefone" rotulo="Telefone" defaultValue={associado.telefone ?? ''} />
+        <Campo name="whatsapp" rotulo="WhatsApp" defaultValue={associado.whatsapp ?? ''} />
+        <Campo name="email" type="email" rotulo="E-mail" defaultValue={associado.email ?? ''} />
+        <Campo name="cep" rotulo="CEP" defaultValue={associado.cep ?? ''} />
+        <Campo name="endereco" rotulo="Endereço completo" defaultValue={associado.endereco ?? ''} />
+        <Campo name="bairro" rotulo="Bairro" defaultValue={associado.bairro ?? ''} />
+        <Campo name="cidade" rotulo="Cidade" defaultValue={associado.cidade ?? ''} />
+        <Campo name="estado" rotulo="Estado" defaultValue={associado.estado ?? ''} />
+      </div>
+      <Botao>Salvar meus dados</Botao>
+    </form>
+  );
+}
+
+function AlterarSenha() {
+  const { sessao } = useAuth();
+  const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setErro('');
+        setOk('');
+        try {
+          const fd = new FormData(e.currentTarget);
+          const nova = String(fd.get('novaSenha'));
+          if (nova.length < 6) throw new Error('A nova senha precisa ter ao menos 6 caracteres.');
+          const sb = requireSupabase();
+          const { error } = await sb
+            .from('usuarios')
+            .update({ senha_hash: await hashSenha(nova) })
+            .eq('id', sessao?.usuarioId);
+          if (error) throw error;
+          setOk('Senha alterada com sucesso.');
+        } catch (err) {
+          setErro(err instanceof Error ? err.message : 'Não foi possível alterar a senha.');
+        }
+      }}
+    >
+      {erro && <Aviso tipo="erro" texto={erro} />}
+      {ok && <Aviso tipo="sucesso" texto={ok} />}
+      <Campo name="novaSenha" type="password" required rotulo="Nova senha (mín. 6 caracteres)" />
+      <Botao>Alterar senha</Botao>
+    </form>
+  );
+}

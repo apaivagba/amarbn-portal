@@ -1,0 +1,217 @@
+/* Tema AMARBN — azul #1E5AA8, verde #7AC74F, laranja #F58220, branco. */
+:root {
+  --azul: #1e5aa8;
+  --azul-escuro: #14467f;
+  --verde: #7ac74f;
+  --verde-escuro: #5da73a;
+  --laranja: #f58220;
+  --fundo: #f4f7fb;
+  --texto: #1c2b3a;
+  --muted: #5b6b7d;
+  --borda: #dbe4ee;
+  --erro: #c0392b;
+  --sucesso: #2e7d32;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+}
+a { color: var(--azul); }
+button { font-family: inherit; }
+
+/* ---------- Cabeçalho ---------- */
+.topo {
+  background: var(--azul);
+  color: #fff;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.topo .logo-caixa {
+  background: #fff;
+  border-radius: 10px;
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+}
+.topo .logo-caixa img { height: 46px; display: block; }
+.topo h1 { font-size: 1.15rem; margin: 0; }
+.topo p { margin: 2px 0 0; font-size: 0.8rem; opacity: 0.9; }
+.topo .spacer { flex: 1; }
+.topo nav { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Layout ---------- */
+.pagina { max-width: 1080px; margin: 0 auto; padding: 18px 14px 48px; }
+.rodape {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+  padding: 18px 12px 32px;
+}
+.grade { display: grid; gap: 14px; }
+.grade-2 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.grade-3 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.grade-4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+/* ---------- Cartões ---------- */
+.cartao {
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 16px;
+}
+.cartao-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cartao-titulo h3 { margin: 0; font-size: 1rem; color: var(--azul); }
+.indicador { text-align: center; }
+.indicador .valor { font-size: 1.5rem; font-weight: 800; color: var(--azul); }
+.indicador .rotulo { font-size: 0.8rem; color: var(--muted); }
+.indicador.destaque .valor { color: var(--verde-escuro); }
+.indicador.alerta .valor { color: var(--laranja); }
+.indicador.erro .valor { color: var(--erro); }
+
+/* ---------- Botões / campos ---------- */
+.btn {
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 16px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primario { background: var(--azul); color: #fff; }
+.btn-primario:hover { background: var(--azul-escuro); }
+.btn-secundario { background: var(--verde); color: #fff; }
+.btn-secundario:hover { background: var(--verde-escuro); }
+.btn-perigo { background: #fdecea; color: var(--erro); border: 1px solid #f5c6c0; }
+.btn-fantasma { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); }
+.btn-fantasma-escuro { background: #fff; color: var(--azul); border: 1px solid var(--borda); }
+.campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 0.88rem; }
+.campo span { font-weight: 600; color: var(--muted); }
+.campo input, .campo select, .campo textarea {
+  padding: 9px 10px;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  width: 100%;
+  font-family: inherit;
+}
+.campo textarea { min-height: 90px; resize: vertical; }
+.form-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
+.acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* ---------- Tabelas ---------- */
+.tabela-wrap { overflow-x: auto; }
+table.tabela { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+table.tabela th, table.tabela td { padding: 8px 10px; border-bottom: 1px solid var(--borda); text-align: left; }
+table.tabela th { color: var(--azul); background: #eef4fb; }
+.etiqueta {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.etiqueta-ativo, .etiqueta-pago, .etiqueta-em-dia { background: #e6f4d7; color: #3d7a1e; }
+.etiqueta-pendente { background: #fff3e0; color: #b25e00; }
+.etiqueta-atrasado, .etiqueta-inativo, .etiqueta-suspenso { background: #fdecea; color: var(--erro); }
+
+/* ---------- Modal / aviso ---------- */
+.modal-fundo {
+  position: fixed; inset: 0;
+  background: rgba(10, 25, 45, 0.55);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 24px 12px; z-index: 50; overflow-y: auto;
+}
+.modal { background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 640px; }
+.modal-topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.modal-topo h3 { margin: 0; color: var(--azul); }
+.btn-fechar { background: none; border: 0; font-size: 1.1rem; cursor: pointer; }
+.aviso { border-radius: 9px; padding: 10px 12px; margin: 10px 0; font-size: 0.92rem; }
+.aviso-erro { background: #fdecea; color: var(--erro); border: 1px solid #f5c6c0; }
+.aviso-sucesso { background: #e6f4d7; color: #2e6b17; border: 1px solid #bfe3a8; }
+.aviso-info { background: #eef4fb; color: var(--azul); border: 1px solid #c8dcf2; }
+
+/* ---------- Página inicial ---------- */
+.hero {
+  background: #fff;
+  border: 1px solid var(--borda);
+  border-radius: 16px;
+  padding: 26px 20px;
+  text-align: center;
+}
+.hero .logo-caixa {
+  display: inline-block;
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px 14px;
+}
+.hero .logo-caixa img { max-width: 320px; width: 100%; }
+.hero h2 { color: var(--azul); margin: 14px 0 4px; }
+.hero .sub { color: var(--muted); margin: 0 0 18px; }
+.hero .botoes { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.faixa-verde { height: 6px; background: var(--verde); border-radius: 6px; margin: 14px 0; }
+.faixa-laranja { height: 6px; background: var(--laranja); border-radius: 6px; margin: 14px 0; }
+
+/* ---------- Carteirinha ---------- */
+.carteirinha {
+  max-width: 520px;
+  margin: 0 auto;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--borda);
+  background: #fff;
+}
+.carteirinha .cab {
+  background: var(--azul);
+  color: #fff;
+  padding: 12px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.carteirinha .cab .logo-caixa { background: #fff; border-radius: 8px; padding: 3px 6px; }
+.carteirinha .cab img { height: 38px; }
+.carteirinha .corpo { padding: 16px; display: flex; gap: 16px; flex-wrap: wrap; }
+.carteirinha .foto {
+  width: 96px; height: 120px; object-fit: cover;
+  border-radius: 8px; border: 1px solid var(--borda); background: #eef4fb;
+}
+.carteirinha .dados { flex: 1; min-width: 200px; font-size: 0.92rem; }
+.carteirinha .dados b { color: var(--azul); }
+.carteirinha .rodape-card { background: var(--verde); color: #fff; padding: 8px 16px; font-size: 0.8rem; text-align: center; }
+.qr { text-align: center; }
+.qr img { width: 150px; height: 150px; }
+.qr code {
+  display: block; word-break: break-all; font-size: 0.75rem;
+  background: #f4f7fb; border: 1px solid var(--borda); border-radius: 8px; padding: 8px; margin-top: 8px;
+}
+
+/* ---------- Gráficos ---------- */
+.grafico { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding-top: 10px; }
+.grafico .barra-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.grafico .barra { width: 100%; max-width: 44px; background: var(--azul); border-radius: 5px 5px 0 0; }
+.grafico .barra.verde { background: var(--verde); }
+.grafico .barra.laranja { background: var(--laranja); }
+.grafico .rot { font-size: 0.7rem; color: var(--muted); }
+.grafico .val { font-size: 0.7rem; font-weight: 700; color: var(--azul); }
+
+.menu-lateral { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.menu-lateral .btn { padding: 8px 12px; font-size: 0.88rem; }
+.menu-lateral .ativo { outline: 2px solid var(--laranja); }
+@media (max-width: 640px) {
+  .topo h1 { font-size: 1rem; }
+  .hero .logo-caixa img { max-width: 240px; }
+}

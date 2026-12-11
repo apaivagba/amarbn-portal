@@ -1,0 +1,531 @@
+import { requireSupabase } from './supabase';
+import { valorPorExtenso } from './format';
+
+/* ------------------------------- Tipos ------------------------------- */
+
+export interface Associado {
+  id: string;
+  matricula: string;
+  nome: string;
+  cpf: string;
+  rg?: string | null;
+  nascimento: string;
+  foto_url?: string | null;
+  telefone?: string | null;
+  whatsapp?: string | null;
+  email?: string | null;
+  endereco?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  estado?: string | null;
+  cep?: string | null;
+  data_filiacao: string;
+  categoria?: string | null;
+  valor_mensalidade: number;
+  dia_vencimento: number;
+  situacao: 'ativo' | 'inativo' | 'suspenso';
+  agricultor?: boolean | null;
+  tipo_producao?: string | null;
+  comunidade?: string | null;
+  area_atuacao?: string | null;
+  programas?: string | null;
+  observacoes?: string | null;
+  created_at?: string;
+}
+
+export interface Mensalidade {
+  id: string;
+  associado_id: string;
+  competencia: string;
+  vencimento: string;
+  valor: number;
+  situacao: 'pendente' | 'pago' | 'atrasado';
+  created_at?: string;
+  associado?: Associado;
+}
+
+export interface Pagamento {
+  id: string;
+  mensalidade_id: string;
+  associado_id: string;
+  valor: number;
+  forma: 'dinheiro' | 'pix' | 'transferencia';
+  data_pagamento: string;
+  txid?: string | null;
+  registrado_por?: string | null;
+  mensalidade?: Mensalidade;
+  associado?: Associado;
+}
+
+export interface Recibo {
+  id: string;
+  numero: number;
+  pagamento_id?: string | null;
+  associado_id: string;
+  valor: number;
+  valor_extenso: string;
+  referencia: string;
+  data_pagamento: string;
+  forma: string;
+  txid?: string | null;
+  responsavel?: string | null;
+  associado?: Associado;
+}
+
+export interface Comunicado {
+  id: string;
+  titulo: string;
+  corpo: string;
+  tipo: string;
+  data_publicacao: string;
+  autor?: string | null;
+  ativo: boolean;
+}
+
+export interface Documento {
+  id: string;
+  titulo: string;
+  tipo: string;
+  url: string;
+  descricao?: string | null;
+  created_at?: string;
+}
+
+export interface Carteirinha {
+  id: string;
+  associado_id: string;
+  codigo: string;
+  data_emissao: string;
+}
+
+export interface LogAdmin {
+  id: string;
+  usuario_id?: string | null;
+  acao: string;
+  detalhes?: string | null;
+  created_at: string;
+}
+
+export interface AdminRow {
+  id: string;
+  nome: string;
+  email: string;
+  nivel: string;
+  ativo: boolean;
+}
+
+/* --------------------------- Configurações --------------------------- */
+
+export const CONFIG_PADRAO: Record<string, string> = {
+  nome_associacao: 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+  cnpj: '08.582.678/0001-31',
+  endereco: 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
+  telefone: '',
+  email: '',
+  fundacao: '10/11/1987',
+  pix_chave: '',
+  pix_banco: '',
+  pix_beneficiario: 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+  pix_cidade: 'Guarabira',
+  valor_mensalidade: '5.00',
+  dia_vencimento: '10',
+  responsavel: '',
+};
+
+export async function getConfig(chave: string): Promise<string> {
+  const sb = requireSupabase();
+  const { data } = await sb
+    .from('configuracoes')
+    .select('valor')
+    .eq('chave', chave)
+    .maybeSingle();
+  if (data) return (data as { valor: string }).valor;
+  return CONFIG_PADRAO[chave] ?? '';
+}
+
+export async function getTodasConfigs(): Promise<Record<string, string>> {
+  const sb = requireSupabase();
+  const { data } = await sb.from('configuracoes').select('chave, valor');
+  const mapa: Record<string, string> = { ...CONFIG_PADRAO };
+  (data as { chave: string; valor: string }[] | null)?.forEach((row) => {
+    mapa[row.chave] = row.valor;
+  });
+  return mapa;
+}
+
+export async function saveConfig(chave: string, valor: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb
+    .from('configuracoes')
+    .upsert({ chave, valor }, { onConflict: 'chave' });
+  if (error) throw error;
+}
+
+/* ------------------------------ Auditoria ---------------------------- */
+
+export async function registrarLog(usuarioId: string | null, acao: string, detalhes?: string): Promise<void> {
+  try {
+    const sb = requireSupabase();
+    await sb.from('logs_administrativos').insert({ usuario_id: usuarioId, acao, detalhes });
+  } catch {
+    /* Auditoria nunca deve quebrar a operação principal. */
+  }
+}
+
+export async function listLogs(limite = 100): Promise<LogAdmin[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('logs_administrativos')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limite);
+  if (error) throw error;
+  return (data ?? []) as LogAdmin[];
+}
+
+/* ----------------------------- Associados ---------------------------- */
+
+export async function listAssociados(busca = ''): Promise<Associado[]> {
+  const sb = requireSupabase();
+  let q = sb.from('associados').select('*').order('nome');
+  if (busca.trim()) q = q.or(`nome.ilike.%${busca}%,matricula.ilike.%${busca}%,cpf.ilike.%${busca}%`);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Associado[];
+}
+
+export async function getAssociado(id: string): Promise<Associado | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.from('associados').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data as Associado | null;
+}
+
+export async function proximaMatricula(): Promise<string> {
+  const sb = requireSupabase();
+  const { data } = await sb.from('associados').select('matricula').order('matricula', { ascending: false }).limit(1);
+  const ultima = (data as { matricula: string }[] | null)?.[0]?.matricula;
+  const numero = ultima ? parseInt(ultima.replace(/\D/g, ''), 10) || 0 : 0;
+  return String(numero + 1).padStart(4, '0');
+}
+
+export async function saveAssociado(
+  dados: Partial<Associado> & { id?: string },
+): Promise<Associado> {
+  const sb = requireSupabase();
+  const payload = { ...dados };
+  delete (payload as Record<string, unknown>).created_at;
+  if (!payload.id) {
+    payload.matricula = payload.matricula || (await proximaMatricula());
+    const { data, error } = await sb.from('associados').insert(payload).select().single();
+    if (error) throw error;
+    return data as Associado;
+  }
+  const id = payload.id;
+  delete payload.id;
+  const { data, error } = await sb.from('associados').update(payload).eq('id', id).select().single();
+  if (error) throw error;
+  return data as Associado;
+}
+
+/** Upload da foto: tenta o Storage (bucket "fotos"); cai para data URL se indisponível. */
+export async function uploadFoto(associadoId: string, arquivo: File): Promise<string> {
+  const sb = requireSupabase();
+  const caminho = `${associadoId}/${Date.now()}-${arquivo.name.replace(/\s+/g, '_')}`;
+  const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: true });
+  if (!error) {
+    const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
+    return data.publicUrl;
+  }
+  return await new Promise<string>((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolve(String(leitor.result));
+    leitor.onerror = () => reject(new Error('Não foi possível ler a foto.'));
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+/* ---------------------------- Mensalidades --------------------------- */
+
+export function competenciaAtual(): string {
+  const agora = new Date();
+  return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export async function gerarMensalidades(ano: number, mes: number): Promise<number> {
+  const sb = requireSupabase();
+  const config = await getTodasConfigs();
+  const dia = Number(config.dia_vencimento || 10);
+  const competencia = `${ano}-${String(mes).padStart(2, '0')}`;
+  const vencimento = `${competencia}-${String(Math.min(dia, 28)).padStart(2, '0')}`;
+  const { data: ativos, error } = await sb
+    .from('associados')
+    .select('id, valor_mensalidade')
+    .eq('situacao', 'ativo');
+  if (error) throw error;
+  const linhas = ((ativos ?? []) as { id: string; valor_mensalidade: number }[]).map((a) => ({
+    associado_id: a.id,
+    competencia,
+    vencimento,
+    valor: a.valor_mensalidade || Number(config.valor_mensalidade || 5),
+    situacao: 'pendente',
+  }));
+  if (linhas.length === 0) return 0;
+  // Sem duplicar competência: insere ignorando conflitos de (associado_id, competencia).
+  const { error: erroInsert } = await sb
+    .from('mensalidades')
+    .upsert(linhas, { onConflict: 'associado_id,competencia', ignoreDuplicates: true });
+  if (erroInsert) throw erroInsert;
+  const { count } = await sb
+    .from('mensalidades')
+    .select('id', { count: 'exact', head: true })
+    .eq('competencia', competencia);
+  return count ?? linhas.length;
+}
+
+export async function listMensalidades(filtros: {
+  associadoId?: string;
+  competencia?: string;
+  situacao?: string;
+}): Promise<Mensalidade[]> {
+  const sb = requireSupabase();
+  let q = sb
+    .from('mensalidades')
+    .select('*, associado:associados(*)')
+    .order('vencimento', { ascending: false });
+  if (filtros.associadoId) q = q.eq('associado_id', filtros.associadoId);
+  if (filtros.competencia) q = q.eq('competencia', filtros.competencia);
+  if (filtros.situacao) q = q.eq('situacao', filtros.situacao);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Mensalidade[];
+}
+
+/* ----------------------------- Pagamentos ---------------------------- */
+
+export async function registrarPagamento(
+  mensalidade: Mensalidade,
+  forma: 'dinheiro' | 'pix' | 'transferencia',
+  txid: string | null,
+  registradoPor: string,
+  responsavel: string,
+): Promise<{ pagamento: Pagamento; recibo: Recibo }> {
+  const sb = requireSupabase();
+  const agora = new Date().toISOString();
+  const { data: pagamento, error: erroPag } = await sb
+    .from('pagamentos')
+    .insert({
+      mensalidade_id: mensalidade.id,
+      associado_id: mensalidade.associado_id,
+      valor: mensalidade.valor,
+      forma,
+      data_pagamento: agora,
+      txid,
+      registrado_por: registradoPor,
+    })
+    .select()
+    .single();
+  if (erroPag) throw erroPag;
+  await sb.from('mensalidades').update({ situacao: 'pago' }).eq('id', mensalidade.id);
+  const { data: ultimo } = await sb
+    .from('recibos')
+    .select('numero')
+    .order('numero', { ascending: false })
+    .limit(1);
+  const numero = (((ultimo as { numero: number }[] | null)?.[0]?.numero) ?? 0) + 1;
+  const { data: recibo, error: erroRec } = await sb
+    .from('recibos')
+    .insert({
+      numero,
+      pagamento_id: (pagamento as Pagamento).id,
+      associado_id: mensalidade.associado_id,
+      valor: mensalidade.valor,
+      valor_extenso: valorPorExtenso(mensalidade.valor),
+      referencia: mensalidade.competencia,
+      data_pagamento: agora,
+      forma,
+      txid,
+      responsavel,
+    })
+    .select()
+    .single();
+  if (erroRec) throw erroRec;
+  return { pagamento: pagamento as Pagamento, recibo: recibo as Recibo };
+}
+
+export async function listPagamentos(filtros: {
+  associadoId?: string;
+  forma?: string;
+  competencia?: string;
+}): Promise<Pagamento[]> {
+  const sb = requireSupabase();
+  let q = sb
+    .from('pagamentos')
+    .select('*, mensalidade:mensalidades(*), associado:associados(*)')
+    .order('data_pagamento', { ascending: false });
+  if (filtros.associadoId) q = q.eq('associado_id', filtros.associadoId);
+  if (filtros.forma) q = q.eq('forma', filtros.forma);
+  const { data, error } = await q;
+  if (error) throw error;
+  let lista = (data ?? []) as Pagamento[];
+  if (filtros.competencia) {
+    lista = lista.filter((p) => p.mensalidade?.competencia === filtros.competencia);
+  }
+  return lista;
+}
+
+export async function listRecibos(associadoId?: string): Promise<Recibo[]> {
+  const sb = requireSupabase();
+  let q = sb
+    .from('recibos')
+    .select('*, associado:associados(*)')
+    .order('numero', { ascending: false });
+  if (associadoId) q = q.eq('associado_id', associadoId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Recibo[];
+}
+
+/* ----------------------------- Carteirinha --------------------------- */
+
+export async function getOuCriarCarteirinha(associadoId: string): Promise<Carteirinha> {
+  const sb = requireSupabase();
+  const { data } = await sb
+    .from('carteirinhas')
+    .select('*')
+    .eq('associado_id', associadoId)
+    .maybeSingle();
+  if (data) return data as Carteirinha;
+  const codigo = `AMARBN-${associadoId.slice(0, 8).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+  const { data: criado, error } = await sb
+    .from('carteirinhas')
+    .insert({ associado_id: associadoId, codigo, data_emissao: new Date().toISOString().slice(0, 10) })
+    .select()
+    .single();
+  if (error) throw error;
+  return criado as Carteirinha;
+}
+
+export async function validarCarteirinha(
+  codigo: string,
+): Promise<{ nome: string; matricula: string; situacao: string; situacaoFinanceira: string } | null> {
+  const sb = requireSupabase();
+  const { data } = await sb
+    .from('carteirinhas')
+    .select('*, associado:associados(matricula, nome, situacao)')
+    .eq('codigo', codigo.trim())
+    .maybeSingle();
+  if (!data) return null;
+  const a = (data as { associado: { matricula: string; nome: string; situacao: string } }).associado;
+  const { count } = await sb
+    .from('mensalidades')
+    .select('id', { count: 'exact', head: true })
+    .eq('associado_id', (data as Carteirinha).associado_id)
+    .neq('situacao', 'pago');
+  return {
+    nome: a.nome,
+    matricula: a.matricula,
+    situacao: a.situacao,
+    situacaoFinanceira: (count ?? 0) > 0 ? 'com pendências' : 'em dia',
+  };
+}
+
+/* ----------------------------- Comunicados --------------------------- */
+
+export async function listComunicados(soAtivos = false): Promise<Comunicado[]> {
+  const sb = requireSupabase();
+  let q = sb.from('comunicados').select('*').order('data_publicacao', { ascending: false });
+  if (soAtivos) q = q.eq('ativo', true);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Comunicado[];
+}
+
+export async function saveComunicado(
+  dados: Partial<Comunicado> & { id?: string },
+): Promise<void> {
+  const sb = requireSupabase();
+  if (dados.id) {
+    const { id, ...resto } = dados;
+    const { error } = await sb.from('comunicados').update(resto).eq('id', id);
+    if (error) throw error;
+  } else {
+    const { error } = await sb.from('comunicados').insert({
+      ...dados,
+      data_publicacao: new Date().toISOString(),
+      ativo: true,
+    });
+    if (error) throw error;
+  }
+}
+
+/* ----------------------------- Documentos ---------------------------- */
+
+export async function listDocumentos(): Promise<Documento[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.from('documentos').select('*').order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Documento[];
+}
+
+export async function saveDocumento(dados: Partial<Documento>): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('documentos').insert(dados);
+  if (error) throw error;
+}
+
+export async function deleteDocumento(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('documentos').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/* --------------------------- Administradores ------------------------- */
+
+export async function listAdmins(): Promise<AdminRow[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.from('administradores').select('*').order('nome');
+  if (error) throw error;
+  return (data ?? []) as AdminRow[];
+}
+
+export async function criarAdmin(
+  nome: string,
+  email: string,
+  senhaHash: string,
+  nivel: string,
+): Promise<void> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('usuarios')
+    .insert({ nome, login: email.trim().toLowerCase(), senha_hash: senhaHash, papel: 'admin', nivel, ativo: true })
+    .select()
+    .single();
+  if (error) throw error;
+  await sb.from('administradores').insert({
+    usuario_id: (data as { id: string }).id,
+    nome,
+    email: email.trim().toLowerCase(),
+    nivel,
+    ativo: true,
+  });
+}
+
+/* ------------------------------ Backup ------------------------------- */
+
+export async function exportarBackup(): Promise<Record<string, unknown>> {
+  const sb = requireSupabase();
+  const tabelas = [
+    'associados', 'mensalidades', 'pagamentos', 'recibos', 'carteirinhas',
+    'comunicados', 'documentos', 'configuracoes', 'logs_administrativos',
+  ];
+  const resultado: Record<string, unknown> = {
+    exportado_em: new Date().toISOString(),
+    origem: 'Portal do Associado AMARBN',
+  };
+  for (const tabela of tabelas) {
+    const { data } = await sb.from(tabela).select('*');
+    resultado[tabela] = data ?? [];
+  }
+  return resultado;
+}
