@@ -44,21 +44,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         />
       )}
 
-      <div className="grade grade-3" style={{ marginTop: 16 }}>
-        <div className="cartao indicador">
-          <div className="valor">R$ 5,00</div>
-          <div className="rotulo">Contribuição mensal</div>
-        </div>
-        <div className="cartao indicador">
-          <div className="valor">Dia 10</div>
-          <div className="rotulo">Vencimento padrão</div>
-        </div>
-        <div className="cartao indicador">
-          <div className="valor">Pix</div>
-          <div className="rotulo">Pague com QR Code</div>
-        </div>
-      </div>
-
       <div className="grade grade-2" style={{ marginTop: 16 }}>
         <div className="cartao">
           <h3 style={{ color: 'var(--azul)', marginTop: 0 }}>Para o associado</h3>
