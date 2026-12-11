@@ -1112,8 +1112,9 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
       const fd = new FormData(e.currentTarget);
       const chaves = [
         'nome_associacao', 'cnpj', 'endereco', 'telefone', 'email', 'pix_chave',
-        'pix_banco', 'pix_beneficiario', 'pix_cidade', 'valor_mensalidade',
-        'dia_vencimento', 'responsavel',
+        'pix_banco', 'pix_beneficiario', 'pix_cidade', 'whatsapp_financeiro',
+        'radio_pix_chave', 'radio_pix_banco', 'radio_pix_beneficiario', 'radio_pix_cidade',
+        'valor_mensalidade', 'dia_vencimento', 'responsavel',
       ];
       for (const chave of chaves) {
         const valor = fd.get(chave);
@@ -1151,6 +1152,18 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="pix_banco" rotulo="Banco responsável" defaultValue={config.pix_banco} />
             <Campo name="pix_beneficiario" rotulo="Beneficiário do Pix" defaultValue={config.pix_beneficiario} />
             <Campo name="pix_cidade" rotulo="Cidade do beneficiário" defaultValue={config.pix_cidade} />
+            <Campo name="whatsapp_financeiro" rotulo="WhatsApp do financeiro" defaultValue={config.whatsapp_financeiro} placeholder="número com DDD, só dígitos, ex.: 83999999999" />
+          </div>
+          <h4 style={{ color: 'var(--azul)' }}>Pix da Rádio Nordeste FM</h4>
+          <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+            Chave Pix da conta da rádio, separada da conta da AMARBN. É usada no pagamento via Pix
+            da área do colaborador.
+          </p>
+          <div className="form-linha">
+            <Campo name="radio_pix_chave" rotulo="Chave Pix da rádio" defaultValue={config.radio_pix_chave} placeholder="CPF, CNPJ, e-mail, telefone ou aleatória" />
+            <Campo name="radio_pix_banco" rotulo="Banco responsável" defaultValue={config.radio_pix_banco} />
+            <Campo name="radio_pix_beneficiario" rotulo="Beneficiário do Pix" defaultValue={config.radio_pix_beneficiario} />
+            <Campo name="radio_pix_cidade" rotulo="Cidade do beneficiário" defaultValue={config.radio_pix_cidade} />
           </div>
           <h4 style={{ color: 'var(--azul)' }}>Mensalidade padrão</h4>
           <div className="form-linha">

@@ -14,6 +14,13 @@ export default function App() {
   const { sessao, carregando, sair } = useAuth();
   const [tela, setTela] = useState<TelaPublica>('home');
   const [codigoValidacao, setCodigoValidacao] = useState<string | null>(null);
+  const [chaveArea, setChaveArea] = useState(0);
+
+  /** Volta a área logada para o início: remonta o componente na aba inicial. */
+  function voltarInicioArea() {
+    setChaveArea((c) => c + 1);
+    window.scrollTo({ top: 0 });
+  }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -32,7 +39,7 @@ export default function App() {
   if (codigoValidacao) {
     return (
       <div>
-        <Cabecalho />
+        <Cabecalho aoClicarLogo={() => setCodigoValidacao(null)} />
         <Validate codigo={codigoValidacao} aoVoltar={() => setCodigoValidacao(null)} />
         <Rodape />
       </div>
@@ -42,8 +49,8 @@ export default function App() {
   if (sessao?.papel === 'admin') {
     return (
       <div>
-        <Cabecalho nome={sessao.nome} aoSair={sair} />
-        <Admin />
+        <Cabecalho nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <Admin key={chaveArea} />
         <Rodape />
       </div>
     );
@@ -52,8 +59,8 @@ export default function App() {
   if (sessao?.papel === 'associado') {
     return (
       <div>
-        <Cabecalho nome={sessao.nome} aoSair={sair} />
-        <MemberArea />
+        <Cabecalho nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <MemberArea key={chaveArea} />
         <Rodape />
       </div>
     );
@@ -65,7 +72,7 @@ export default function App() {
 
   return (
     <div>
-      <Cabecalho />
+      <Cabecalho aoClicarLogo={() => setTela('home')} />
       {tela === 'home' && <Home irPara={setTela} />}
       {tela !== 'home' && <AuthPage tela={tela} irPara={setTela} />}
       <Rodape />
@@ -73,12 +80,18 @@ export default function App() {
   );
 }
 
-export function Cabecalho({ nome, aoSair }: { nome?: string; aoSair?: () => void }) {
+export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair?: () => void; aoClicarLogo?: () => void }) {
   return (
     <header className="topo">
-      <span className="logo-caixa">
-        <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
-      </span>
+      {aoClicarLogo ? (
+        <button type="button" className="logo-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
+          <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+        </button>
+      ) : (
+        <span className="logo-caixa">
+          <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+        </span>
+      )}
       <div>
         <h1>AMARBN — Portal do Associado</h1>
         <p>Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB</p>

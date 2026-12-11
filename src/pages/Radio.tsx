@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  getRadioColaborador, listRadioMensalidades,
+  getRadioColaborador, getTodasConfigs, listRadioMensalidades,
   type RadioColaborador, type RadioMensalidade,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
-import { brl, competenciaLabel, formatarData } from '../lib/format';
-import { Botao, Campo, Cartao, Aviso } from '../components/ui';
+import { brl, competenciaLabel, formatarData, numeroWhatsApp } from '../lib/format';
+import { gerarPayloadPix, gerarTxid } from '../lib/pix';
+import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 
 export default function RadioArea() {
   const { sessao, sair } = useAuth();
@@ -14,18 +16,27 @@ export default function RadioArea() {
   const [mensalidades, setMensalidades] = useState<RadioMensalidade[]>([]);
   const [erro, setErro] = useState('');
   const [mostrarCarne, setMostrarCarne] = useState(false);
+  const [config, setConfig] = useState<Record<string, string>>({});
 
   const colaboradorId = sessao?.colaboradorId ?? '';
+
+  /** A "página inicial" do colaborador: fecha o carnê e volta ao topo. */
+  function voltarInicio() {
+    setMostrarCarne(false);
+    window.scrollTo({ top: 0 });
+  }
 
   async function carregar() {
     if (!colaboradorId) return;
     try {
-      const [c, m] = await Promise.all([
+      const [c, m, cfg] = await Promise.all([
         getRadioColaborador(colaboradorId),
         listRadioMensalidades({ colaboradorId }),
+        getTodasConfigs(),
       ]);
       setColaborador(c);
       setMensalidades(m);
+      setConfig(cfg);
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível carregar seus dados.');
     }
@@ -52,7 +63,7 @@ export default function RadioArea() {
   if (!colaborador) {
     return (
       <div>
-        <CabecalhoRadio nome={sessao?.nome} aoSair={sair} />
+        <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
         <main className="pagina">
           {erro ? <Aviso tipo="erro" texto={erro} /> : <p>Carregando seus dados…</p>}
         </main>
@@ -62,7 +73,7 @@ export default function RadioArea() {
 
   return (
     <div>
-      <CabecalhoRadio nome={sessao?.nome} aoSair={sair} />
+      <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
       <main className="pagina">
         {erro && <Aviso tipo="erro" texto={erro} />}
 
@@ -173,6 +184,12 @@ export default function RadioArea() {
             </div>
           )}
 
+          <PagarRadioPix
+            pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
+            colaborador={colaborador}
+            config={config}
+          />
+
           <Cartao titulo="Alterar senha">
             <AlterarSenhaColaborador />
           </Cartao>
@@ -185,12 +202,147 @@ export default function RadioArea() {
   );
 }
 
-function CabecalhoRadio({ nome, aoSair }: { nome?: string; aoSair: () => void }) {
+/** Pagamento via Pix da mensalidade do colaborador, com a chave Pix própria da
+ * rádio (radio_pix_*), separada da conta da AMARBN. Espelha o pagamento do associado. */
+function PagarRadioPix({
+  pendentes, colaborador, config,
+}: {
+  pendentes: RadioMensalidade[];
+  colaborador: RadioColaborador;
+  config: Record<string, string>;
+}) {
+  const [selecionada, setSelecionada] = useState<string>(pendentes[0]?.id ?? '');
+  const [payload, setPayload] = useState('');
+  const [qr, setQr] = useState('');
+  const [copiado, setCopiado] = useState(false);
+
+  const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
+  const hoje = new Date().toISOString().slice(0, 10);
+  const numeroWhatsFinanceiro =
+    numeroWhatsApp(config.whatsapp_financeiro) || numeroWhatsApp(config.telefone);
+
+  useEffect(() => {
+    if (!mensalidade) { setPayload(''); setQr(''); return; }
+    const chave = config.radio_pix_chave ?? '';
+    if (!chave) { setPayload(''); setQr(''); return; }
+    const txid = gerarTxid(colaborador.codigo, mensalidade.competencia);
+    const p = gerarPayloadPix({
+      chave,
+      beneficiario: config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9',
+      cidade: config.radio_pix_cidade || 'Guarabira',
+      valor: mensalidade.valor,
+      txid,
+    });
+    setPayload(p);
+    QRCode.toDataURL(p, { width: 300, margin: 1 }).then(setQr).catch(() => setQr(''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mensalidade?.id, config.radio_pix_chave]);
+
+  if (pendentes.length === 0) {
+    return (
+      <Cartao titulo="Pagar via Pix">
+        <p>Você está em dia. Nenhuma mensalidade pendente no momento.</p>
+      </Cartao>
+    );
+  }
+  if (!config.radio_pix_chave) {
+    return (
+      <Cartao titulo="Pagar via Pix">
+        <Aviso tipo="info" texto="A chave Pix da rádio ainda não foi configurada pela administração. Procure a administração ou pague diretamente na sede." />
+        <div className="tabela-wrap">
+          <table className="tabela">
+            <thead>
+              <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+            </thead>
+            <tbody>
+              {pendentes.map((m) => (
+                <tr key={m.id}>
+                  <td>{competenciaLabel(m.competencia)}</td>
+                  <td>{formatarData(m.vencimento)}</td>
+                  <td>{brl(m.valor)}</td>
+                  <td>{m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Cartao>
+    );
+  }
+
+  return (
+    <Cartao titulo="Pagar via Pix">
+      <SelectCampo
+        rotulo="Escolha a mensalidade"
+        value={selecionada}
+        onChange={(e) => setSelecionada(e.target.value)}
+      >
+        {pendentes.map((m) => (
+          <option key={m.id} value={m.id}>
+            {competenciaLabel(m.competencia)} — {brl(m.valor)} — vence {formatarData(m.vencimento)}
+          </option>
+        ))}
+      </SelectCampo>
+      {mensalidade && (
+        <>
+          <p><b>Colaborador:</b> {colaborador.nome} — código {colaborador.codigo}</p>
+          <p><b>Referência:</b> {competenciaLabel(mensalidade.competencia)}</p>
+          <p><b>Valor devido:</b> {brl(mensalidade.valor)}</p>
+          <p><b>Vencimento:</b> {formatarData(mensalidade.vencimento)}</p>
+          <p><b>Beneficiário:</b> {config.radio_pix_beneficiario}</p>
+          {config.radio_pix_banco && <p><b>Banco:</b> {config.radio_pix_banco}</p>}
+          <div className="qr">
+            {qr && <img src={qr} alt="QR Code Pix" />}
+            <code>{payload}</code>
+          </div>
+          <div className="acoes">
+            <Botao
+              onClick={async () => {
+                await navigator.clipboard.writeText(payload);
+                setCopiado(true);
+                setTimeout(() => setCopiado(false), 2500);
+              }}
+            >
+              {copiado ? 'Copiado!' : 'Copiar código Pix'}
+            </Botao>
+          </div>
+          <Aviso tipo="info" texto="Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema." />
+          {numeroWhatsFinanceiro && (
+            <div className="acoes">
+              <a
+                className="btn btn-secundario"
+                href={`https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
+                  `Olá! Sou ${colaborador.nome}, código ${colaborador.codigo}. Paguei a mensalidade ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação da baixa.`,
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Enviar comprovante no WhatsApp
+              </a>
+            </div>
+          )}
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            Após o pagamento, a administração confirma a baixa. O Pix é processado pelo seu
+            banco, com o valor e a identificação da transação acima.
+          </p>
+        </>
+      )}
+    </Cartao>
+  );
+}
+
+function CabecalhoRadio({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair: () => void; aoClicarLogo?: () => void }) {
   return (
     <header className="topo">
-      <span className="logo-caixa logo-nordeste">
-        <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
-      </span>
+      {aoClicarLogo ? (
+        <button type="button" className="logo-caixa logo-nordeste" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
+          <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
+        </button>
+      ) : (
+        <span className="logo-caixa logo-nordeste">
+          <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
+        </span>
+      )}
       <div>
         <h1>Rádio Nordeste FM 104,9 — Área do Colaborador</h1>
         <p>Carnê, mensalidades e situação do colaborador</p>

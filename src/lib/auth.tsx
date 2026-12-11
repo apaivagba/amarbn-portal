@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { getTodasConfigs, proximaMatricula, saveAssociado } from './db';
+import { getTodasConfigs, proximaMatricula, saveAssociado, uploadFoto } from './db';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
 
@@ -36,6 +36,7 @@ interface AuthContexto {
     endereco: string;
     bairro: string;
     senha: string;
+    foto?: File;
   }) => Promise<void>;
   sair: () => void;
 }
@@ -310,6 +311,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     endereco: string;
     bairro: string;
     senha: string;
+    foto?: File;
   }) {
     const cpfDigitos = somenteDigitos(dados.cpf);
     if (cpfDigitos) {
@@ -341,6 +343,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       dia_vencimento: Number(config.dia_vencimento || 10),
       situacao: 'ativo',
     });
+    if (dados.foto) {
+      const url = await uploadFoto(associado.id, dados.foto);
+      await saveAssociado({ id: associado.id, foto_url: url });
+    }
     const sb = requireSupabase();
     const { data: criado, error } = await sb
       .from('usuarios')

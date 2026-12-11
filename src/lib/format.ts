@@ -42,6 +42,16 @@ export function somenteDigitos(valor: string | null | undefined): string {
   return valor.replace(/\D/g, '');
 }
 
+/** Normaliza um número de telefone para o link wa.me: só dígitos e, quando
+ * vier só DDD + número (10 ou 11 dígitos), inclui o DDI 55 do Brasil. */
+export function numeroWhatsApp(valor: string | null | undefined): string {
+  const digitos = somenteDigitos(valor);
+  if (!digitos) return '';
+  if (digitos.startsWith('55') && digitos.length >= 12) return digitos;
+  if (digitos.length === 10 || digitos.length === 11) return `55${digitos}`;
+  return digitos;
+}
+
 const UNIDADES = [
   '', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove',
   'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove',

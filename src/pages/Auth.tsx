@@ -22,6 +22,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [carregando, setCarregando] = useState(false);
   const [temAdmin, setTemAdmin] = useState(true);
   const [etapaRecuperacao, setEtapaRecuperacao] = useState(false);
+  const [fotoPreCadastro, setFotoPreCadastro] = useState<File | null>(null);
 
   useEffect(() => {
     if (tela !== 'login-admin') return;
@@ -139,6 +140,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   endereco: String(fd.get('endereco')),
                   bairro: String(fd.get('bairro') || ''),
                   senha: String(fd.get('senha')),
+                  foto: fotoPreCadastro ?? undefined,
                 });
                 setOk('Pré-cadastro realizado com sucesso. Você já está logado na área do associado.');
               }, e)
@@ -155,6 +157,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Campo name="endereco" required rotulo="Endereço (rua e número)" />
             <Campo name="bairro" rotulo="Bairro" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <label className="campo">
+              <span>Fotografia</span>
+              <input type="file" accept="image/*" onChange={(e) => setFotoPreCadastro(e.target.files?.[0] ?? null)} />
+            </label>
             <Botao disabled={carregando}>{carregando ? 'Cadastrando…' : 'Fazer meu pré-cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Já é associado e ainda não tem senha?{' '}

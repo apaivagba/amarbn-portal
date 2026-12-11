@@ -3,25 +3,26 @@ import QRCode from 'qrcode';
 import { useAuth } from '../lib/auth';
 import {
   getAssociado, getOuCriarCarteirinha, getTodasConfigs, listComunicados, listDocumentos,
-  listMensalidades, listPagamentos, listRecibos, saveAssociado,
+  listMensalidades, listPagamentos, listRecibos, saveAssociado, uploadFoto,
   type Associado, type Carteirinha, type Comunicado, type Documento,
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
 import { hashSenha } from '../lib/auth';
-import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf } from '../lib/format';
+import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 
 type Aba =
-  | 'painel' | 'cadastro' | 'mensalidades' | 'pagar' | 'historico'
+  | 'painel' | 'cadastro' | 'mensalidades' | 'carne' | 'pagar' | 'historico'
   | 'recibos' | 'carteirinha' | 'documentos' | 'comunicados' | 'senha';
 
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
   { id: 'cadastro', rotulo: 'Meu cadastro' },
   { id: 'mensalidades', rotulo: 'Minhas mensalidades' },
+  { id: 'carne', rotulo: 'Meu carnê' },
   { id: 'pagar', rotulo: 'Pagar contribuição' },
   { id: 'historico', rotulo: 'Histórico de pagamentos' },
   { id: 'recibos', rotulo: 'Meus recibos' },
@@ -145,6 +146,10 @@ export default function MemberArea() {
         <Cartao titulo="Minhas mensalidades">
           <TabelaMensalidades lista={mensalidades} />
         </Cartao>
+      )}
+
+      {aba === 'carne' && (
+        <CarneAssociado associado={associado} mensalidades={mensalidades} />
       )}
 
       {aba === 'pagar' && (
@@ -352,6 +357,8 @@ function PagarContribuicao({
   const [copiado, setCopiado] = useState(false);
 
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
+  const numeroWhatsFinanceiro =
+    numeroWhatsApp(config.whatsapp_financeiro) || numeroWhatsApp(config.telefone);
 
   useEffect(() => {
     if (!mensalidade) { setPayload(''); setQr(''); return; }
@@ -425,6 +432,21 @@ function PagarContribuicao({
               Já paguei — avisar a administração
             </Botao>
           </div>
+          <Aviso tipo="info" texto="Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema e o recibo ser emitido." />
+          {numeroWhatsFinanceiro && (
+            <div className="acoes">
+              <a
+                className="btn btn-secundario"
+                href={`https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
+                  `Olá! Sou ${associado.nome}, matrícula ${associado.matricula}. Paguei a contribuição ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação da baixa.`,
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Enviar comprovante no WhatsApp
+              </a>
+            </div>
+          )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
             Após o pagamento, a administração confirma a baixa e emite seu recibo. O Pix é
             processado pelo seu banco, com o valor e a identificação da transação acima.
@@ -432,6 +454,105 @@ function PagarContribuicao({
         </>
       )}
     </Cartao>
+  );
+}
+
+/** Carnê do associado: visualização das mensalidades já geradas, por ano,
+ * com bloco imprimível. Espelha o carnê do colaborador da rádio. */
+function CarneAssociado({ associado, mensalidades }: { associado: Associado; mensalidades: Mensalidade[] }) {
+  const anoAtual = new Date().getFullYear();
+  const anos = useMemo(() => {
+    const conjunto = new Set<number>([anoAtual]);
+    mensalidades.forEach((m) => conjunto.add(Number(m.competencia.slice(0, 4))));
+    return [...conjunto].sort((a, b) => b - a);
+  }, [mensalidades, anoAtual]);
+  const [ano, setAno] = useState<number>(anoAtual);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const doAno = mensalidades.filter((m) => Number(m.competencia.slice(0, 4)) === ano);
+  const totalPendente = doAno
+    .filter((m) => m.situacao !== 'pago')
+    .reduce((s, m) => s + m.valor, 0);
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Meu carnê — AMARBN">
+        <p>
+          <b>Associado:</b> {associado.nome} • <b>Matrícula:</b> {associado.matricula} •{' '}
+          <b>Valor mensal:</b> {brl(associado.valor_mensalidade)} •{' '}
+          <b>Vencimento:</b> dia {associado.dia_vencimento}
+        </p>
+        <SelectCampo rotulo="Ano" value={String(ano)} onChange={(e) => setAno(Number(e.target.value))}>
+          {anos.map((a) => (
+            <option key={a} value={a}>{a}</option>
+          ))}
+        </SelectCampo>
+        {doAno.length === 0 ? (
+          <p>Nenhuma mensalidade gerada ainda. A administração gera as mensalidades.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+              </thead>
+              <tbody>
+                {doAno.map((m) => (
+                  <tr key={m.id}>
+                    <td>{competenciaLabel(m.competencia)}</td>
+                    <td>{formatarData(m.vencimento)}</td>
+                    <td>{brl(m.valor)}</td>
+                    <td>
+                      {m.situacao === 'pago' ? (
+                        <span className="etiqueta etiqueta-pago">pago</span>
+                      ) : m.vencimento < hoje ? (
+                        <span className="etiqueta etiqueta-atrasado">atrasado</span>
+                      ) : (
+                        <span className="etiqueta etiqueta-pendente">pendente</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      {doAno.length > 0 && (
+        <div>
+          <div className="impressao">
+            <div style={{ textAlign: 'center' }}>
+              <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" style={{ maxWidth: 260, width: '100%' }} />
+              <h2 style={{ margin: '8px 0 2px' }}>Carnê do Associado — AMARBN</h2>
+              <p style={{ margin: 0 }}>
+                {associado.nome} — Matrícula {associado.matricula} • Valor mensal:{' '}
+                {brl(associado.valor_mensalidade)} • Vencimento: dia {associado.dia_vencimento}
+              </p>
+            </div>
+            <table className="tabela" style={{ marginTop: 16 }}>
+              <thead>
+                <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+              </thead>
+              <tbody>
+                {doAno.map((m) => (
+                  <tr key={m.id}>
+                    <td>{competenciaLabel(m.competencia)}</td>
+                    <td>{formatarData(m.vencimento)}</td>
+                    <td>{brl(m.valor)}</td>
+                    <td>{m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p style={{ fontSize: '0.85rem' }}>
+              Total pendente: {brl(totalPendente)} • Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
+            </p>
+          </div>
+          <div className="acoes">
+            <Botao onClick={() => window.print()}>Baixar / Imprimir carnê</Botao>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -519,6 +640,7 @@ function CarteirinhaView({
 function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalvar: () => Promise<void> }) {
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [foto, setFoto] = useState<File | null>(null);
   return (
     <form
       onSubmit={async (e) => {
@@ -538,6 +660,10 @@ function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalva
             estado: String(fd.get('estado')),
             cep: String(fd.get('cep')),
           });
+          if (foto) {
+            const url = await uploadFoto(associado.id, foto);
+            await saveAssociado({ id: associado.id, foto_url: url });
+          }
           await aoSalvar();
         } catch (err) {
           setErro(err instanceof Error ? err.message : 'Não foi possível atualizar.');
@@ -556,6 +682,10 @@ function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalva
         <Campo name="bairro" rotulo="Bairro" defaultValue={associado.bairro ?? ''} />
         <Campo name="cidade" rotulo="Cidade" defaultValue={associado.cidade ?? ''} />
         <Campo name="estado" rotulo="Estado" defaultValue={associado.estado ?? ''} />
+        <label className="campo">
+          <span>Fotografia</span>
+          <input type="file" accept="image/*" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
+        </label>
       </div>
       <Botao disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar meus dados'}</Botao>
     </form>
