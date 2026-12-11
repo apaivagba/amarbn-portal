@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  competenciaAtual, criarAdmin, deleteDocumento, exportarBackup, gerarMensalidades,
+  competenciaAtual, criarAdmin, deleteAssociado, deleteDocumento, exportarBackup, gerarMensalidades,
   getTodasConfigs, listAdmins, listAssociados, listComunicados, listDocumentos, listLogs,
   listMensalidades, listPagamentos, listRecibos, registrarLog, registrarPagamento,
   saveAssociado, saveComunicado, saveConfig, saveDocumento, uploadFoto,
@@ -207,6 +207,7 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
   const [editando, setEditando] = useState<Associado | null>(null);
   const [novo, setNovo] = useState(false);
   const [ver, setVer] = useState<Associado | null>(null);
+  const [excluindo, setExcluindo] = useState<Associado | null>(null);
 
   async function carregar() {
     try {
@@ -241,7 +242,8 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
                   <td>{brl(a.valor_mensalidade)}</td>
                   <td>
                     <button className="btn btn-fantasma-escuro" onClick={() => setVer(a)}>Ver</button>{' '}
-                    <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(a); setNovo(false); }}>Editar</button>
+                    <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(a); setNovo(false); }}>Editar</button>{' '}
+                    <button className="btn btn-perigo" onClick={() => setExcluindo(a)}>Excluir</button>
                   </td>
                 </tr>
               ))}
@@ -257,6 +259,36 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
             O histórico financeiro é preservado mesmo quando o associado é inativado.
           </p>
+        </Modal>
+      )}
+
+      {excluindo && (
+        <Modal titulo={`Excluir ${excluindo.nome}?`} aoFechar={() => setExcluindo(null)}>
+          <p>
+            Esta ação apaga o associado <strong>{excluindo.nome}</strong> (matrícula{' '}
+            {excluindo.matricula}) e todo o seu histórico: mensalidades, pagamentos, recibos e
+            carteirinha. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              onClick={async () => {
+                const alvo = excluindo;
+                try {
+                  await deleteAssociado(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Associado excluído com sucesso.');
+                  await registrarLog(sessao?.usuarioId ?? null, 'exclusao_associado', `Exclusão de ${alvo.nome} (matrícula ${alvo.matricula})`);
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir associado.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </button>
+          </div>
         </Modal>
       )}
 
