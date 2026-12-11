@@ -3,14 +3,16 @@ import { useAuth, hashSenha } from '../lib/auth';
 import {
   competenciaAtual, criarAdmin, deleteAdmin, deleteAssociado, deleteComunicado,
   deleteDocumento, deleteMensalidade, deletePagamento, deleteRecibo, exportarBackup,
-  gerarMensalidades, getTodasConfigs, listAdmins, listAssociados, listComunicados,
+  gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, uploadFoto,
+  updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoAdimplenciaPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
+import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
@@ -38,11 +40,16 @@ export default function Admin() {
   const [aba, setAba] = useState<AbaAdmin>('painel');
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
+  const nivel = sessao?.nivel ?? null;
+  const somenteLeitura = !podeEditarDados(nivel);
+  const abasVisiveis = ABAS.filter((a) => podeVerAba(nivel, a.id));
+  const abaPermitida = podeVerAba(nivel, aba);
+  const irParaSeguro = (a: AbaAdmin) => { if (podeVerAba(nivel, a)) setAba(a); };
 
   return (
     <main className="pagina">
       <div className="menu-lateral">
-        {ABAS.map((a) => (
+        {abasVisiveis.map((a) => (
           <button
             key={a.id}
             className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
@@ -54,17 +61,23 @@ export default function Admin() {
       </div>
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
-      {aba === 'painel' && <Painel irPara={setAba} />}
-      {aba === 'associados' && <Associados aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'mensalidades' && <MensalidadesAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'pagamentos' && <PagamentosAdmin usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'recibos' && <RecibosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'relatorios' && <Relatorios />}
-      {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'logs' && <LogsAdmin />}
-      {aba === 'radio' && <RadioAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+      {!abaPermitida ? (
+        <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
+      ) : (
+        <>
+          {aba === 'painel' && <Painel irPara={irParaSeguro} />}
+          {aba === 'associados' && <Associados somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
+          {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'logs' && <LogsAdmin />}
+          {aba === 'radio' && <RadioAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+        </>
+      )}
     </main>
   );
 }
@@ -204,7 +217,7 @@ function Painel({ irPara }: { irPara: (aba: AbaAdmin) => void }) {
 
 /* ---------------------------- Associados ----------------------------- */
 
-function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function Associados({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const { sessao } = useAuth();
   const [lista, setLista] = useState<Associado[]>([]);
   const [busca, setBusca] = useState('');
@@ -225,7 +238,7 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
 
   return (
     <div className="grade">
-      <Cartao titulo="Associados" acao={<Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar associado</Botao>}>
+      <Cartao titulo="Associados" acao={somenteLeitura ? undefined : <Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar associado</Botao>}>
         <input
           placeholder="Pesquisar por nome, matrícula ou CPF…"
           value={busca}
@@ -247,8 +260,12 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
                   <td>{brl(a.valor_mensalidade)}</td>
                   <td>
                     <button className="btn btn-fantasma-escuro" onClick={() => setVer(a)}>Ver</button>{' '}
-                    <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(a); setNovo(false); }}>Editar</button>{' '}
-                    <button className="btn btn-perigo" onClick={() => setExcluindo(a)}>Excluir</button>
+                    {!somenteLeitura && (
+                      <>
+                        <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(a); setNovo(false); }}>Editar</button>{' '}
+                        <button className="btn btn-perigo" onClick={() => setExcluindo(a)}>Excluir</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -428,13 +445,16 @@ function FormularioAssociado({
 
 /* --------------------------- Mensalidades ---------------------------- */
 
-function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<Mensalidade[]>([]);
   const [competencia, setCompetencia] = useState(competenciaAtual());
   const [situacao, setSituacao] = useState('');
+  const [quantidade, setQuantidade] = useState('12');
   const [gerando, setGerando] = useState(false);
   const [excluindo, setExcluindo] = useState<Mensalidade | null>(null);
   const [apagando, setApagando] = useState(false);
+  const [editando, setEditando] = useState<Mensalidade | null>(null);
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
 
   async function carregar() {
     try {
@@ -447,31 +467,43 @@ function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void
 
   return (
     <div className="grade">
-      <Cartao titulo="Gerar mensalidades do mês">
+      <Cartao titulo="Gerar mensalidades">
         <p>
-          Gera uma mensalidade para cada associado ativo, sem duplicar competências já geradas.
+          Gera uma mensalidade para cada associado ativo, a partir da competência
+          escolhida, pela quantidade de meses informada (6 para o semestre, 12
+          para o ano). Meses já gerados não são duplicados — nem os já pagos.
         </p>
-        <div className="form-linha">
-          <Campo type="month" rotulo="Competência" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
-        </div>
-        <Botao
-          disabled={gerando}
-          onClick={async () => {
-            setGerando(true);
-            try {
-              const [ano, mes] = competencia.split('-').map(Number);
-              const total = await gerarMensalidades(ano, mes);
-              aoAvisar(`${total} mensalidade(s) confirmada(s) para ${competenciaLabel(competencia)}.`);
-              await carregar();
-            } catch (e) {
-              aoErro(e instanceof Error ? e.message : 'Não foi possível gerar.');
-            } finally {
-              setGerando(false);
-            }
-          }}
-        >
-          {gerando ? 'Gerando…' : 'Gerar mensalidades'}
-        </Botao>
+        {somenteLeitura ? (
+          <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>Seu acesso é somente leitura: a geração de mensalidades está desativada.</p>
+        ) : (
+          <>
+            <div className="form-linha">
+              <Campo type="month" rotulo="Competência inicial" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
+              <Campo type="number" min="1" max="24" rotulo="Quantidade de meses" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
+            </div>
+            <Botao
+              disabled={gerando}
+              onClick={async () => {
+                setGerando(true);
+                try {
+                  const [ano, mes] = competencia.split('-').map(Number);
+                  const qtd = Math.max(1, Math.min(24, Number(quantidade) || 1));
+                  const total = await gerarMensalidadesPeriodo(ano, mes, qtd);
+                  const fimAbs = ano * 12 + (mes - 1) + (qtd - 1);
+                  const fimComp = `${Math.floor(fimAbs / 12)}-${String((fimAbs % 12) + 1).padStart(2, '0')}`;
+                  aoAvisar(`${total} mensalidade(s) confirmada(s) de ${competenciaLabel(competencia)} a ${competenciaLabel(fimComp)}.`);
+                  await carregar();
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Não foi possível gerar.');
+                } finally {
+                  setGerando(false);
+                }
+              }}
+            >
+              {gerando ? 'Gerando…' : 'Gerar mensalidades'}
+            </Botao>
+          </>
+        )}
       </Cartao>
       <Cartao titulo="Mensalidades">
         <SelectCampo rotulo="Filtrar por situação" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
@@ -480,8 +512,48 @@ function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void
           <option value="pago">Pagas</option>
           <option value="atrasado">Atrasadas</option>
         </SelectCampo>
-        <TabelaMensalidades lista={lista} mostrarAssociado onExcluir={(m) => setExcluindo(m)} />
+        <TabelaMensalidades
+          lista={lista}
+          mostrarAssociado
+          onEditar={somenteLeitura ? undefined : (m) => setEditando(m)}
+          onExcluir={somenteLeitura ? undefined : (m) => setExcluindo(m)}
+        />
       </Cartao>
+
+      {editando && (
+        <Modal titulo={`Editar mensalidade — ${competenciaLabel(editando.competencia)}`} aoFechar={() => setEditando(null)}>
+          <p>
+            {editando.associado?.nome ?? 'Associado'} ({brl(editando.valor)}) — só é possível
+            editar mensalidades pendentes ou atrasadas; as pagas ficam travadas.
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSalvandoEdicao(true);
+              try {
+                const fd = new FormData(e.currentTarget);
+                await updateMensalidade(editando.id, {
+                  valor: Number(String(fd.get('valor')).replace(',', '.')),
+                  vencimento: String(fd.get('vencimento')),
+                });
+                setEditando(null);
+                await carregar();
+                aoAvisar('Mensalidade atualizada.');
+              } catch (err) {
+                aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+              } finally {
+                setSalvandoEdicao(false);
+              }
+            }}
+          >
+            <div className="form-linha">
+              <Campo name="valor" type="number" min="0" step="0.01" required rotulo="Valor (R$)" defaultValue={String(editando.valor)} />
+              <Campo name="vencimento" type="date" required rotulo="Vencimento" defaultValue={editando.vencimento} />
+            </div>
+            <Botao disabled={salvandoEdicao}>{salvandoEdicao ? 'Salvando…' : 'Salvar alterações'}</Botao>
+          </form>
+        </Modal>
+      )}
 
       {excluindo && (
         <Modal titulo="Excluir mensalidade?" aoFechar={() => setExcluindo(null)}>
@@ -522,7 +594,7 @@ function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void
 
 /* ---------------------------- Pagamentos ----------------------------- */
 
-function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | null; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function PagamentosAdmin({ somenteLeitura, usuarioId, aoAvisar, aoErro }: { somenteLeitura: boolean; usuarioId: string | null; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [associadoId, setAssociadoId] = useState('');
   const [pendentes, setPendentes] = useState<Mensalidade[]>([]);
@@ -552,6 +624,7 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
 
   return (
     <div className="grade">
+      {!somenteLeitura && (
       <Cartao titulo="Registrar pagamento">
         <div className="form-linha">
           <SelectCampo rotulo="Associado" value={associadoId} onChange={(e) => setAssociadoId(e.target.value)}>
@@ -603,6 +676,7 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
           este ambiente.
         </p>
       </Cartao>
+      )}
       <Cartao titulo="Últimos pagamentos">
         <div className="tabela-wrap">
           <table className="tabela">
@@ -618,7 +692,7 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
                   <td>{brl(p.valor)}</td>
                   <td>{p.forma}</td>
                   <td>
-                    <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
+                    {!somenteLeitura && <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>}
                   </td>
                 </tr>
               ))}
@@ -668,7 +742,7 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
 
 /* ------------------------------ Recibos ------------------------------ */
 
-function RecibosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function RecibosAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<Recibo[]>([]);
   const [associados, setAssociados] = useState<Record<string, Associado>>({});
   const [excluindo, setExcluindo] = useState<Recibo | null>(null);
@@ -718,7 +792,7 @@ function RecibosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoE
                     >
                       PDF
                     </button>{' '}
-                    <button className="btn btn-perigo" onClick={() => setExcluindo(r)}>Excluir</button>
+                    {!somenteLeitura && <button className="btn btn-perigo" onClick={() => setExcluindo(r)}>Excluir</button>}
                   </td>
                 </tr>
               ))}
@@ -791,8 +865,8 @@ const ROTULOS_RELATORIO: Record<string, string> = {
   dinheiro: 'Pagamentos em dinheiro',
 };
 
-function Relatorios() {
-  const [tipo, setTipo] = useState('pagamentos');
+function Relatorios({ completo }: { completo: boolean }) {
+  const [tipo, setTipo] = useState(completo ? 'pagamentos' : 'associados');
   const [competencia, setCompetencia] = useState(competenciaAtual());
   const [forma, setForma] = useState('');
   const [erro, setErro] = useState('');
@@ -919,10 +993,14 @@ function Relatorios() {
             <option value="associados">Associados</option>
             <option value="mensalidades">Mensalidades</option>
             <option value="inadimplencia">Inadimplência</option>
-            <option value="pagamentos">Pagamentos</option>
-            <option value="arrecadacao">Arrecadação mensal/anual</option>
-            <option value="pix">Pagamentos por Pix</option>
-            <option value="dinheiro">Pagamentos em dinheiro</option>
+            {completo && (
+              <>
+                <option value="pagamentos">Pagamentos</option>
+                <option value="arrecadacao">Arrecadação mensal/anual</option>
+                <option value="pix">Pagamentos por Pix</option>
+                <option value="dinheiro">Pagamentos em dinheiro</option>
+              </>
+            )}
           </SelectCampo>
           <Campo type="month" rotulo="Competência" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
           {(tipo === 'pagamentos' || tipo === 'pix' || tipo === 'dinheiro') && (
@@ -966,7 +1044,7 @@ function Relatorios() {
           <Botao variante="secundario" onClick={gerarPdf}>Gerar PDF</Botao>
         </div>
       </Cartao>
-      <DeclaracaoAdimplencia />
+      {completo && <DeclaracaoAdimplencia />}
     </>
   );
 }
@@ -1006,13 +1084,19 @@ function DeclaracaoAdimplencia() {
   const associado = associados.find((a) => a.id === selecionado);
   const emDia = pendencias !== null && pendencias.length === 0;
 
-  function gerar() {
+  async function gerar() {
     if (!associado) return;
-    gerarDeclaracaoAdimplenciaPdf(associado, {
-      nome: config.nome_associacao || 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
-      cnpj: config.cnpj || '08.582.678/0001-31',
-      endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
-    });
+    try {
+      await gerarDeclaracaoAdimplenciaPdf(associado, {
+        nome: config.nome_associacao || 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+        cnpj: config.cnpj || '08.582.678/0001-31',
+        endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
+        telefone: config.telefone || undefined,
+        email: config.email || undefined,
+      });
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível gerar a declaração.');
+    }
   }
 
   return (
@@ -1388,7 +1472,29 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                     <tr key={a.id}>
                       <td>{a.nome}</td>
                       <td>{a.email}</td>
-                      <td>{a.nivel}</td>
+                      <td>
+                        {a.nivel === 'master' || ehEu ? (
+                          rotuloNivel(a.nivel)
+                        ) : (
+                          <SelectCampo
+                            rotulo="Nível de acesso"
+                            value={a.nivel}
+                            onChange={async (e) => {
+                              try {
+                                await updateAdminNivel(a.id, e.target.value);
+                                setAdmins(await listAdmins());
+                                aoAvisar(`Nível de ${a.nome} alterado. Vale no próximo login dele.`);
+                              } catch (err) {
+                                aoErro(err instanceof Error ? err.message : 'Não foi possível alterar o nível.');
+                              }
+                            }}
+                          >
+                            {NIVEIS_ACESSO.map((n) => (
+                              <option key={n.valor} value={n.valor}>{n.rotulo}</option>
+                            ))}
+                          </SelectCampo>
+                        )}
+                      </td>
                       <td>
                         {ehEu ? (
                           <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>você</span>
@@ -1438,11 +1544,16 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="email" type="email" required rotulo="E-mail" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Senha" />
             <SelectCampo name="nivel" rotulo="Nível de acesso" defaultValue="admin">
-              <option value="admin">Diretoria</option>
-              <option value="financeiro">Financeiro</option>
-              <option value="leitura">Somente leitura</option>
+              {NIVEIS_ACESSO.map((n) => (
+                <option key={n.valor} value={n.valor}>{n.rotulo}</option>
+              ))}
             </SelectCampo>
           </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            O nível define o que o diretor vê na Diretoria e se pode editar dados:
+            só financeiro, só cadastro, só relatório simples, relatório completo ou
+            somente leitura. O acesso total (Diretoria) vê tudo e edita tudo.
+          </p>
           <Botao disabled={salvandoAdmin}>{salvandoAdmin ? 'Criando…' : 'Criar acesso da diretoria'}</Botao>
         </form>
         {excluindoAdmin && (

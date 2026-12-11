@@ -395,6 +395,42 @@ export async function gerarMensalidades(ano: number, mes: number): Promise<numbe
   return count ?? linhas.length;
 }
 
+/** Gera as mensalidades de `quantidade` meses consecutivos a partir de
+ * (anoInicial, mesInicial), para todos os associados ativos, sem duplicar
+ * competências já geradas (pagas ou pendentes). Devolve o total de
+ * mensalidades confirmadas no período. */
+export async function gerarMensalidadesPeriodo(
+  anoInicial: number,
+  mesInicial: number,
+  quantidade: number,
+): Promise<number> {
+  const qtd = Math.max(1, Math.min(24, Math.floor(quantidade) || 1));
+  let total = 0;
+  for (let i = 0; i < qtd; i++) {
+    const mesAbsoluto = (anoInicial * 12 + (mesInicial - 1)) + i;
+    const ano = Math.floor(mesAbsoluto / 12);
+    const mes = (mesAbsoluto % 12) + 1;
+    total += await gerarMensalidades(ano, mes);
+  }
+  return total;
+}
+
+/** Altera valor e/ou vencimento de uma mensalidade. Só é possível editar
+ * mensalidades pendentes ou atrasadas; as pagas ficam travadas (para corrigir
+ * uma paga, exclua o pagamento primeiro). */
+export async function updateMensalidade(
+  id: string,
+  dados: { valor?: number; vencimento?: string },
+): Promise<void> {
+  const sb = requireSupabase();
+  const { data: atual } = await sb.from('mensalidades').select('situacao').eq('id', id).single();
+  if ((atual as { situacao?: string } | null)?.situacao === 'pago') {
+    throw new Error('Não é possível editar uma mensalidade já paga. Exclua o pagamento primeiro.');
+  }
+  const { error } = await sb.from('mensalidades').update(dados).eq('id', id);
+  if (error) throw error;
+}
+
 export async function listMensalidades(filtros: {
   associadoId?: string;
   competencia?: string;
@@ -722,6 +758,36 @@ export async function criarAdmin(
   });
 }
 
+/** Altera o nível de acesso de um diretor (login + registro). Não permite
+ * rebaixar o último master ativo. A mudança vale no próximo login dele. */
+export async function updateAdminNivel(adminId: string, nivel: string): Promise<void> {
+  const sb = requireSupabase();
+  const { data: alvo, error: erroBusca } = await sb
+    .from('administradores')
+    .select('*')
+    .eq('id', adminId)
+    .maybeSingle();
+  if (erroBusca) throw erroBusca;
+  if (!alvo) throw new Error('Acesso da diretoria não encontrado.');
+  const a = alvo as { usuario_id: string | null; nivel: string };
+  if (a.nivel === 'master' && nivel !== 'master') {
+    const { data: masters } = await sb
+      .from('administradores')
+      .select('id')
+      .eq('nivel', 'master')
+      .eq('ativo', true);
+    if ((((masters as { id: string }[] | null) ?? []).length) <= 1) {
+      throw new Error('Não é possível rebaixar o último diretor master.');
+    }
+  }
+  if (a.usuario_id) {
+    const { error } = await sb.from('usuarios').update({ nivel }).eq('id', a.usuario_id);
+    if (error) throw error;
+  }
+  const { error } = await sb.from('administradores').update({ nivel }).eq('id', adminId);
+  if (error) throw error;
+}
+
 /** Exclui um administrador (linha em administradores + usuário de login).
  * Nunca permite excluir o próprio usuário logado nem o último master ativo. */
 export async function deleteAdmin(adminId: string, usuarioLogadoId: string | null): Promise<void> {
@@ -891,22 +957,21 @@ export async function deleteRadioColaborador(id: string): Promise<void> {
 /** Gera as 12 mensalidades do ano para o colaborador. Na rádio não há valor
  * fixo: quando `valorMensal` é informado ele vale para as 12 mensalidades;
  * sem ele, usa o valor guardado no cadastro do colaborador. */
-export async function gerarCarneRadio(colaboradorId: string, ano: number, valorMensal?: number): Promise<number> {
+export async function gerarCarneRadio(colaboradorId: string, ano: number, valorMensal?: number, quantidade = 12): Promise<number> {
   const sb = requireSupabase();
   const colaborador = await getRadioColaborador(colaboradorId);
   if (!colaborador) throw new Error('Colaborador não encontrado.');
   const dia = Math.min(colaborador.dia_vencimento || 10, 28);
   const valor = valorMensal !== undefined && valorMensal > 0 ? valorMensal : (colaborador.valor_mensalidade || 0);
-  const linhas = Array.from({ length: 12 }, (_, i) => {
-    const mes = String(i + 1).padStart(2, '0');
-    return {
-      colaborador_id: colaboradorId,
-      competencia: `${ano}-${mes}`,
-      vencimento: `${ano}-${mes}-${String(dia).padStart(2, '0')}`,
-      valor,
-      situacao: 'pendente',
-    };
-  });
+  const qtd = Math.max(1, Math.min(12, Math.floor(quantidade) || 12));
+  const competencias = Array.from({ length: qtd }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+  const linhas = competencias.map((competencia) => ({
+    colaborador_id: colaboradorId,
+    competencia,
+    vencimento: `${competencia}-${String(dia).padStart(2, '0')}`,
+    valor,
+    situacao: 'pendente',
+  }));
   // Sem duplicar competência: insere ignorando conflitos de (colaborador_id, competencia).
   const { error } = await sb
     .from('radio_mensalidades')
@@ -916,8 +981,37 @@ export async function gerarCarneRadio(colaboradorId: string, ano: number, valorM
     .from('radio_mensalidades')
     .select('id', { count: 'exact', head: true })
     .eq('colaborador_id', colaboradorId)
-    .like('competencia', `${ano}-%`);
+    .in('competencia', competencias);
   return count ?? linhas.length;
+}
+
+/** Altera valor e/ou vencimento de uma mensalidade da rádio. Só é possível
+ * editar mensalidades pendentes; as pagas ficam travadas (para corrigir uma
+ * paga, exclua o pagamento primeiro, o que a volta para pendente). */
+export async function updateRadioMensalidade(
+  id: string,
+  dados: { valor?: number; vencimento?: string },
+): Promise<void> {
+  const sb = requireSupabase();
+  const { data: atual } = await sb.from('radio_mensalidades').select('situacao').eq('id', id).single();
+  if ((atual as { situacao?: string } | null)?.situacao === 'pago') {
+    throw new Error('Não é possível editar uma mensalidade já paga. Exclua o pagamento primeiro.');
+  }
+  const { error } = await sb.from('radio_mensalidades').update(dados).eq('id', id);
+  if (error) throw error;
+}
+
+/** Exclui uma mensalidade da rádio. Mensalidades pagas não podem ser
+ * excluídas diretamente: exclua o pagamento primeiro (a mensalidade volta
+ * para pendente). */
+export async function deleteRadioMensalidade(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { data: atual } = await sb.from('radio_mensalidades').select('situacao').eq('id', id).single();
+  if ((atual as { situacao?: string } | null)?.situacao === 'pago') {
+    throw new Error('Não é possível excluir uma mensalidade já paga. Exclua o pagamento primeiro.');
+  }
+  const { error } = await sb.from('radio_mensalidades').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function listRadioMensalidades(filtros: {

@@ -9,6 +9,7 @@ import {
 import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
+import { gerarCarnePdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 
@@ -62,9 +63,13 @@ export default function RadioArea() {
     .filter((m) => m.situacao !== 'pago')
     .reduce((s, m) => s + m.valor, 0);
 
+  /** O carnê só traz as parcelas pendentes: as já pagas não entram na
+   * tabela, nas fichas nem no PDF. */
+  const pendentesCarne = mensalidades.filter((m) => m.situacao !== 'pago');
+
   /** QR Codes Pix das parcelas do carnê, com a chave própria da rádio. */
   const qrsCarne = useQrsParcelas(
-    mensalidades.map((m) => ({ competencia: m.competencia, valor: m.valor, txid: gerarTxid(colaborador?.codigo ?? '', m.competencia) })),
+    pendentesCarne.map((m) => ({ competencia: m.competencia, valor: m.valor, txid: gerarTxid(colaborador?.codigo ?? '', m.competencia) })),
     config.radio_pix_chave ?? '',
     config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9',
     config.radio_pix_cidade || 'Guarabira',
@@ -72,6 +77,55 @@ export default function RadioArea() {
   /** Valor mensal do carnê exibido: o da primeira mensalidade gerada,
    * caindo para o valor guardado no cadastro se ainda não houver mensalidade. */
   const valorMensalCarne = mensalidades[0]?.valor ?? colaborador?.valor_mensalidade ?? 0;
+
+  async function baixarCarnePdf() {
+    if (!colaborador || pendentesCarne.length === 0) return;
+    const total = pendentesCarne.reduce((s, m) => s + m.valor, 0);
+    const ano = pendentesCarne[0].competencia.slice(0, 4);
+    await gerarCarnePdf({
+      titulo: 'Carnê do Colaborador — Rádio Nordeste FM 104,9',
+      logoUrl: '/logo-nordeste.png',
+      logoFormato: 'PNG',
+      instituicaoNome: 'Rádio Nordeste FM 104,9',
+      instituicaoLinhas: [
+        'Rádio comunitária — Guarabira/PB • RADCOM • 104,9 FM',
+        'Mantenedora e detentora da concessão: AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+        config.cnpj ? `CNPJ: ${config.cnpj}` : '',
+        config.endereco || '',
+      ].filter(Boolean),
+      pessoaTitulo: 'Dados do colaborador',
+      pessoaLinhas: [
+        { rotulo: 'Nome:', valor: colaborador.nome },
+        { rotulo: 'Código:', valor: colaborador.codigo },
+        { rotulo: 'CPF:', valor: mascararCpf(colaborador.cpf) },
+        { rotulo: 'Cargo:', valor: colaborador.cargo ?? 'Radialista' },
+        { rotulo: 'Programa:', valor: colaborador.programa?.nome ?? '—' },
+        { rotulo: 'Valor mensal:', valor: brl(valorMensalCarne) },
+        { rotulo: 'Vencimento:', valor: `dia ${colaborador.dia_vencimento}` },
+      ],
+      periodo: `${competenciaLabel(pendentesCarne[0].competencia)} a ${competenciaLabel(pendentesCarne[pendentesCarne.length - 1].competencia)}`,
+      quantidade: pendentesCarne.length,
+      total,
+      totalPendente,
+      parcelas: pendentesCarne.map((m) => {
+        const item = qrsCarne[m.competencia];
+        return {
+          competencia: m.competencia,
+          vencimento: m.vencimento,
+          valor: m.valor,
+          situacao: m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente',
+          qr: item?.qr ?? '',
+          payload: item?.payload ?? '',
+        };
+      }),
+      beneficiarioNome: config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9',
+      sacadoNome: colaborador.nome,
+      sacadoId: `Código ${colaborador.codigo}`,
+      sacadoCpf: mascararCpf(colaborador.cpf),
+      chaveConfigurada: Boolean(config.radio_pix_chave),
+      arquivo: `carne-radio-${colaborador.codigo}-${ano}.pdf`,
+    });
+  }
 
   if (!colaborador) {
     return (
@@ -142,6 +196,8 @@ export default function RadioArea() {
             </p>
             {mensalidades.length === 0 ? (
               <p>Nenhuma mensalidade gerada ainda. A administração gera o carnê do ano.</p>
+            ) : pendentesCarne.length === 0 ? (
+              <p>Todas as mensalidades já foram pagas.</p>
             ) : (
               <div className="tabela-wrap">
                 <table className="tabela">
@@ -149,7 +205,7 @@ export default function RadioArea() {
                     <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
                   </thead>
                   <tbody>
-                    {mensalidades.map((m) => (
+                    {pendentesCarne.map((m) => (
                       <tr key={m.id}>
                         <td>{competenciaLabel(m.competencia)}</td>
                         <td>{formatarData(m.vencimento)}</td>
@@ -183,7 +239,7 @@ export default function RadioArea() {
                   </p>
                 </div>
                 <div style={{ marginTop: 16 }}>
-                  {mensalidades.map((m) => {
+                  {pendentesCarne.map((m) => {
                     const item = qrsCarne[m.competencia];
                     return (
                       <FichaCarne
@@ -212,6 +268,7 @@ export default function RadioArea() {
               </div>
               <div className="acoes">
                 <Botao onClick={() => window.print()}>Baixar / Imprimir carnê</Botao>
+                <Botao variante="secundario" onClick={baixarCarnePdf}>Baixar carnê em PDF</Botao>
               </div>
             </div>
           )}
@@ -295,32 +352,31 @@ function CrachaColaborador({
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
             </span>
             <div>
-              <b>Rádio Nordeste FM 104,9</b>
-              <div style={{ fontSize: '0.75rem' }}>Crachá Digital do Colaborador</div>
+              <b>Rádio Nordeste FM</b>
+              <div className="sub">104,9 FM • Guarabira/PB</div>
             </div>
           </div>
           <div className="corpo">
             {colaborador.foto_url ? (
               <img className="foto" src={colaborador.foto_url} alt="Foto do colaborador" />
             ) : (
-              <div className="foto" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--muted)', padding: 6, textAlign: 'center' }}>
+              <div className="foto" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', padding: 6, textAlign: 'center' }}>
                 <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>{colaborador.nome}</span>
-                <button type="button" className="btn btn-secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
-                  {enviandoFoto ? 'Enviando…' : 'Enviar foto'}
-                </button>
               </div>
             )}
-            <div className="dados">
-              <p><b>{colaborador.nome}</b></p>
-              <p>Cargo: {cargo}</p>
-              <p>Programa: {colaborador.programa?.nome ?? '—'}</p>
-              <p>Código: {colaborador.codigo}</p>
-              <p>Situação: {colaborador.situacao}</p>
-              <p>Desde: {colaborador.data_inicio ? formatarData(colaborador.data_inicio) : '—'}</p>
-            </div>
-            <div className="qr">
-              {qrValidacao && <img src={qrValidacao} alt="QR Code de validação" style={{ width: 110, height: 110 }} />}
-              <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Aponte a câmera para validar</div>
+            <p className="nome">{colaborador.nome}</p>
+            <div className="linha">
+              <div className="dados">
+                <p>Cargo: {cargo}</p>
+                <p>Programa: {colaborador.programa?.nome ?? '—'}</p>
+                <p>Código: {colaborador.codigo}</p>
+                <p>Situação: {colaborador.situacao}</p>
+                <p>Desde: {colaborador.data_inicio ? formatarData(colaborador.data_inicio) : '—'}</p>
+              </div>
+              <div className="qr">
+                {qrValidacao && <img src={qrValidacao} alt="QR Code de validação" />}
+                <div className="legenda">Validar</div>
+              </div>
             </div>
           </div>
           <div className="rodape-card">Crachá digital — Rádio Nordeste FM 104,9 • Guarabira/PB</div>

@@ -183,61 +183,81 @@ table.tabela th { color: var(--azul); background: #eef4fb; }
 .inicio-compacta .info h3 { margin: 0 0 2px; font-size: 0.95rem; }
 .inicio-compacta .info p { margin: 0; font-size: 0.85rem; }
 
-/* ---------- Carteirinha ---------- */
+/* ---------- Carteirinha (vertical, tamanho de cartão de crédito: 54 x 86 mm) ---------- */
 .carteirinha {
-  max-width: 520px;
+  width: 54mm; height: 86mm;
   margin: 0 auto;
-  border-radius: 14px;
+  border-radius: 3mm;
   overflow: hidden;
   border: 1px solid var(--borda);
   background: #fff;
+  display: flex; flex-direction: column;
 }
 .carteirinha .cab {
   background: var(--azul);
   color: #fff;
-  padding: 12px 16px;
+  padding: 2mm 3mm;
   display: flex;
-  gap: 12px;
+  gap: 2mm;
   align-items: center;
+  flex-shrink: 0;
 }
-.carteirinha .cab .logo-caixa { background: #fff; border-radius: 8px; padding: 3px 6px; }
-.carteirinha .cab img { height: 38px; }
-.carteirinha .corpo { padding: 16px; display: flex; gap: 16px; flex-wrap: wrap; }
+.carteirinha .cab .logo-caixa { background: #fff; border-radius: 2mm; padding: 1mm 2mm; }
+.carteirinha .cab img { height: 8mm; }
+.carteirinha .cab b { font-size: 2.8mm; }
+.carteirinha .cab .sub { font-size: 2.2mm; }
+.carteirinha .corpo { padding: 2mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; flex: 1; }
 .carteirinha .foto {
-  width: 96px; height: 120px; object-fit: cover;
-  border-radius: 8px; border: 1px solid var(--borda); background: #eef4fb;
+  width: 24mm; height: 30mm; object-fit: cover;
+  border-radius: 2mm; border: 1px solid var(--borda); background: #eef4fb;
 }
-.carteirinha .dados { flex: 1; min-width: 200px; font-size: 0.92rem; }
+.carteirinha .nome { font-size: 3.2mm; font-weight: 700; color: var(--azul); text-align: center; margin: 0; }
+.carteirinha .linha { display: flex; gap: 2mm; width: 100%; align-items: flex-start; }
+.carteirinha .dados { flex: 1; font-size: 2.6mm; line-height: 1.35; }
+.carteirinha .dados p { margin: 0; }
 .carteirinha .dados b { color: var(--azul); }
-.carteirinha .rodape-card { background: var(--verde); color: #fff; padding: 8px 16px; font-size: 0.8rem; text-align: center; }
+.carteirinha .qr { text-align: center; flex-shrink: 0; }
+.carteirinha .qr img { width: 15mm; height: 15mm; }
+.carteirinha .qr .legenda { font-size: 2mm; color: var(--muted); }
+.carteirinha .rodape-card { background: var(--verde); color: #fff; padding: 1.5mm 2mm; font-size: 2.2mm; text-align: center; flex-shrink: 0; }
 
-/* ---------- Crachá digital do colaborador — Rádio Nordeste FM ---------- */
+/* ---------- Crachá digital do colaborador — Rádio Nordeste FM (vertical, 54 x 86 mm) ---------- */
 .cracha {
-  max-width: 520px;
+  width: 54mm; height: 86mm;
   margin: 0 auto;
-  border-radius: 14px;
+  border-radius: 3mm;
   overflow: hidden;
   border: 1px solid var(--borda);
   background: #fff;
+  display: flex; flex-direction: column;
 }
 .cracha .cab {
   background: var(--azul);
   color: #fff;
-  padding: 12px 16px;
+  padding: 2mm 3mm;
   display: flex;
-  gap: 12px;
+  gap: 2mm;
   align-items: center;
+  flex-shrink: 0;
 }
-.cracha .cab .logo-caixa { background: #fff; border-radius: 8px; padding: 3px 6px; }
-.cracha .cab img { height: 44px; }
-.cracha .corpo { padding: 16px; display: flex; gap: 16px; flex-wrap: wrap; }
+.cracha .cab .logo-caixa { background: #fff; border-radius: 2mm; padding: 1mm 2mm; }
+.cracha .cab img { height: 8mm; }
+.cracha .cab b { font-size: 2.8mm; }
+.cracha .cab .sub { font-size: 2.2mm; }
+.cracha .corpo { padding: 2mm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; flex: 1; }
 .cracha .foto {
-  width: 96px; height: 120px; object-fit: cover;
-  border-radius: 8px; border: 1px solid var(--borda); background: #eef4fb;
+  width: 24mm; height: 30mm; object-fit: cover;
+  border-radius: 2mm; border: 1px solid var(--borda); background: #eef4fb;
 }
-.cracha .dados { flex: 1; min-width: 200px; font-size: 0.92rem; }
+.cracha .nome { font-size: 3.2mm; font-weight: 700; color: var(--azul); text-align: center; margin: 0; }
+.cracha .linha { display: flex; gap: 2mm; width: 100%; align-items: flex-start; }
+.cracha .dados { flex: 1; font-size: 2.6mm; line-height: 1.35; }
+.cracha .dados p { margin: 0; }
 .cracha .dados b { color: var(--azul); }
-.cracha .rodape-card { background: var(--laranja); color: #fff; padding: 8px 16px; font-size: 0.8rem; text-align: center; }
+.cracha .qr { text-align: center; flex-shrink: 0; }
+.cracha .qr img { width: 15mm; height: 15mm; }
+.cracha .qr .legenda { font-size: 2mm; color: var(--muted); }
+.cracha .rodape-card { background: var(--laranja); color: #fff; padding: 1.5mm 2mm; font-size: 2.2mm; text-align: center; flex-shrink: 0; }
 .qr { text-align: center; }
 .qr img { width: 150px; height: 150px; }
 .qr code {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import {
-  deleteRadioColaborador, deleteRadioLancamento, deleteRadioPagamento, deleteRadioPrograma,
+  deleteRadioColaborador, deleteRadioLancamento, deleteRadioMensalidade, deleteRadioPagamento, deleteRadioPrograma,
   gerarCarneRadio, getTodasConfigs, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
-  saldoInicialRadio, uploadFotoColaborador,
+  saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
@@ -196,8 +196,26 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
   const [carneDe, setCarneDe] = useState<RadioColaborador | null>(null);
   const [anoCarne, setAnoCarne] = useState(String(new Date().getFullYear()));
   const [valorCarne, setValorCarne] = useState('');
+  const [quantidadeCarne, setQuantidadeCarne] = useState('12');
   const [carneGerado, setCarneGerado] = useState<RadioMensalidade[] | null>(null);
   const [gerando, setGerando] = useState(false);
+  const [editandoMensalidade, setEditandoMensalidade] = useState<RadioMensalidade | null>(null);
+  const [salvandoEdicao, setSalvandoEdicao] = useState(false);
+  const [confirmandoExcluir, setConfirmandoExcluir] = useState<string | null>(null);
+  const [apagandoMensalidade, setApagandoMensalidade] = useState(false);
+
+  async function carregarCarne(colaboradorId: string, ano: number) {
+    try {
+      setCarneGerado(await listRadioMensalidades({ colaboradorId, ano }));
+    } catch {
+      setCarneGerado([]);
+    }
+  }
+  useEffect(() => {
+    if (!carneDe) return;
+    carregarCarne(carneDe.id, Number(anoCarne));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carneDe, anoCarne]);
   const [apagando, setApagando] = useState(false);
 
   async function carregar() {
@@ -318,12 +336,14 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
       )}
 
       {carneDe && (
-        <Modal titulo={`Carnê de ${carneDe.nome} (${carneDe.codigo})`} aoFechar={() => { setCarneDe(null); setCarneGerado(null); }}>
+        <Modal titulo={`Carnê de ${carneDe.nome} (${carneDe.codigo})`} aoFechar={() => { setCarneDe(null); setCarneGerado(null); setEditandoMensalidade(null); setConfirmandoExcluir(null); }}>
           <p>
-            Gera as 12 mensalidades do ano com vencimento no dia {carneDe.dia_vencimento}.
+            Gera as mensalidades do ano, na quantidade informada (6 para o semestre,
+            12 para o ano), a partir de janeiro, com vencimento no dia {carneDe.dia_vencimento}.
             Na rádio não há valor fixo: digite abaixo o valor mensal das parcelas —
             o valor do cadastro ({brl(carneDe.valor_mensalidade)}) vem só como sugestão.
-            Meses já gerados não são duplicados.
+            Meses já gerados não são duplicados — nem os já pagos. O carnê do colaborador
+            só traz as parcelas pendentes.
           </p>
           <form
             onSubmit={async (e) => {
@@ -332,11 +352,11 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
               try {
                 const valorDigitado = Number(String(valorCarne).replace(',', '.'));
                 if (!valorDigitado || valorDigitado <= 0) throw new Error('Informe o valor mensal do carnê (R$).');
-                await gerarCarneRadio(carneDe.id, Number(anoCarne), valorDigitado);
-                const lista = await listRadioMensalidades({ colaboradorId: carneDe.id, ano: Number(anoCarne) });
-                setCarneGerado(lista);
-                aoAvisar(`Carnê de ${anoCarne} gerado para ${carneDe.nome}.`);
-                await registrarLog(sessao?.usuarioId ?? null, 'geracao_carne_radio', `Carnê ${anoCarne} de ${carneDe.nome} (${carneDe.codigo}) — ${brl(valorDigitado)}/mês`);
+                const qtd = Math.max(1, Math.min(12, Number(quantidadeCarne) || 12));
+                await gerarCarneRadio(carneDe.id, Number(anoCarne), valorDigitado, qtd);
+                await carregarCarne(carneDe.id, Number(anoCarne));
+                aoAvisar(`Carnê de ${anoCarne} gerado para ${carneDe.nome} (${qtd} parcela(s)).`);
+                await registrarLog(sessao?.usuarioId ?? null, 'geracao_carne_radio', `Carnê ${anoCarne} de ${carneDe.nome} (${carneDe.codigo}) — ${qtd} parcela(s) de ${brl(valorDigitado)}/mês`);
               } catch (err) {
                 aoErro(err instanceof Error ? err.message : 'Não foi possível gerar o carnê.');
               } finally {
@@ -345,14 +365,15 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
             }}
           >
             <Campo name="ano" type="number" min="2020" max="2100" required rotulo="Ano do carnê" defaultValue={anoCarne} onChange={(e) => setAnoCarne(e.target.value)} />
+            <Campo name="quantidade" type="number" min="1" max="12" required rotulo="Quantidade de parcelas" value={quantidadeCarne} onChange={(e) => setQuantidadeCarne(e.target.value)} />
             <Campo name="valor" type="number" min="0" step="0.01" required rotulo="Valor mensal (R$)" value={valorCarne} onChange={(e) => setValorCarne(e.target.value)} />
             <Botao disabled={gerando}>{gerando ? 'Gerando…' : `Gerar carnê do ano ${anoCarne}`}</Botao>
           </form>
-          {carneGerado && (
+          {carneGerado && carneGerado.length > 0 && (
             <div className="tabela-wrap" style={{ marginTop: 14 }}>
               <table className="tabela">
                 <thead>
-                  <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+                  <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr>
                 </thead>
                 <tbody>
                   {carneGerado.map((m) => (
@@ -361,11 +382,80 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                       <td>{formatarData(m.vencimento)}</td>
                       <td>{brl(m.valor)}</td>
                       <td>{m.situacao}</td>
+                      <td>
+                        {m.situacao === 'pago' ? (
+                          <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>pago</span>
+                        ) : confirmandoExcluir === m.id ? (
+                          <>
+                            <button
+                              className="btn btn-perigo"
+                              disabled={apagandoMensalidade}
+                              onClick={async () => {
+                                setApagandoMensalidade(true);
+                                try {
+                                  await deleteRadioMensalidade(m.id);
+                                  setConfirmandoExcluir(null);
+                                  await carregarCarne(carneDe.id, Number(anoCarne));
+                                  aoAvisar('Mensalidade excluída.');
+                                } catch (err) {
+                                  aoErro(err instanceof Error ? err.message : 'Não foi possível excluir.');
+                                } finally {
+                                  setApagandoMensalidade(false);
+                                }
+                              }}
+                            >
+                              Confirmar exclusão
+                            </button>{' '}
+                            <button className="btn btn-fantasma-escuro" onClick={() => setConfirmandoExcluir(null)}>Cancelar</button>
+                          </>
+                        ) : (
+                          <>
+                            <button className="btn btn-fantasma-escuro" onClick={() => { setEditandoMensalidade(m); setConfirmandoExcluir(null); }}>Editar</button>{' '}
+                            <button className="btn btn-perigo" onClick={() => setConfirmandoExcluir(m.id)}>Excluir</button>
+                          </>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          )}
+          {editandoMensalidade && (
+            <form
+              style={{ marginTop: 14 }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSalvandoEdicao(true);
+                try {
+                  const fd = new FormData(e.currentTarget);
+                  await updateRadioMensalidade(editandoMensalidade.id, {
+                    valor: Number(String(fd.get('valor')).replace(',', '.')),
+                    vencimento: String(fd.get('vencimento')),
+                  });
+                  setEditandoMensalidade(null);
+                  await carregarCarne(carneDe.id, Number(anoCarne));
+                  aoAvisar('Mensalidade atualizada.');
+                } catch (err) {
+                  aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+                } finally {
+                  setSalvandoEdicao(false);
+                }
+              }}
+            >
+              <p>
+                <b>Editar {competenciaLabel(editandoMensalidade.competencia)}</b> — só é possível
+                editar mensalidades pendentes; as pagas ficam travadas.
+              </p>
+              <div className="form-linha">
+                <Campo name="valor" type="number" min="0" step="0.01" required rotulo="Valor (R$)" defaultValue={String(editandoMensalidade.valor)} />
+                <Campo name="vencimento" type="date" required rotulo="Vencimento" defaultValue={editandoMensalidade.vencimento} />
+              </div>
+              <div className="botoes">
+                <Botao variante="secundario" onClick={() => setEditandoMensalidade(null)}>Cancelar</Botao>
+                <Botao disabled={salvandoEdicao}>{salvandoEdicao ? 'Salvando…' : 'Salvar alterações'}</Botao>
+              </div>
+            </form>
           )}
         </Modal>
       )}
@@ -1137,25 +1227,34 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
   const ativo = colaborador?.situacao === 'ativo';
   const podeGerar = !!colaborador && ativo && programa.trim() !== '' && atividades.trim() !== '' && dataInicio !== '';
 
-  function gerar() {
+  async function gerar() {
     if (!colaborador || !podeGerar) return;
-    gerarDeclaracaoVoluntarioPdf({
-      nome: colaborador.nome,
-      cpf: colaborador.cpf ?? null,
-      codigo: colaborador.codigo,
-      cargo: colaborador.cargo ?? 'Radialista',
-      programa: programa.trim(),
-      atividades: atividades.trim(),
-      dataInicio,
-      cargaHoraria: cargaHoraria.trim(),
-      dataEmissao,
-      radio: {
-        nome: config.radio_razao_social || 'Rádio Nordeste FM 104,9',
-        cnpj: config.radio_cnpj || '',
-        endereco: config.radio_endereco || '',
-      },
-    });
-    aoAvisar('Declaração de trabalho voluntário gerada em PDF.');
+    try {
+      await gerarDeclaracaoVoluntarioPdf({
+        nome: colaborador.nome,
+        cpf: colaborador.cpf ?? null,
+        codigo: colaborador.codigo,
+        cargo: colaborador.cargo ?? 'Radialista',
+        programa: programa.trim(),
+        atividades: atividades.trim(),
+        dataInicio,
+        cargaHoraria: cargaHoraria.trim(),
+        dataEmissao,
+        radio: {
+          nome: config.radio_razao_social || 'Rádio Nordeste FM 104,9',
+          cnpj: config.radio_cnpj || '',
+          endereco: config.radio_endereco || '',
+        },
+        amarbn: {
+          nome: config.nome_associacao || 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+          cnpj: config.cnpj || '08.582.678/0001-31',
+          endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
+        },
+      });
+      aoAvisar('Declaração de trabalho voluntário gerada em PDF.');
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível gerar a declaração.');
+    }
   }
 
   return (

@@ -61,10 +61,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <div className="cartao painel" style={{ textAlign: 'center' }}>
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
           <h3 style={{ color: 'var(--azul)', margin: '4px 0 2px' }}>Diretoria</h3>
-          <p style={{ marginTop: 0 }}>
-            Acesso restrito à diretoria: cadastros, mensalidades, pagamentos, recibos, relatórios,
-            comunicados e documentos.
-          </p>
           <div style={estiloBotoes}>
             <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
           </div>
@@ -73,10 +69,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <div className="cartao painel" style={{ textAlign: 'center' }}>
           <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
           <h3 style={{ color: 'var(--azul)', margin: '4px 0 2px' }}>Rádio Nordeste FM 104,9 — Colaboradores</h3>
-          <p style={{ marginTop: 0 }}>
-            Colaborador da rádio? Consulte suas mensalidades, veja se está em dia, pague via Pix e
-            baixe seu carnê.
-          </p>
           <div style={estiloBotoes}>
             <Botao variante="secundario" onClick={() => irPara('login-colaborador')}>
               Acesso do Colaborador

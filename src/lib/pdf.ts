@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { brl, formatarData, mascararCpf } from './format';
+import { brl, competenciaLabel, formatarData, mascararCpf } from './format';
 import type { Associado, Recibo } from './db';
 
 const NOME_ASSOC = 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I';
@@ -68,41 +68,265 @@ export function gerarReciboPdf(recibo: Recibo, associado: Associado): void {
   doc.save(`recibo-${String(recibo.numero).padStart(4, '0')}.pdf`);
 }
 
+/** Carteirinha em PDF, vertical no tamanho de um cartão de crédito (54 x 86
+ * mm), para imprimir e usar como crachá. Inclui a foto do associado quando
+ * há uma cadastrada. */
 export async function gerarCarteirinhaPdf(
   associado: Associado,
   codigo: string,
   qrDataUrl: string,
 ): Promise<void> {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [86, 54] });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [54, 86] });
+  const foto = associado.foto_url ? await carregarLogo(associado.foto_url) : null;
   doc.setFillColor(30, 90, 168);
-  doc.rect(0, 0, 86, 54, 'F');
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(3, 3, 80, 48, 2, 2, 'F');
-  doc.setTextColor(30, 90, 168);
+  doc.rect(0, 0, 54, 12, 'F');
+  doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('AMARBN', 7, 10);
+  doc.setFontSize(10);
+  doc.text('AMARBN', 4, 5.5);
   doc.setFontSize(5.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('Assoc. dos Moradores e Agricultores Rurais do Bairro do Nordeste I', 7, 14);
-  doc.text(`CNPJ: ${CNPJ}`, 7, 17);
-  doc.setTextColor(20, 20, 20);
-  doc.setFontSize(8);
+  doc.text('CNPJ 08.582.678/0001-31', 4, 9.5);
+  let y = foto ? 15 : 22;
+  if (foto) {
+    const formato = foto.dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+    doc.addImage(foto.dataUrl, formato, 18, 15, 18, 22.5);
+    y = 40;
+  }
+  doc.setTextColor(30, 90, 168);
   doc.setFont('helvetica', 'bold');
-  doc.text(associado.nome.toUpperCase(), 7, 23);
+  doc.setFontSize(9);
+  const nomeLinhas = doc.splitTextToSize(associado.nome.toUpperCase(), 46);
+  doc.text(nomeLinhas, 27, y, { align: 'center' });
+  y += nomeLinhas.length * 4.5;
+  doc.setTextColor(20, 20, 20);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7);
-  doc.text(`Matrícula: ${associado.matricula}`, 7, 27);
-  doc.text(`Filiação: ${formatarData(associado.data_filiacao)}`, 7, 31);
-  doc.text(`Situação: ${associado.situacao}`, 7, 35);
-  doc.text(`Emissão: ${formatarData(new Date().toISOString().slice(0, 10))}`, 7, 39);
-  if (qrDataUrl) doc.addImage(qrDataUrl, 'PNG', 66, 20, 14, 14);
+  doc.setFontSize(7.5);
+  const linhas = [
+    `Matrícula: ${associado.matricula}`,
+    `Filiação: ${formatarData(associado.data_filiacao)}`,
+    `Situação: ${associado.situacao}`,
+    `Emissão: ${formatarData(new Date().toISOString().slice(0, 10))}`,
+  ];
+  linhas.forEach((l) => {
+    doc.text(l, 27, y, { align: 'center' });
+    y += 3.5;
+  });
+  y += 2;
+  if (qrDataUrl) {
+    doc.addImage(qrDataUrl, 'PNG', 21, y, 12, 12);
+    doc.setFontSize(5.5);
+    doc.text('Aponte a câmera para validar', 27, y + 14.5, { align: 'center' });
+  }
   doc.setFillColor(122, 199, 79);
-  doc.rect(3, 46, 80, 5, 'F');
+  doc.rect(0, 81, 54, 5, 'F');
   doc.setTextColor(255, 255, 255);
-  doc.setFontSize(6);
-  doc.text(`Carteirinha digital — valide em: validar código ${codigo}`, 7, 49.5);
+  doc.setFontSize(5.5);
+  doc.text('Carteirinha digital — AMARBN • Guarabira/PB', 27, 84.3, { align: 'center' });
   doc.save(`carteirinha-${associado.matricula}.pdf`);
+}
+
+/* ------------------------------ Carnê em PDF ----------------------------- */
+
+export interface ParcelaCarnePdf {
+  competencia: string;
+  vencimento: string;
+  valor: number;
+  situacao: string;
+  qr: string;
+  payload: string;
+}
+
+/** Carnê em PDF para impressão: capa com a logomarca e os dados essenciais
+ * (associado/colaborador e instituição) e, nas páginas seguintes, os boletos
+ * das parcelas pendentes, cada um com o seu QR Code Pix e o código
+ * copia e cola. Até 3 boletos por página. */
+export async function gerarCarnePdf(dados: {
+  titulo: string;
+  logoUrl: string;
+  logoFormato: 'JPEG' | 'PNG';
+  instituicaoNome: string;
+  instituicaoLinhas: string[];
+  pessoaTitulo: string;
+  pessoaLinhas: { rotulo: string; valor: string }[];
+  periodo: string;
+  quantidade: number;
+  total: number;
+  totalPendente: number;
+  parcelas: ParcelaCarnePdf[];
+  beneficiarioNome: string;
+  beneficiarioDoc?: string;
+  sacadoNome: string;
+  sacadoId: string;
+  sacadoCpf?: string | null;
+  chaveConfigurada: boolean;
+  arquivo: string;
+}): Promise<void> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo(dados.logoUrl);
+  const hoje = formatarData(new Date().toISOString().slice(0, 10));
+
+  // ---------- Capa ----------
+  if (logo) {
+    const alturaLogo = 26;
+    const larguraLogo = Math.min(70, (alturaLogo * logo.largura) / logo.altura);
+    doc.addImage(logo.dataUrl, dados.logoFormato, (210 - larguraLogo) / 2, 18, larguraLogo, alturaLogo);
+  }
+  doc.setTextColor(30, 90, 168);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text('CARNÊ DE PAGAMENTO', 105, 58, { align: 'center' });
+  doc.setFontSize(12);
+  doc.text(dados.titulo, 105, 66, { align: 'center' });
+  doc.setDrawColor(245, 130, 32);
+  doc.setLineWidth(1);
+  doc.line(14, 72, 196, 72);
+
+  let y = 82;
+  const blocoRotulos = (tituloBloco: string, linhas: { rotulo: string; valor: string }[]) => {
+    doc.setTextColor(30, 90, 168);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(tituloBloco, 14, y);
+    y += 7;
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    linhas.forEach(({ rotulo, valor }) => {
+      doc.setFont('helvetica', 'bold');
+      doc.text(rotulo, 14, y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(valor, 62, y);
+      y += 7;
+    });
+    y += 4;
+  };
+  const blocoTexto = (tituloBloco: string, linhas: string[]) => {
+    doc.setTextColor(30, 90, 168);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(tituloBloco, 14, y);
+    y += 7;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    linhas.forEach((l) => {
+      const partes = doc.splitTextToSize(l, 182);
+      doc.text(partes, 14, y);
+      y += partes.length * 6;
+    });
+    y += 4;
+  };
+  blocoRotulos(dados.pessoaTitulo, dados.pessoaLinhas);
+  blocoTexto('Dados da instituição', [dados.instituicaoNome, ...dados.instituicaoLinhas]);
+  blocoRotulos('Resumo do carnê', [
+    { rotulo: 'Período:', valor: dados.periodo },
+    { rotulo: 'Quantidade de parcelas:', valor: String(dados.quantidade) },
+    { rotulo: 'Valor total:', valor: brl(dados.total) },
+    { rotulo: 'Total pendente:', valor: brl(dados.totalPendente) },
+  ]);
+  y = paragrafo(
+    doc,
+    'Pague com Pix usando o QR Code de cada boleto. Os boletos a seguir trazem o QR Code e o código copia e cola de cada parcela pendente.',
+    y,
+    9.5,
+  );
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Emitido em ${hoje}.`, 14, y);
+
+  // ---------- Boletos ----------
+  const desenharFicha = (p: ParcelaCarnePdf, yy: number): number => {
+    const x = 14;
+    let yF = yy;
+    if (logo) {
+      const larguraLogo = Math.min(22, (9 * logo.largura) / logo.altura);
+      doc.addImage(logo.dataUrl, dados.logoFormato, x, yF, larguraLogo, 9);
+    }
+    doc.setTextColor(30, 90, 168);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(dados.titulo, x + 24, yF + 6);
+    doc.setTextColor(20, 20, 20);
+    doc.setFontSize(13);
+    doc.text(brl(p.valor), 196, yF + 6, { align: 'right' });
+    yF += 11;
+    doc.setDrawColor(180, 180, 180);
+    doc.setLineWidth(0.3);
+    doc.line(x, yF, 196, yF);
+    yF += 6;
+    const linhaCampo = (texto: string) => {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(40, 40, 40);
+      const partes = doc.splitTextToSize(texto, 182);
+      doc.text(partes, x, yF);
+      yF += partes.length * 5;
+    };
+    linhaCampo(`Beneficiário: ${dados.beneficiarioNome}${dados.beneficiarioDoc ? ` — ${dados.beneficiarioDoc}` : ''}`);
+    linhaCampo(`Sacado: ${dados.sacadoNome} — ${dados.sacadoId}${dados.sacadoCpf ? ` • CPF ${dados.sacadoCpf}` : ''}`);
+    linhaCampo(`Referência: ${competenciaLabel(p.competencia)} • Vencimento: ${formatarData(p.vencimento)} • Situação: ${p.situacao} • Valor: ${brl(p.valor)}`);
+    yF += 2;
+    doc.setDrawColor(150, 150, 150);
+    doc.setLineWidth(0.3);
+    doc.setLineDashPattern([2, 2], 0);
+    doc.line(x, yF, 196, yF);
+    doc.setLineDashPattern([], 0);
+    yF += 6;
+    if (dados.chaveConfigurada && p.qr) {
+      doc.addImage(p.qr, 'PNG', x, yF, 25, 25);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(40, 40, 40);
+      doc.text('Pague com Pix — escaneie o QR Code', x + 29, yF + 4);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text('Ou copie o código Pix:', x + 29, yF + 9);
+      doc.setFontSize(6.5);
+      const partes = doc.splitTextToSize(p.payload, 153);
+      doc.text(partes, x + 29, yF + 13);
+      yF += Math.max(25, 13 + partes.length * 3);
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(40, 40, 40);
+      doc.text('Chave Pix não configurada — pague na sede ou procure a administração.', x, yF + 4);
+      yF += 8;
+    }
+    return yF;
+  };
+
+  doc.addPage();
+  let ySlip = 14;
+  let naPagina = 0;
+  dados.parcelas.forEach((p) => {
+    if (naPagina >= 3 || ySlip + 62 > 282) {
+      doc.addPage();
+      ySlip = 14;
+      naPagina = 0;
+    }
+    const fim = desenharFicha(p, ySlip);
+    ySlip = fim + 6;
+    naPagina++;
+    if (naPagina < 3 && ySlip < 275) {
+      doc.setDrawColor(150, 150, 150);
+      doc.setLineWidth(0.3);
+      doc.setLineDashPattern([3, 3], 0);
+      doc.line(14, ySlip - 3, 196, ySlip - 3);
+      doc.setLineDashPattern([], 0);
+    }
+  });
+
+  const totalPaginas = doc.getNumberOfPages();
+  for (let pg = 1; pg <= totalPaginas; pg++) {
+    doc.setPage(pg);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(120, 120, 120);
+    doc.text(`Emitido em ${hoje}`, 14, 290);
+    doc.text(`Página ${pg} de ${totalPaginas}`, 196, 290, { align: 'right' });
+  }
+  doc.save(dados.arquivo);
 }
 
 /* ------------------------- Relatórios e declarações ------------------------ */
@@ -118,29 +342,6 @@ function paragrafo(doc: jsPDF, texto: string, y: number, tamanho = 11): number {
   return y + linhas.length * (tamanho * 0.62) + 5;
 }
 
-function cabecalhoRadio(doc: jsPDF, titulo: string) {
-  doc.setFillColor(30, 90, 168);
-  doc.rect(0, 0, 210, 26, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text('Rádio Nordeste FM 104,9', 14, 11);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Rádio comunitária — Guarabira/PB', 14, 18);
-  doc.text('RADCOM • 104,9 FM', 14, 23);
-  doc.setTextColor(30, 90, 168);
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text(titulo, 14, 38);
-  doc.setDrawColor(245, 130, 32);
-  doc.setLineWidth(1);
-  doc.line(14, 41, 196, 41);
-  doc.setTextColor(40, 40, 40);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-}
-
 function assinatura(doc: jsPDF, y: number, nome: string, linha2: string): void {
   doc.setDrawColor(40, 40, 40);
   doc.setLineWidth(0.4);
@@ -150,6 +351,79 @@ function assinatura(doc: jsPDF, y: number, nome: string, linha2: string): void {
   doc.setTextColor(40, 40, 40);
   doc.text(nome, 105, y + 6, { align: 'center' });
   doc.text(linha2, 105, y + 11, { align: 'center' });
+}
+
+/** Carrega a logomarca da pasta pública e devolve o conteúdo em base64 com
+ * as dimensões, para embutir no PDF. Devolve null se não conseguir carregar
+ * (neste caso o timbre sai só com o texto, sem quebrar a geração). */
+async function carregarLogo(
+  url: string,
+): Promise<{ dataUrl: string; largura: number; altura: number } | null> {
+  try {
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const leitor = new FileReader();
+      leitor.onload = () => resolve(String(leitor.result));
+      leitor.onerror = () => reject(new Error('Falha ao ler a logomarca.'));
+      leitor.readAsDataURL(blob);
+    });
+    const dimensoes = await new Promise<{ largura: number; altura: number }>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ largura: img.naturalWidth, altura: img.naturalHeight });
+      img.onerror = () => reject(new Error('Falha ao carregar a logomarca.'));
+      img.src = dataUrl;
+    });
+    return { dataUrl, ...dimensoes };
+  } catch {
+    return null;
+  }
+}
+
+/** Timbre do documento: logomarca à esquerda, nome e dados da instituição à
+ * direita, régua laranja e o título. Devolve a posição vertical livre. */
+function cabecalhoTimbrado(
+  doc: jsPDF,
+  titulo: string,
+  logo: { dataUrl: string; largura: number; altura: number; formato: 'JPEG' | 'PNG' } | null,
+  nome: string,
+  linhas: string[],
+): number {
+  const alturaLogo = 18;
+  let xTexto = 14;
+  if (logo) {
+    const larguraLogo = Math.min(42, (alturaLogo * logo.largura) / logo.altura);
+    doc.addImage(logo.dataUrl, logo.formato, 14, 6, larguraLogo, alturaLogo);
+    xTexto = 14 + larguraLogo + 5;
+  }
+  const larguraTexto = 196 - xTexto;
+  doc.setTextColor(30, 90, 168);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  const nomeLinhas = doc.splitTextToSize(nome, larguraTexto);
+  doc.text(nomeLinhas, xTexto, 12);
+  let y = 12 + nomeLinhas.length * 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(60, 60, 60);
+  for (const linha of linhas) {
+    const partes = doc.splitTextToSize(linha, larguraTexto);
+    doc.text(partes, xTexto, y);
+    y += partes.length * 4;
+  }
+  const yRegua = Math.max(y + 2, 30);
+  doc.setDrawColor(245, 130, 32);
+  doc.setLineWidth(1);
+  doc.line(14, yRegua, 196, yRegua);
+  doc.setTextColor(30, 90, 168);
+  doc.setFontSize(14);
+  doc.setFont('helvetica', 'bold');
+  doc.text(titulo, 14, yRegua + 8);
+  doc.setTextColor(40, 40, 40);
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  return yRegua + 16;
 }
 
 /** Relatório em PDF com tabela (cabeçalho azul, quebra de página, rodapé com
@@ -234,16 +508,31 @@ export function gerarRelatorioPdf(
   doc.save(arquivo);
 }
 
-/** Declaração de que o associado está em dia com a associação. */
-export function gerarDeclaracaoAdimplenciaPdf(
+/** Declaração de que o associado está em dia com a associação, em papel
+ * timbrado da AMARBN (logomarca e dados da associação). */
+export async function gerarDeclaracaoAdimplenciaPdf(
   associado: Associado,
-  config: { nome: string; cnpj: string; endereco: string },
-): void {
+  config: { nome: string; cnpj: string; endereco: string; telefone?: string; email?: string },
+): Promise<void> {
   const doc = new jsPDF();
-  cabecalho(doc, 'DECLARAÇÃO DE ADIMPLÊNCIA');
+  const logo = await carregarLogo('/logo-amarbn.jpg');
+  const nomeCompleto = config.nome.replace(/^AMARBN\s*[—-]\s*/, '');
+  const contato = [config.telefone ? `Telefone: ${config.telefone}` : '', config.email ? `E-mail: ${config.email}` : '']
+    .filter(Boolean)
+    .join(' • ');
   const hoje = formatarData(new Date().toISOString().slice(0, 10));
   const cpf = associado.cpf ? mascararCpf(associado.cpf) : 'não informado no cadastro';
-  let y = 54;
+  let y = cabecalhoTimbrado(
+    doc,
+    'DECLARAÇÃO DE ADIMPLÊNCIA',
+    logo ? { ...logo, formato: 'JPEG' } : null,
+    'AMARBN',
+    [
+      nomeCompleto,
+      `CNPJ: ${config.cnpj}`,
+      config.endereco + (contato ? ` • ${contato}` : ''),
+    ],
+  );
   y = paragrafo(
     doc,
     `${config.nome}, inscrita no CNPJ sob o nº ${config.cnpj}, com sede em ${config.endereco}, DECLARA, para os devidos fins, que o(a) associado(a) ${associado.nome}, matrícula nº ${associado.matricula}, CPF ${cpf}, encontra-se ADIMPLENTE com suas obrigações junto a esta associação, estando em dia com o pagamento de suas contribuições mensais até a presente data.`,
@@ -261,8 +550,10 @@ export function gerarDeclaracaoAdimplenciaPdf(
 }
 
 /** Declaração de trabalho voluntário na Rádio Nordeste FM 104,9, nos termos
- * da Lei nº 9.608/1998 (serviço voluntário, sem remuneração e sem vínculo). */
-export function gerarDeclaracaoVoluntarioPdf(dados: {
+ * da Lei nº 9.608/1998 (serviço voluntário, sem remuneração e sem vínculo),
+ * em papel timbrado com os dados da rádio e da AMARBN, detentora da concessão
+ * da emissora conforme o estatuto da associação. */
+export async function gerarDeclaracaoVoluntarioPdf(dados: {
   nome: string;
   cpf?: string | null;
   codigo: string;
@@ -273,17 +564,27 @@ export function gerarDeclaracaoVoluntarioPdf(dados: {
   cargaHoraria: string;
   dataEmissao: string;
   radio: { nome: string; cnpj: string; endereco: string };
-}): void {
+  amarbn: { nome: string; cnpj: string; endereco: string };
+}): Promise<void> {
   const doc = new jsPDF();
-  cabecalhoRadio(doc, 'DECLARAÇÃO DE TRABALHO VOLUNTÁRIO');
+  const logo = await carregarLogo('/logo-nordeste.png');
   const cpf = dados.cpf ? mascararCpf(dados.cpf) : 'não informado no cadastro';
-  const identificacao = dados.radio.cnpj
-    ? `${dados.radio.nome}, inscrita no CNPJ sob o nº ${dados.radio.cnpj}${dados.radio.endereco ? `, com sede em ${dados.radio.endereco}` : ''}`
-    : `${dados.radio.nome}, rádio comunitária sediada em Guarabira/PB`;
-  let y = 54;
+  const nomeAmarbn = dados.amarbn.nome.replace(/^AMARBN\s*[—-]\s*/, '');
+  const linhaRadio = `Rádio comunitária — Guarabira/PB • RADCOM • 104,9 FM${dados.radio.cnpj ? ` • CNPJ: ${dados.radio.cnpj}` : ''}${dados.radio.endereco ? ` • ${dados.radio.endereco}` : ''}`;
+  let y = cabecalhoTimbrado(
+    doc,
+    'DECLARAÇÃO DE TRABALHO VOLUNTÁRIO',
+    logo ? { ...logo, formato: 'PNG' } : null,
+    dados.radio.nome,
+    [
+      linhaRadio,
+      `Mantenedora e detentora da concessão: AMARBN — ${nomeAmarbn}`,
+      `CNPJ: ${dados.amarbn.cnpj} • ${dados.amarbn.endereco}`,
+    ],
+  );
   y = paragrafo(
     doc,
-    `${identificacao}, DECLARA, para os devidos fins, que ${dados.nome}, CPF ${cpf}, código de colaborador ${dados.codigo}, presta serviços voluntários nesta emissora, no programa "${dados.programa}", na função de ${dados.cargo}, exercendo as atividades de ${dados.atividades}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, com carga horária de ${dados.cargaHoraria} horas semanais` : ''}.`,
+    `A ${dados.radio.nome}, rádio comunitária mantida pela ${dados.amarbn.nome} (CNPJ ${dados.amarbn.cnpj}), detentora da concessão da emissora conforme o estatuto da associação, DECLARA, para os devidos fins, que ${dados.nome}, CPF ${cpf}, código de colaborador ${dados.codigo}, presta serviços voluntários nesta emissora, no programa "${dados.programa}", na função de ${dados.cargo}, exercendo as atividades de ${dados.atividades}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, com carga horária de ${dados.cargaHoraria} horas semanais` : ''}.`,
     y,
   );
   y = paragrafo(
@@ -298,6 +599,6 @@ export function gerarDeclaracaoVoluntarioPdf(dados: {
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
   y += 26;
-  assinatura(doc, y, 'Direção da Rádio Nordeste FM 104,9', dados.radio.nome);
+  assinatura(doc, y, 'Direção da Rádio Nordeste FM 104,9', `${dados.amarbn.nome} — CNPJ ${dados.amarbn.cnpj}`);
   doc.save(`declaracao-voluntario-${dados.codigo}.pdf`);
 }

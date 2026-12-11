@@ -11,7 +11,7 @@ import { requireSupabase } from '../lib/supabase';
 import { hashSenha } from '../lib/auth';
 import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
-import { gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
+import { gerarCarnePdf, gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 
@@ -315,13 +315,13 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
   );
 }
 
-export function TabelaMensalidades({ lista, onExcluir, mostrarAssociado }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; mostrarAssociado?: boolean }) {
+export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean }) {
   if (lista.length === 0) return <p>Nenhuma mensalidade gerada ainda.</p>;
   return (
     <div className="tabela-wrap">
       <table className="tabela">
         <thead>
-          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{onExcluir && <th></th>}</tr>
+          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{(onExcluir || onEditar) && <th></th>}</tr>
         </thead>
         <tbody>
           {lista.map((m) => (
@@ -331,9 +331,10 @@ export function TabelaMensalidades({ lista, onExcluir, mostrarAssociado }: { lis
               <td>{formatarData(m.vencimento)}</td>
               <td>{brl(m.valor)}</td>
               <td><span className={`etiqueta etiqueta-${m.situacao}`}>{m.situacao}</span></td>
-              {onExcluir && (
+              {(onExcluir || onEditar) && (
                 <td>
-                  <button className="btn btn-perigo" onClick={() => onExcluir(m)}>Excluir</button>
+                  {onEditar && <button className="btn btn-fantasma-escuro" onClick={() => onEditar(m)}>Editar</button>}{' '}
+                  {onExcluir && <button className="btn btn-perigo" onClick={() => onExcluir(m)}>Excluir</button>}
                 </td>
               )}
             </tr>
@@ -468,15 +469,62 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
   const [ano, setAno] = useState<number>(anoAtual);
   const hoje = new Date().toISOString().slice(0, 10);
   const doAno = mensalidades.filter((m) => Number(m.competencia.slice(0, 4)) === ano);
-  const totalPendente = doAno
-    .filter((m) => m.situacao !== 'pago')
-    .reduce((s, m) => s + m.valor, 0);
+  /** O carnê só traz as parcelas pendentes: as já pagas não entram na
+   * tabela, nas fichas nem no PDF. */
+  const pendentes = doAno.filter((m) => m.situacao !== 'pago');
+  const totalPendente = pendentes.reduce((s, m) => s + m.valor, 0);
   const qrs = useQrsParcelas(
-    doAno.map((m) => ({ competencia: m.competencia, valor: m.valor, txid: gerarTxid(associado.matricula, m.competencia) })),
+    pendentes.map((m) => ({ competencia: m.competencia, valor: m.valor, txid: gerarTxid(associado.matricula, m.competencia) })),
     config.pix_chave ?? '',
     config.pix_beneficiario || 'AMARBN',
     config.pix_cidade || 'Guarabira',
   );
+
+  async function baixarPdf() {
+    if (pendentes.length === 0) return;
+    const total = pendentes.reduce((s, m) => s + m.valor, 0);
+    await gerarCarnePdf({
+      titulo: 'Carnê do Associado — AMARBN',
+      logoUrl: '/logo-amarbn.jpg',
+      logoFormato: 'JPEG',
+      instituicaoNome: config.pix_beneficiario || 'AMARBN',
+      instituicaoLinhas: [
+        config.cnpj ? `CNPJ: ${config.cnpj}` : '',
+        config.endereco || '',
+      ].filter(Boolean),
+      pessoaTitulo: 'Dados do associado',
+      pessoaLinhas: [
+        { rotulo: 'Nome:', valor: associado.nome },
+        { rotulo: 'Matrícula:', valor: associado.matricula },
+        { rotulo: 'CPF:', valor: mascararCpf(associado.cpf) },
+        { rotulo: 'Filiação:', valor: formatarData(associado.data_filiacao) },
+        { rotulo: 'Valor mensal:', valor: brl(associado.valor_mensalidade) },
+        { rotulo: 'Vencimento:', valor: `dia ${associado.dia_vencimento}` },
+      ],
+      periodo: `${competenciaLabel(pendentes[0].competencia)} a ${competenciaLabel(pendentes[pendentes.length - 1].competencia)}`,
+      quantidade: pendentes.length,
+      total,
+      totalPendente,
+      parcelas: pendentes.map((m) => {
+        const item = qrs[m.competencia];
+        return {
+          competencia: m.competencia,
+          vencimento: m.vencimento,
+          valor: m.valor,
+          situacao: m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente',
+          qr: item?.qr ?? '',
+          payload: item?.payload ?? '',
+        };
+      }),
+      beneficiarioNome: config.pix_beneficiario || 'AMARBN',
+      beneficiarioDoc: config.cnpj ? `CNPJ ${config.cnpj}` : undefined,
+      sacadoNome: associado.nome,
+      sacadoId: `Matrícula ${associado.matricula}`,
+      sacadoCpf: mascararCpf(associado.cpf),
+      chaveConfigurada: Boolean(config.pix_chave),
+      arquivo: `carne-amarbn-${associado.matricula}-${ano}.pdf`,
+    });
+  }
 
   return (
     <div className="grade">
@@ -493,6 +541,8 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
         </SelectCampo>
         {doAno.length === 0 ? (
           <p>Nenhuma mensalidade gerada ainda. A administração gera as mensalidades.</p>
+        ) : pendentes.length === 0 ? (
+          <p>Todas as mensalidades deste ano já foram pagas.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
@@ -500,7 +550,7 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
                 <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
               </thead>
               <tbody>
-                {doAno.map((m) => (
+                {pendentes.map((m) => (
                   <tr key={m.id}>
                     <td>{competenciaLabel(m.competencia)}</td>
                     <td>{formatarData(m.vencimento)}</td>
@@ -522,7 +572,7 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
         )}
       </Cartao>
 
-      {doAno.length > 0 && (
+      {pendentes.length > 0 && (
         <div>
           <div className="impressao">
             <div style={{ textAlign: 'center' }}>
@@ -534,7 +584,7 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
               </p>
             </div>
             <div style={{ marginTop: 16 }}>
-              {doAno.map((m) => {
+              {pendentes.map((m) => {
                 const item = qrs[m.competencia];
                 return (
                   <FichaCarne
@@ -564,6 +614,7 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
           </div>
           <div className="acoes">
             <Botao onClick={() => window.print()}>Baixar / Imprimir carnê</Botao>
+            <Botao variante="secundario" onClick={baixarPdf}>Baixar carnê em PDF</Botao>
           </div>
         </div>
       )}
@@ -590,6 +641,18 @@ function CarteirinhaView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carteirinha.codigo]);
 
+  const [imprimindo, setImprimindo] = useState(false);
+  useEffect(() => {
+    const aoDepois = () => setImprimindo(false);
+    window.addEventListener('afterprint', aoDepois);
+    return () => window.removeEventListener('afterprint', aoDepois);
+  }, []);
+
+  function imprimir() {
+    setImprimindo(true);
+    setTimeout(() => window.print(), 120);
+  }
+
   async function enviarFoto(arquivo: File) {
     setEnviandoFoto(true);
     setErroFoto('');
@@ -608,6 +671,7 @@ function CarteirinhaView({
 
   return (
     <div className="grade">
+      <div className={imprimindo ? 'impressao' : ''}>
       <div className="carteirinha">
         <div className="cab">
           <span className="logo-caixa">
@@ -615,45 +679,45 @@ function CarteirinhaView({
           </span>
           <div>
             <b>AMARBN</b>
-            <div style={{ fontSize: '0.75rem' }}>CNPJ 08.582.678/0001-31</div>
+            <div className="sub">CNPJ 08.582.678/0001-31</div>
           </div>
         </div>
         <div className="corpo">
           {associado.foto_url ? (
             <img className="foto" src={associado.foto_url} alt="Foto do associado" />
           ) : (
-            <div className="foto" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--muted)', padding: 6, textAlign: 'center' }}>
+            <div className="foto" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)', padding: 6, textAlign: 'center' }}>
               <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>{associado.nome}</span>
-              <button type="button" className="btn btn-secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
-                {enviandoFoto ? 'Enviando…' : 'Enviar foto'}
-              </button>
-              <input
-                ref={inputFotoRef}
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={async (e) => {
-                  const arquivo = e.target.files?.[0];
-                  e.target.value = '';
-                  if (arquivo) await enviarFoto(arquivo);
-                }}
-              />
             </div>
           )}
-          <div className="dados">
-            <p><b>{associado.nome}</b></p>
-            <p>Matrícula: {associado.matricula}</p>
-            <p>Filiação: {formatarData(associado.data_filiacao)}</p>
-            <p>Situação cadastral: {associado.situacao}</p>
-            <p>Emissão: {formatarData(carteirinha.data_emissao)}</p>
-          </div>
-          <div className="qr">
-            {qrValidacao && <img src={qrValidacao} alt="QR Code de validação" style={{ width: 110, height: 110 }} />}
-            <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Aponte a câmera para validar</div>
+          <p className="nome">{associado.nome}</p>
+          <div className="linha">
+            <div className="dados">
+              <p>Matrícula: {associado.matricula}</p>
+              <p>Filiação: {formatarData(associado.data_filiacao)}</p>
+              <p>Situação: {associado.situacao}</p>
+              <p>Emissão: {formatarData(carteirinha.data_emissao)}</p>
+            </div>
+            <div className="qr">
+              {qrValidacao && <img src={qrValidacao} alt="QR Code de validação" />}
+              <div className="legenda">Validar</div>
+            </div>
           </div>
         </div>
         <div className="rodape-card">Carteirinha digital — AMARBN • Guarabira/PB</div>
       </div>
+      </div>
+      <input
+        ref={inputFotoRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={async (e) => {
+          const arquivo = e.target.files?.[0];
+          e.target.value = '';
+          if (arquivo) await enviarFoto(arquivo);
+        }}
+      />
       {msgFoto && <Aviso tipo="sucesso" texto={msgFoto} />}
       {erroFoto && <Aviso tipo="erro" texto={erroFoto} />}
       <Cartao titulo="Ações da carteirinha">
@@ -673,7 +737,10 @@ function CarteirinhaView({
           >
             Compartilhar no WhatsApp
           </a>
-          <Botao variante="secundario" onClick={() => window.print()}>
+          <Botao variante="secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
+            {associado.foto_url ? 'Trocar foto' : 'Enviar foto'}
+          </Botao>
+          <Botao variante="secundario" onClick={imprimir}>
             Imprimir
           </Botao>
         </div>
