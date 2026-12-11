@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
   getRadioColaborador, getTodasConfigs, listRadioMensalidades,
+  saveRadioColaborador, uploadFotoColaborador,
   type RadioColaborador, type RadioMensalidade,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
@@ -108,6 +109,16 @@ export default function RadioArea() {
               {situacao === 'Em dia' ? 'Situação' : `Pendente: ${brl(totalPendente)}`}
             </div>
           </div>
+        </div>
+
+        <div style={{ marginTop: 14 }}>
+          <Cartao titulo="Meu crachá digital">
+            <CrachaColaborador
+              colaborador={colaborador}
+              aoRecarregar={carregar}
+              aoAntesDeImprimir={() => setMostrarCarne(false)}
+            />
+          </Cartao>
         </div>
 
         <div className="grade" style={{ marginTop: 14 }}>
@@ -219,6 +230,129 @@ export default function RadioArea() {
       <footer className="rodape">
         Rádio Nordeste FM 104,9 — Área do Colaborador
       </footer>
+    </div>
+  );
+}
+
+/** Crachá digital do colaborador: foto, logomarca da rádio, QR Code de
+ * verificação e cargo. A impressão usa o bloco `.impressao` só na hora de
+ * imprimir, para não misturar com a impressão do carnê. */
+function CrachaColaborador({
+  colaborador, aoRecarregar, aoAntesDeImprimir,
+}: {
+  colaborador: RadioColaborador;
+  aoRecarregar: () => Promise<void>;
+  aoAntesDeImprimir: () => void;
+}) {
+  const [qrValidacao, setQrValidacao] = useState('');
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const [msgFoto, setMsgFoto] = useState('');
+  const [erroFoto, setErroFoto] = useState('');
+  const [imprimindo, setImprimindo] = useState(false);
+  const inputFotoRef = useRef<HTMLInputElement>(null);
+  const urlValidacao = `${window.location.origin}/?validar-colaborador=${colaborador.codigo}`;
+  const cargo = colaborador.cargo ?? 'Radialista';
+
+  useEffect(() => {
+    QRCode.toDataURL(urlValidacao, { width: 300, margin: 1 }).then(setQrValidacao).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colaborador.codigo]);
+
+  useEffect(() => {
+    const aoDepois = () => setImprimindo(false);
+    window.addEventListener('afterprint', aoDepois);
+    return () => window.removeEventListener('afterprint', aoDepois);
+  }, []);
+
+  async function enviarFoto(arquivo: File) {
+    setEnviandoFoto(true);
+    setErroFoto('');
+    setMsgFoto('');
+    try {
+      const url = await uploadFotoColaborador(colaborador.id, arquivo);
+      await saveRadioColaborador({ id: colaborador.id, foto_url: url });
+      await aoRecarregar();
+      setMsgFoto('Foto enviada.');
+    } catch (err) {
+      setErroFoto(err instanceof Error ? err.message : 'Não foi possível enviar a foto.');
+    } finally {
+      setEnviandoFoto(false);
+    }
+  }
+
+  function imprimir() {
+    aoAntesDeImprimir();
+    setImprimindo(true);
+    setTimeout(() => window.print(), 120);
+  }
+
+  return (
+    <div className="grade">
+      <div className={imprimindo ? 'impressao' : ''}>
+        <div className="cracha">
+          <div className="cab">
+            <span className="logo-caixa">
+              <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
+            </span>
+            <div>
+              <b>Rádio Nordeste FM 104,9</b>
+              <div style={{ fontSize: '0.75rem' }}>Crachá Digital do Colaborador</div>
+            </div>
+          </div>
+          <div className="corpo">
+            {colaborador.foto_url ? (
+              <img className="foto" src={colaborador.foto_url} alt="Foto do colaborador" />
+            ) : (
+              <div className="foto" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--muted)', padding: 6, textAlign: 'center' }}>
+                <span style={{ fontSize: '0.85rem', fontWeight: 700 }}>{colaborador.nome}</span>
+                <button type="button" className="btn btn-secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
+                  {enviandoFoto ? 'Enviando…' : 'Enviar foto'}
+                </button>
+              </div>
+            )}
+            <div className="dados">
+              <p><b>{colaborador.nome}</b></p>
+              <p>Cargo: {cargo}</p>
+              <p>Programa: {colaborador.programa?.nome ?? '—'}</p>
+              <p>Código: {colaborador.codigo}</p>
+              <p>Situação: {colaborador.situacao}</p>
+              <p>Desde: {colaborador.data_inicio ? formatarData(colaborador.data_inicio) : '—'}</p>
+            </div>
+            <div className="qr">
+              {qrValidacao && <img src={qrValidacao} alt="QR Code de validação" style={{ width: 110, height: 110 }} />}
+              <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>Aponte a câmera para validar</div>
+            </div>
+          </div>
+          <div className="rodape-card">Crachá digital — Rádio Nordeste FM 104,9 • Guarabira/PB</div>
+        </div>
+      </div>
+      {msgFoto && <Aviso tipo="sucesso" texto={msgFoto} />}
+      {erroFoto && <Aviso tipo="erro" texto={erroFoto} />}
+      <div className="acoes">
+        <Botao onClick={imprimir}>Imprimir crachá</Botao>
+        <Botao variante="secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
+          {colaborador.foto_url ? 'Trocar foto' : 'Enviar foto'}
+        </Botao>
+        <a
+          className="btn btn-secundario"
+          href={`https://wa.me/?text=${encodeURIComponent(`Meu crachá digital — Rádio Nordeste FM 104,9: ${colaborador.nome}, ${cargo}, código ${colaborador.codigo}. Valide em: ${urlValidacao}`)}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Compartilhar no WhatsApp
+        </a>
+      </div>
+      <input
+        ref={inputFotoRef}
+        type="file"
+        accept="image/*"
+        style={{ display: 'none' }}
+        onChange={async (e) => {
+          const arquivo = e.target.files?.[0];
+          e.target.value = '';
+          if (arquivo) await enviarFoto(arquivo);
+        }}
+      />
     </div>
   );
 }

@@ -6,7 +6,7 @@ import AuthPage from './pages/Auth';
 import Admin from './pages/Admin';
 import MemberArea from './pages/Member';
 import RadioArea from './pages/Radio';
-import Validate from './pages/Validate';
+import Validate, { ValidateColaborador } from './pages/Validate';
 
 export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'primeiro-acesso' | 'esqueci-senha' | 'pre-cadastro' | 'login-colaborador' | 'primeiro-acesso-colaborador';
 
@@ -14,6 +14,7 @@ export default function App() {
   const { sessao, carregando, sair } = useAuth();
   const [tela, setTela] = useState<TelaPublica>('home');
   const [codigoValidacao, setCodigoValidacao] = useState<string | null>(null);
+  const [codigoCracha, setCodigoCracha] = useState<string | null>(null);
   const [chaveArea, setChaveArea] = useState(0);
 
   /** Volta a área logada para o início: remonta o componente na aba inicial. */
@@ -26,6 +27,8 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const codigo = params.get('validar');
     if (codigo) setCodigoValidacao(codigo);
+    const cracha = params.get('validar-colaborador');
+    if (cracha) setCodigoCracha(cracha);
   }, []);
 
   if (carregando) {
@@ -41,6 +44,16 @@ export default function App() {
       <div>
         <Cabecalho aoClicarLogo={() => setCodigoValidacao(null)} />
         <Validate codigo={codigoValidacao} aoVoltar={() => setCodigoValidacao(null)} />
+        <Rodape />
+      </div>
+    );
+  }
+
+  if (codigoCracha) {
+    return (
+      <div>
+        <Cabecalho aoClicarLogo={() => setCodigoCracha(null)} />
+        <ValidateColaborador codigo={codigoCracha} aoVoltar={() => setCodigoCracha(null)} />
         <Rodape />
       </div>
     );

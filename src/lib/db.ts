@@ -137,6 +137,8 @@ export interface RadioColaborador {
   valor_mensalidade: number;
   dia_vencimento: number;
   situacao: 'ativo' | 'inativo' | 'suspenso';
+  cargo?: string | null;
+  foto_url?: string | null;
   data_inicio?: string | null;
   observacoes?: string | null;
   created_at?: string;
@@ -321,6 +323,24 @@ export async function deleteAssociado(id: string): Promise<void> {
 export async function uploadFoto(associadoId: string, arquivo: File): Promise<string> {
   const sb = requireSupabase();
   const caminho = `${associadoId}/${Date.now()}-${arquivo.name.replace(/\s+/g, '_')}`;
+  const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: true });
+  if (!error) {
+    const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
+    return data.publicUrl;
+  }
+  return await new Promise<string>((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolve(String(leitor.result));
+    leitor.onerror = () => reject(new Error('Não foi possível ler a foto.'));
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+/** Upload da foto do colaborador: tenta o Storage (bucket "fotos"); cai para
+ * data URL se indisponível. Espelha uploadFoto, com pasta própria. */
+export async function uploadFotoColaborador(colaboradorId: string, arquivo: File): Promise<string> {
+  const sb = requireSupabase();
+  const caminho = `colaboradores/${colaboradorId}/${Date.now()}-${arquivo.name.replace(/\s+/g, '_')}`;
   const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: true });
   if (!error) {
     const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
@@ -559,6 +579,28 @@ export async function validarCarteirinha(
     matricula: a.matricula,
     situacao: a.situacao,
     situacaoFinanceira: (count ?? 0) > 0 ? 'com pendências' : 'em dia',
+  };
+}
+
+/** Validação pública do crachá digital do colaborador da rádio: só nome,
+ * código, cargo, programa e situação. O código é o do colaborador (ex.: R001). */
+export async function validarCrachaColaborador(
+  codigo: string,
+): Promise<{ nome: string; codigo: string; cargo: string; programa: string; situacao: string } | null> {
+  const sb = requireSupabase();
+  const { data } = await sb
+    .from('radio_colaboradores')
+    .select('*, programa:radio_programas(nome)')
+    .eq('codigo', codigo.trim().toUpperCase())
+    .maybeSingle();
+  if (!data) return null;
+  const c = data as RadioColaborador;
+  return {
+    nome: c.nome,
+    codigo: c.codigo,
+    cargo: c.cargo ?? 'Radialista',
+    programa: c.programa?.nome ?? '—',
+    situacao: c.situacao,
   };
 }
 

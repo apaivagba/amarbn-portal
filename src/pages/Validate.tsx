@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { validarCarteirinha } from '../lib/db';
+import { validarCarteirinha, validarCrachaColaborador } from '../lib/db';
 import { Botao, Campo, Cartao, Aviso } from '../components/ui';
 
 /** Página pública de validação da carteirinha: só nome, matrícula e situações. */
@@ -64,6 +64,89 @@ export default function Validate({ codigo, aoVoltar }: { codigo: string; aoVolta
             </p>
             <p>
               <b>Situação financeira:</b> {resultado.situacaoFinanceira}
+            </p>
+            <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+              Por segurança, esta página exibe apenas as informações autorizadas.
+            </p>
+          </div>
+        )}
+        <div className="acoes">
+          <button className="btn btn-fantasma-escuro" onClick={aoVoltar}>
+            ← Voltar ao portal
+          </button>
+        </div>
+      </Cartao>
+    </main>
+  );
+}
+
+/** Página pública de validação do crachá digital do colaborador da rádio:
+ * só nome, código, cargo, programa e situação. */
+export function ValidateColaborador({ codigo, aoVoltar }: { codigo: string; aoVoltar: () => void }) {
+  const [busca, setBusca] = useState(codigo);
+  const [resultado, setResultado] = useState<{
+    nome: string;
+    codigo: string;
+    cargo: string;
+    programa: string;
+    situacao: string;
+  } | null | undefined>(undefined);
+  const [erro, setErro] = useState('');
+
+  async function validar(cod: string) {
+    setErro('');
+    setResultado(undefined);
+    try {
+      const r = await validarCrachaColaborador(cod);
+      setResultado(r);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível validar.');
+    }
+  }
+
+  useEffect(() => {
+    if (codigo) validar(codigo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigo]);
+
+  return (
+    <main className="pagina" style={{ maxWidth: 560 }}>
+      <Cartao titulo="Validar crachá digital — Rádio Nordeste FM 104,9">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            validar(busca);
+          }}
+        >
+          <Campo
+            rotulo="Código do colaborador"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="R001"
+          />
+          <Botao>Validar</Botao>
+        </form>
+        {erro && <Aviso tipo="erro" texto={erro} />}
+        {resultado === null && (
+          <Aviso tipo="erro" texto="Crachá não encontrado. Confira o código e tente novamente." />
+        )}
+        {resultado && (
+          <div style={{ marginTop: 14 }}>
+            <Aviso tipo="sucesso" texto="Crachá autêntico." />
+            <p>
+              <b>Nome:</b> {resultado.nome}
+            </p>
+            <p>
+              <b>Código:</b> {resultado.codigo}
+            </p>
+            <p>
+              <b>Cargo:</b> {resultado.cargo}
+            </p>
+            <p>
+              <b>Programa:</b> {resultado.programa}
+            </p>
+            <p>
+              <b>Situação:</b> {resultado.situacao}
             </p>
             <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
               Por segurança, esta página exibe apenas as informações autorizadas.

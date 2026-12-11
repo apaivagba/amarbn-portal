@@ -158,7 +158,6 @@ export default function MemberArea() {
           pendentes={pendentes}
           associado={associado}
           config={config}
-          aoAvisar={() => setOk('Obrigado! Após o pagamento, a administração confirmará a baixa e emitirá seu recibo.')}
         />
       )}
 
@@ -345,12 +344,11 @@ export function TabelaMensalidades({ lista, onExcluir }: { lista: Mensalidade[];
 }
 
 function PagarContribuicao({
-  pendentes, associado, config, aoAvisar,
+  pendentes, associado, config,
 }: {
   pendentes: Mensalidade[];
   associado: Associado;
   config: Record<string, string>;
-  aoAvisar: () => void;
 }) {
   const [selecionada, setSelecionada] = useState<string>(pendentes[0]?.id ?? '');
   const [payload, setPayload] = useState('');
@@ -429,9 +427,6 @@ function PagarContribuicao({
               }}
             >
               {copiado ? 'Copiado!' : 'Copiar código Pix'}
-            </Botao>
-            <Botao variante="secundario" onClick={aoAvisar}>
-              Já paguei — avisar a administração
             </Botao>
           </div>
           <Aviso tipo="info" texto={grupoWhatsAssociacao ? 'Depois de pagar, envie o comprovante no grupo de WhatsApp da associação para a baixa ser confirmada no sistema e o recibo ser emitido.' : 'Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema e o recibo ser emitido.'} />

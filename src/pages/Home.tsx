@@ -84,6 +84,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao variante="secundario" onClick={() => irPara('primeiro-acesso-colaborador')}>
               Primeiro Acesso do Colaborador
             </Botao>
+            <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
           </div>
         </div>
       </div>

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import {
   deleteRadioColaborador, deleteRadioLancamento, deleteRadioPagamento, deleteRadioPrograma,
   gerarCarneRadio, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
+  uploadFotoColaborador,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
@@ -377,8 +378,23 @@ function FormularioColaborador({
   aoErro: (t: string) => void;
 }) {
   const [salvando, setSalvando] = useState(false);
+  const [fotoUrl, setFotoUrl] = useState(colaborador?.foto_url ?? '');
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
+  const inputFotoRef = useRef<HTMLInputElement>(null);
   const c = colaborador;
   const hoje = new Date().toISOString().slice(0, 10);
+
+  async function enviarFoto(arquivo: File) {
+    setEnviandoFoto(true);
+    try {
+      const url = await uploadFotoColaborador(c?.id ?? 'novo', arquivo);
+      setFotoUrl(url);
+    } catch (err) {
+      aoErro(err instanceof Error ? err.message : 'Não foi possível enviar a foto.');
+    } finally {
+      setEnviandoFoto(false);
+    }
+  }
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -389,6 +405,8 @@ function FormularioColaborador({
         id: c?.id,
         codigo: c?.codigo,
         nome: String(fd.get('nome')),
+        cargo: String(fd.get('cargo') || 'Radialista'),
+        foto_url: fotoUrl || null,
         cpf: String(fd.get('cpf') || '') || null,
         telefone: String(fd.get('telefone') || ''),
         whatsapp: String(fd.get('whatsapp') || ''),
@@ -412,6 +430,7 @@ function FormularioColaborador({
     <form onSubmit={enviar}>
       <div className="form-linha">
         <Campo name="nome" required rotulo="Nome completo" defaultValue={c?.nome ?? ''} />
+        <Campo name="cargo" rotulo="Cargo (aparece no crachá)" defaultValue={c?.cargo ?? 'Radialista'} />
         <Campo name="cpf" rotulo="CPF (necessário para o primeiro acesso)" defaultValue={c?.cpf ?? ''} />
         <Campo name="telefone" rotulo="Telefone" defaultValue={c?.telefone ?? ''} />
         <Campo name="whatsapp" rotulo="WhatsApp" defaultValue={c?.whatsapp ?? ''} />
@@ -431,6 +450,27 @@ function FormularioColaborador({
           <option value="suspenso">Suspenso</option>
         </SelectCampo>
         <Campo name="observacoes" rotulo="Observações" defaultValue={c?.observacoes ?? ''} />
+      </div>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 12px' }}>
+        {fotoUrl ? (
+          <img src={fotoUrl} alt="Foto do colaborador" style={{ width: 72, height: 90, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--borda)' }} />
+        ) : (
+          <span style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>Sem foto no crachá.</span>
+        )}
+        <button type="button" className="btn btn-secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
+          {enviandoFoto ? 'Enviando…' : fotoUrl ? 'Trocar foto' : 'Enviar foto'}
+        </button>
+        <input
+          ref={inputFotoRef}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={async (e) => {
+            const arquivo = e.target.files?.[0];
+            e.target.value = '';
+            if (arquivo) await enviarFoto(arquivo);
+          }}
+        />
       </div>
       <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
         O código do colaborador (ex.: R001) é gerado automaticamente no cadastro. Ele usa o código
