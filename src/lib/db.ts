@@ -228,6 +228,17 @@ export async function saveAssociado(
   return data as Associado;
 }
 
+/** Exclui o associado e todo o seu histórico. O login do associado é removido
+ * antes (o vínculo é SET NULL); mensalidades, pagamentos, recibos,
+ * carteirinhas e notificações são removidos em cascata pelo banco. */
+export async function deleteAssociado(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error: erroUsuarios } = await sb.from('usuarios').delete().eq('associado_id', id);
+  if (erroUsuarios) throw erroUsuarios;
+  const { error } = await sb.from('associados').delete().eq('id', id);
+  if (error) throw error;
+}
+
 /** Upload da foto: tenta o Storage (bucket "fotos"); cai para data URL se indisponível. */
 export async function uploadFoto(associadoId: string, arquivo: File): Promise<string> {
   const sb = requireSupabase();
