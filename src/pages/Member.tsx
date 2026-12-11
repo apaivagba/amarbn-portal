@@ -360,6 +360,7 @@ function PagarContribuicao({
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
   const numeroWhatsFinanceiro =
     numeroWhatsApp(config.whatsapp_financeiro) || numeroWhatsApp(config.telefone);
+  const grupoWhatsAssociacao = (config.whatsapp_grupo_associacao ?? '').trim();
 
   useEffect(() => {
     if (!mensalidade) { setPayload(''); setQr(''); return; }
@@ -433,12 +434,12 @@ function PagarContribuicao({
               Já paguei — avisar a administração
             </Botao>
           </div>
-          <Aviso tipo="info" texto="Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema e o recibo ser emitido." />
-          {numeroWhatsFinanceiro && (
+          <Aviso tipo="info" texto={grupoWhatsAssociacao ? 'Depois de pagar, envie o comprovante no grupo de WhatsApp da associação para a baixa ser confirmada no sistema e o recibo ser emitido.' : 'Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema e o recibo ser emitido.'} />
+          {(grupoWhatsAssociacao || numeroWhatsFinanceiro) && (
             <div className="acoes">
               <a
                 className="btn btn-secundario"
-                href={`https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
+                href={grupoWhatsAssociacao || `https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
                   `Olá! Sou ${associado.nome}, matrícula ${associado.matricula}. Paguei a contribuição ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação da baixa.`,
                 )}`}
                 target="_blank"

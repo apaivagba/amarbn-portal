@@ -1112,7 +1112,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
       const fd = new FormData(e.currentTarget);
       const chaves = [
         'nome_associacao', 'cnpj', 'endereco', 'telefone', 'email', 'pix_chave',
-        'pix_banco', 'pix_beneficiario', 'pix_cidade', 'whatsapp_financeiro',
+        'pix_banco', 'pix_beneficiario', 'pix_cidade', 'whatsapp_financeiro', 'whatsapp_grupo_associacao',
         'radio_pix_chave', 'radio_pix_banco', 'radio_pix_beneficiario', 'radio_pix_cidade',
         'valor_mensalidade', 'dia_vencimento', 'responsavel',
       ];
@@ -1153,6 +1153,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="pix_beneficiario" rotulo="Beneficiário do Pix" defaultValue={config.pix_beneficiario} />
             <Campo name="pix_cidade" rotulo="Cidade do beneficiário" defaultValue={config.pix_cidade} />
             <Campo name="whatsapp_financeiro" rotulo="WhatsApp do financeiro" defaultValue={config.whatsapp_financeiro} placeholder="número com DDD, só dígitos, ex.: 83999999999" />
+            <Campo name="whatsapp_grupo_associacao" rotulo="Grupo de WhatsApp da associação" defaultValue={config.whatsapp_grupo_associacao} placeholder="link do convite do grupo, ex.: https://chat.whatsapp.com/..." />
           </div>
           <h4 style={{ color: 'var(--azul)' }}>Pix da Rádio Nordeste FM</h4>
           <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>

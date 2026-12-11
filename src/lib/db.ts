@@ -187,6 +187,7 @@ export const CONFIG_PADRAO: Record<string, string> = {
   endereco: 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
   telefone: '',
   whatsapp_financeiro: '',
+  whatsapp_grupo_associacao: 'https://chat.whatsapp.com/ERYwL6deRSNCp7Ncl3RUUb?s=cl&p=i&iam=2',
   email: '',
   fundacao: '10/11/1987',
   pix_chave: '',
