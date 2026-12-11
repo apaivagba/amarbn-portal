@@ -11,7 +11,7 @@ const estiloBotoes: React.CSSProperties = {
 
 export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   return (
-    <main className="pagina">
+    <main className="pagina inicio-compacta">
       <section className="hero">
         <span className="logo-caixa">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" />
@@ -22,7 +22,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </p>
         <div className="faixa-verde" />
         <div className="faixa-laranja" />
-        <p style={{ color: 'var(--muted)', fontSize: '0.9rem', margin: 0 }}>
+        <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: 0 }}>
           CNPJ 08.582.678/0001-31 • Fundada em 10/11/1987 • Rua Celina Pinto, 637 — Bairro Nordeste I,
           Guarabira/PB — CEP 58203-490
         </p>
@@ -31,14 +31,14 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       {!isSupabaseConfigured && (
         <Aviso
           tipo="info"
-          texto="Este portal precisa do Supabase configurado para funcionar. O administrador deve criar o projeto no Supabase, rodar o arquivo supabase/schema.sql e definir as variáveis VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY na hospedagem (veja o README)."
+          texto="Este portal precisa do Supabase configurado para funcionar. A diretoria deve criar o projeto no Supabase, rodar o arquivo supabase/schema.sql e definir as variáveis VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY na hospedagem (veja o README)."
         />
       )}
 
-      <div className="grade grade-2" style={{ marginTop: 16 }}>
-        <div className="cartao" style={{ textAlign: 'center' }}>
-          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" style={{ maxWidth: 240, width: '100%' }} />
-          <h3 style={{ color: 'var(--azul)', margin: '8px 0 4px' }}>AMARBN — Portal do Associado</h3>
+      <div className="grade grade-3" style={{ marginTop: 10 }}>
+        <div className="cartao painel" style={{ textAlign: 'center' }}>
+          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
+          <h3 style={{ color: 'var(--azul)', margin: '4px 0 2px' }}>Área do Associado</h3>
           <p style={{ marginTop: 0 }}>
             Consulte suas mensalidades, pague via Pix, baixe recibos e acesse sua carteirinha digital.
           </p>
@@ -52,16 +52,27 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao variante="secundario" onClick={() => irPara('primeiro-acesso')}>
               Primeiro Acesso
             </Botao>
-            <Botao onClick={() => irPara('login-admin')}>Acesso do Administrador</Botao>
             <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha')}>
               Esqueci minha senha
             </button>
           </div>
         </div>
 
-        <div className="cartao" style={{ textAlign: 'center' }}>
-          <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 240, width: '100%' }} />
-          <h3 style={{ color: 'var(--azul)', margin: '8px 0 4px' }}>Rádio Nordeste FM 104,9 — Colaboradores</h3>
+        <div className="cartao painel" style={{ textAlign: 'center' }}>
+          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
+          <h3 style={{ color: 'var(--azul)', margin: '4px 0 2px' }}>Diretoria</h3>
+          <p style={{ marginTop: 0 }}>
+            Acesso restrito à diretoria: cadastros, mensalidades, pagamentos, recibos, relatórios,
+            comunicados e documentos.
+          </p>
+          <div style={estiloBotoes}>
+            <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
+          </div>
+        </div>
+
+        <div className="cartao painel" style={{ textAlign: 'center' }}>
+          <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
+          <h3 style={{ color: 'var(--azul)', margin: '4px 0 2px' }}>Rádio Nordeste FM 104,9 — Colaboradores</h3>
           <p style={{ marginTop: 0 }}>
             Colaborador da rádio? Consulte suas mensalidades, veja se está em dia, pague via Pix e
             baixe seu carnê.
@@ -77,16 +88,16 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </div>
       </div>
 
-      <div className="grade grade-2" style={{ marginTop: 16 }}>
-        <div className="cartao">
+      <div className="grade grade-2" style={{ marginTop: 10 }}>
+        <div className="cartao info">
           <h3 style={{ color: 'var(--azul)', marginTop: 0 }}>Para o associado</h3>
           <p>
             Consulte suas mensalidades, pague via Pix, acompanhe seu histórico, baixe recibos em PDF
             e tenha sempre sua carteirinha digital no celular.
           </p>
         </div>
-        <div className="cartao">
-          <h3 style={{ color: 'var(--azul)', marginTop: 0 }}>Para a administração</h3>
+        <div className="cartao info">
+          <h3 style={{ color: 'var(--azul)', marginTop: 0 }}>Para a diretoria</h3>
           <p>
             Cadastre associados, gere mensalidades, registre pagamentos, controle a inadimplência,
             emita recibos e relatórios e publique comunicados e documentos.

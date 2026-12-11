@@ -21,12 +21,12 @@ interface AuthContexto {
   sessao: Sessao | null;
   carregando: boolean;
   entrarAdmin: (email: string, senha: string) => Promise<void>;
-  entrarAssociado: (matricula: string, senha: string) => Promise<void>;
+  entrarAssociado: (matriculaOuCpf: string, senha: string) => Promise<void>;
   criarPrimeiroAdmin: (nome: string, email: string, senha: string) => Promise<void>;
   primeiroAcesso: (matricula: string, cpf: string, nascimento: string, senha: string) => Promise<void>;
   validarRecuperacao: (matricula: string, cpf: string, nascimento: string) => Promise<boolean>;
   redefinirSenhaAssociado: (matricula: string, novaSenha: string) => Promise<void>;
-  entrarColaborador: (codigo: string, senha: string) => Promise<void>;
+  entrarColaborador: (codigoOuCpf: string, senha: string) => Promise<void>;
   primeiroAcessoColaborador: (codigo: string, cpf: string, senha: string) => Promise<void>;
   preCadastrar: (dados: {
     nome: string;
@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function entrarAdmin(email: string, senha: string) {
     const usuario = await buscarUsuario(email.trim().toLowerCase(), 'admin');
-    if (!usuario) throw new Error('Administrador não encontrado.');
+    if (!usuario) throw new Error('Acesso da diretoria não encontrado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     guardar({
       usuarioId: usuario.id,
@@ -108,9 +108,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  async function entrarAssociado(matricula: string, senha: string) {
-    const usuario = await buscarUsuario(matricula.trim(), 'associado');
-    if (!usuario) throw new Error('Matrícula não encontrada ou primeiro acesso ainda não realizado.');
+  async function entrarAssociado(matriculaOuCpf: string, senha: string) {
+    const valor = matriculaOuCpf.trim();
+    let usuario = await buscarUsuario(valor, 'associado');
+    if (!usuario) {
+      const digitos = somenteDigitos(valor);
+      const sb = requireSupabase();
+      if (digitos.length === 11) {
+        // Login por CPF: busca o associado pelo CPF (só dígitos) e usa a matrícula dele.
+        const { data: associados } = await sb
+          .from('associados')
+          .select('matricula, cpf')
+          .not('cpf', 'is', null);
+        const achado = ((associados as { matricula: string; cpf: string }[] | null) ?? []).find(
+          (a) => somenteDigitos(a.cpf) === digitos,
+        );
+        if (achado) usuario = await buscarUsuario(achado.matricula, 'associado');
+      } else if (digitos.length > 0 && digitos.length <= 4) {
+        // Matrícula digitada sem os zeros à esquerda (ex.: "1" vira "0001").
+        usuario = await buscarUsuario(digitos.padStart(4, '0'), 'associado');
+      }
+    }
+    if (!usuario) throw new Error('Matrícula ou CPF não encontrado, ou primeiro acesso ainda não realizado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -124,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: usuario.login,
       papel: 'associado',
       associadoId: usuario.associado_id,
-      matricula: (data as { matricula?: string } | null)?.matricula ?? matricula.trim(),
+      matricula: (data as { matricula?: string } | null)?.matricula ?? usuario.login,
     });
   }
 
@@ -136,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('papel', 'admin')
       .limit(1);
     if (existentes && existentes.length > 0) {
-      throw new Error('Já existe um administrador. Use o acesso do administrador.');
+      throw new Error('Já existe um acesso da diretoria. Use o acesso da diretoria.');
     }
     const { data, error } = await sb
       .from('usuarios')
@@ -233,10 +252,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }
 
-  async function entrarColaborador(codigo: string, senha: string) {
-    const codigoNorm = codigo.trim().toUpperCase();
-    const usuario = await buscarUsuario(codigoNorm, 'colaborador_radio');
-    if (!usuario) throw new Error('Código não encontrado ou primeiro acesso ainda não realizado.');
+  async function entrarColaborador(codigoOuCpf: string, senha: string) {
+    const valor = codigoOuCpf.trim();
+    const codigoNorm = valor.toUpperCase();
+    let usuario = await buscarUsuario(codigoNorm, 'colaborador_radio');
+    if (!usuario) {
+      const digitos = somenteDigitos(valor);
+      const sb = requireSupabase();
+      if (digitos.length === 11) {
+        // Login por CPF: busca o colaborador pelo CPF (só dígitos) e usa o código dele.
+        const { data: colaboradores } = await sb
+          .from('radio_colaboradores')
+          .select('codigo, cpf')
+          .not('cpf', 'is', null);
+        const achado = ((colaboradores as { codigo: string; cpf: string }[] | null) ?? []).find(
+          (c) => somenteDigitos(c.cpf) === digitos,
+        );
+        if (achado) usuario = await buscarUsuario(achado.codigo, 'colaborador_radio');
+      } else if (digitos.length > 0 && digitos.length <= 3) {
+        // Código digitado só com o número (ex.: "1" vira "R001").
+        usuario = await buscarUsuario(`R${digitos.padStart(3, '0')}`, 'colaborador_radio');
+      }
+    }
+    if (!usuario) throw new Error('Código ou CPF não encontrado, ou primeiro acesso ainda não realizado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -250,7 +288,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: usuario.login,
       papel: 'colaborador_radio',
       colaboradorId: usuario.colaborador_id,
-      codigo: (data as { codigo?: string } | null)?.codigo ?? codigoNorm,
+      codigo: (data as { codigo?: string } | null)?.codigo ?? usuario.login,
     });
   }
 

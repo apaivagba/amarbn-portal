@@ -660,7 +660,7 @@ export async function criarAdmin(
   const sb = requireSupabase();
   const login = email.trim().toLowerCase();
   const { data: existente } = await sb.from('usuarios').select('id').eq('login', login).maybeSingle();
-  if (existente) throw new Error('Já existe um administrador com este e-mail.');
+  if (existente) throw new Error('Já existe um acesso da diretoria com este e-mail.');
   const { data, error } = await sb
     .from('usuarios')
     .insert({ nome, login, senha_hash: senhaHash, papel: 'admin', nivel, ativo: true })
@@ -686,7 +686,7 @@ export async function deleteAdmin(adminId: string, usuarioLogadoId: string | nul
     .eq('id', adminId)
     .maybeSingle();
   if (erroBusca) throw erroBusca;
-  if (!alvo) throw new Error('Administrador não encontrado.');
+  if (!alvo) throw new Error('Acesso da diretoria não encontrado.');
   const a = alvo as { usuario_id: string | null; nivel: string };
   if (usuarioLogadoId && a.usuario_id === usuarioLogadoId) {
     throw new Error('Você não pode excluir o seu próprio acesso.');
@@ -698,7 +698,7 @@ export async function deleteAdmin(adminId: string, usuarioLogadoId: string | nul
       .eq('nivel', 'master')
       .eq('ativo', true);
     if ((((masters as { id: string }[] | null) ?? []).length) <= 1) {
-      throw new Error('Não é possível excluir o último administrador master.');
+      throw new Error('Não é possível excluir o último diretor master.');
     }
   }
   if (a.usuario_id) {

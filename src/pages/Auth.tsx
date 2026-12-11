@@ -6,7 +6,7 @@ import type { TelaPublica } from '../App';
 
 const TITULOS: Record<TelaPublica, string> = {
   home: '',
-  'login-admin': 'Acesso do Administrador',
+  'login-admin': 'Acesso da Diretoria',
   'login-associado': 'Área do Associado',
   'primeiro-acesso': 'Primeiro Acesso do Associado',
   'esqueci-senha': 'Esqueci Minha Senha',
@@ -62,7 +62,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
         {tela === 'login-admin' && (
           <>
             {!temAdmin ? (
-              <PrimeiroAdmin onOk={() => setOk('Administrador criado. Você já está logado.')} />
+              <PrimeiroAdmin onOk={() => setOk('Acesso da diretoria criado. Você já está logado.')} />
             ) : (
               <form
                 onSubmit={(e) =>
@@ -72,7 +72,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   }, e)
                 }
               >
-                <Campo name="email" type="email" required rotulo="E-mail do administrador" placeholder="admin@amarbn.org.br" />
+                <Campo name="email" type="email" required rotulo="E-mail da diretoria" placeholder="admin@amarbn.org.br" />
                 <Campo name="senha" type="password" required rotulo="Senha" />
                 <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
               </form>
@@ -85,11 +85,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarAssociado(String(fd.get('matricula')), String(fd.get('senha')));
+                await auth.entrarAssociado(String(fd.get('matriculaOuCpf')), String(fd.get('senha')));
               }, e)
             }
           >
-            <Campo name="matricula" required rotulo="Número de matrícula" placeholder="0001" />
+            <Campo name="matriculaOuCpf" required rotulo="Matrícula ou CPF" placeholder="0001 ou 000.000.000-00" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
@@ -176,7 +176,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarColaborador(String(fd.get('codigo')), String(fd.get('senha')));
+                await auth.entrarColaborador(String(fd.get('codigoOuCpf')), String(fd.get('senha')));
               }, e)
             }
           >
@@ -185,9 +185,9 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
               Acesso exclusivo dos colaboradores da Rádio Nordeste FM 104,9. Use o código informado
-              pela administração (ex.: R001) e sua senha.
+              pela diretoria (ex.: R001) ou o seu CPF, e sua senha.
             </p>
-            <Campo name="codigo" required rotulo="Código do colaborador" placeholder="R001" />
+            <Campo name="codigoOuCpf" required rotulo="Código ou CPF" placeholder="R001 ou 000.000.000-00" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
@@ -296,7 +296,7 @@ function PrimeiroAdmin({ onOk }: { onOk: () => void }) {
           );
           onOk();
         } catch (err) {
-          setErro(err instanceof Error ? err.message : 'Não foi possível criar o administrador.');
+          setErro(err instanceof Error ? err.message : 'Não foi possível criar o acesso da diretoria.');
         } finally {
           setSalvando(false);
         }
@@ -304,12 +304,12 @@ function PrimeiroAdmin({ onOk }: { onOk: () => void }) {
     >
       {erro && <Aviso tipo="erro" texto={erro} />}
       <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-        Nenhum administrador cadastrado ainda. Crie o primeiro administrador da associação.
+        Nenhum acesso da diretoria cadastrado ainda. Crie o primeiro acesso da diretoria.
       </p>
       <Campo name="nome" required rotulo="Nome completo" />
       <Campo name="email" type="email" required rotulo="E-mail" />
       <Campo name="senha" type="password" required minLength={6} rotulo="Senha (mín. 6 caracteres)" />
-      <Botao disabled={salvando}>{salvando ? 'Criando…' : 'Criar primeiro administrador'}</Botao>
+      <Botao disabled={salvando}>{salvando ? 'Criando…' : 'Criar acesso da diretoria'}</Botao>
     </form>
   );
 }

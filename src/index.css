@@ -165,6 +165,24 @@ table.tabela th { color: var(--azul); background: #eef4fb; }
 .faixa-verde { height: 6px; background: var(--verde); border-radius: 6px; margin: 14px 0; }
 .faixa-laranja { height: 6px; background: var(--laranja); border-radius: 6px; margin: 14px 0; }
 
+/* ---------- Página inicial compacta (cabe numa tela, sem rolar) ---------- */
+.inicio-compacta.pagina { padding: 10px 14px 14px; }
+.inicio-compacta .hero { padding: 10px 16px; }
+.inicio-compacta .hero .logo-caixa { padding: 2px 8px; }
+.inicio-compacta .hero .logo-caixa img { max-width: 180px; }
+.inicio-compacta .hero h2 { margin: 4px 0 2px; font-size: 1.3rem; }
+.inicio-compacta .hero .sub { margin: 0 0 8px; font-size: 0.88rem; }
+.inicio-compacta .faixa-verde, .inicio-compacta .faixa-laranja { height: 4px; margin: 6px 0; }
+.inicio-compacta .grade { gap: 10px; }
+.inicio-compacta .painel { padding: 12px 14px; }
+.inicio-compacta .painel .logo-painel { max-width: 150px; width: 100%; }
+.inicio-compacta .painel h3 { margin: 4px 0 2px; font-size: 1rem; }
+.inicio-compacta .painel p { margin: 0 0 8px; font-size: 0.88rem; }
+.inicio-compacta .painel .btn { padding: 7px 12px; font-size: 0.88rem; }
+.inicio-compacta .info { padding: 10px 14px; }
+.inicio-compacta .info h3 { margin: 0 0 2px; font-size: 0.95rem; }
+.inicio-compacta .info p { margin: 0; font-size: 0.85rem; }
+
 /* ---------- Carteirinha ---------- */
 .carteirinha {
   max-width: 520px;

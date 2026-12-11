@@ -1144,7 +1144,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
           </div>
           <h4 style={{ color: 'var(--azul)' }}>Pix — cobrança</h4>
           <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-            A chave Pix é configurada aqui pelo administrador. O CNPJ da associação nunca é usado
+            A chave Pix é configurada aqui pela diretoria. O CNPJ da associação nunca é usado
             como chave automaticamente.
           </p>
           <div className="form-linha">
@@ -1174,9 +1174,9 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
         </form>
       </Cartao>
 
-      <Cartao titulo="Administradores">
+      <Cartao titulo="Diretoria">
         {admins.length === 0 ? (
-          <p>Nenhum administrador cadastrado.</p>
+          <p>Nenhum acesso da diretoria cadastrado.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
@@ -1199,7 +1199,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                           <button
                             className="btn btn-perigo"
                             disabled={ultimoMaster}
-                            title={ultimoMaster ? 'Não é possível excluir o último administrador master.' : undefined}
+                            title={ultimoMaster ? 'Não é possível excluir o último diretor master.' : undefined}
                             onClick={() => setExcluindoAdmin(a)}
                           >
                             Excluir
@@ -1228,7 +1228,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
               );
               form.reset();
               setAdmins(await listAdmins());
-              aoAvisar('Administrador criado.');
+              aoAvisar('Acesso da diretoria criado.');
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível criar.');
             } finally {
@@ -1241,17 +1241,17 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="email" type="email" required rotulo="E-mail" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Senha" />
             <SelectCampo name="nivel" rotulo="Nível de acesso" defaultValue="admin">
-              <option value="admin">Administrador</option>
+              <option value="admin">Diretoria</option>
               <option value="financeiro">Financeiro</option>
               <option value="leitura">Somente leitura</option>
             </SelectCampo>
           </div>
-          <Botao disabled={salvandoAdmin}>{salvandoAdmin ? 'Criando…' : 'Criar administrador'}</Botao>
+          <Botao disabled={salvandoAdmin}>{salvandoAdmin ? 'Criando…' : 'Criar acesso da diretoria'}</Botao>
         </form>
         {excluindoAdmin && (
           <Modal titulo={`Excluir ${excluindoAdmin.nome}?`} aoFechar={() => setExcluindoAdmin(null)}>
             <p>
-              O administrador <strong>{excluindoAdmin.nome}</strong> ({excluindoAdmin.email})
+              O acesso da diretoria de <strong>{excluindoAdmin.nome}</strong> ({excluindoAdmin.email})
               será excluído e perderá o acesso ao portal. Não é possível desfazer.
             </p>
             <div className="botoes">
@@ -1266,9 +1266,9 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                     await deleteAdmin(alvo.id, sessao?.usuarioId ?? null);
                     setExcluindoAdmin(null);
                     setAdmins(await listAdmins());
-                    aoAvisar('Administrador excluído com sucesso.');
+                    aoAvisar('Acesso da diretoria excluído com sucesso.');
                   } catch (err) {
-                    aoErro(err instanceof Error ? err.message : 'Erro ao excluir administrador.');
+                    aoErro(err instanceof Error ? err.message : 'Erro ao excluir acesso da diretoria.');
                   } finally {
                     setApagandoAdmin(false);
                   }
