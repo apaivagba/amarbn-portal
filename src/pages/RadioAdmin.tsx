@@ -190,6 +190,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
   const [excluindo, setExcluindo] = useState<RadioColaborador | null>(null);
   const [carneDe, setCarneDe] = useState<RadioColaborador | null>(null);
   const [anoCarne, setAnoCarne] = useState(String(new Date().getFullYear()));
+  const [valorCarne, setValorCarne] = useState('');
   const [carneGerado, setCarneGerado] = useState<RadioMensalidade[] | null>(null);
   const [gerando, setGerando] = useState(false);
   const [apagando, setApagando] = useState(false);
@@ -233,7 +234,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                     <td>
                       <button className="btn btn-fantasma-escuro" onClick={() => setVer(c)}>Ver</button>{' '}
                       <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(c); setNovo(false); }}>Editar</button>{' '}
-                      <button className="btn btn-fantasma-escuro" onClick={() => { setCarneDe(c); setCarneGerado(null); }}>Carnê</button>{' '}
+                      <button className="btn btn-fantasma-escuro" onClick={() => { setCarneDe(c); setCarneGerado(null); setValorCarne(String(c.valor_mensalidade ?? '')); }}>Carnê</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(c)}>Excluir</button>
                     </td>
                   </tr>
@@ -314,19 +315,23 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
       {carneDe && (
         <Modal titulo={`Carnê de ${carneDe.nome} (${carneDe.codigo})`} aoFechar={() => { setCarneDe(null); setCarneGerado(null); }}>
           <p>
-            Gera as 12 mensalidades do ano com o valor de {brl(carneDe.valor_mensalidade)} e
-            vencimento no dia {carneDe.dia_vencimento}. Meses já gerados não são duplicados.
+            Gera as 12 mensalidades do ano com vencimento no dia {carneDe.dia_vencimento}.
+            Na rádio não há valor fixo: digite abaixo o valor mensal das parcelas —
+            o valor do cadastro ({brl(carneDe.valor_mensalidade)}) vem só como sugestão.
+            Meses já gerados não são duplicados.
           </p>
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               setGerando(true);
               try {
-                await gerarCarneRadio(carneDe.id, Number(anoCarne));
+                const valorDigitado = Number(String(valorCarne).replace(',', '.'));
+                if (!valorDigitado || valorDigitado <= 0) throw new Error('Informe o valor mensal do carnê (R$).');
+                await gerarCarneRadio(carneDe.id, Number(anoCarne), valorDigitado);
                 const lista = await listRadioMensalidades({ colaboradorId: carneDe.id, ano: Number(anoCarne) });
                 setCarneGerado(lista);
                 aoAvisar(`Carnê de ${anoCarne} gerado para ${carneDe.nome}.`);
-                await registrarLog(sessao?.usuarioId ?? null, 'geracao_carne_radio', `Carnê ${anoCarne} de ${carneDe.nome} (${carneDe.codigo})`);
+                await registrarLog(sessao?.usuarioId ?? null, 'geracao_carne_radio', `Carnê ${anoCarne} de ${carneDe.nome} (${carneDe.codigo}) — ${brl(valorDigitado)}/mês`);
               } catch (err) {
                 aoErro(err instanceof Error ? err.message : 'Não foi possível gerar o carnê.');
               } finally {
@@ -335,6 +340,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
             }}
           >
             <Campo name="ano" type="number" min="2020" max="2100" required rotulo="Ano do carnê" defaultValue={anoCarne} onChange={(e) => setAnoCarne(e.target.value)} />
+            <Campo name="valor" type="number" min="0" step="0.01" required rotulo="Valor mensal (R$)" value={valorCarne} onChange={(e) => setValorCarne(e.target.value)} />
             <Botao disabled={gerando}>{gerando ? 'Gerando…' : `Gerar carnê do ano ${anoCarne}`}</Botao>
           </form>
           {carneGerado && (

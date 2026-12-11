@@ -72,7 +72,6 @@ export async function gerarCarteirinhaPdf(
   associado: Associado,
   codigo: string,
   qrDataUrl: string,
-  situacaoFinanceira: string,
 ): Promise<void> {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [86, 54] });
   doc.setFillColor(30, 90, 168);
@@ -95,7 +94,7 @@ export async function gerarCarteirinhaPdf(
   doc.setFontSize(7);
   doc.text(`Matrícula: ${associado.matricula}`, 7, 27);
   doc.text(`Filiação: ${formatarData(associado.data_filiacao)}`, 7, 31);
-  doc.text(`Situação: ${associado.situacao}  •  Financeiro: ${situacaoFinanceira}`, 7, 35);
+  doc.text(`Situação: ${associado.situacao}`, 7, 35);
   doc.text(`Emissão: ${formatarData(new Date().toISOString().slice(0, 10))}`, 7, 39);
   if (qrDataUrl) doc.addImage(qrDataUrl, 'PNG', 66, 20, 14, 14);
   doc.setFillColor(122, 199, 79);

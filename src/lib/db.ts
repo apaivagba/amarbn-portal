@@ -842,18 +842,22 @@ export async function deleteRadioColaborador(id: string): Promise<void> {
 
 /* ------------------- Rádio Nordeste FM — Mensalidades ---------------- */
 
-export async function gerarCarneRadio(colaboradorId: string, ano: number): Promise<number> {
+/** Gera as 12 mensalidades do ano para o colaborador. Na rádio não há valor
+ * fixo: quando `valorMensal` é informado ele vale para as 12 mensalidades;
+ * sem ele, usa o valor guardado no cadastro do colaborador. */
+export async function gerarCarneRadio(colaboradorId: string, ano: number, valorMensal?: number): Promise<number> {
   const sb = requireSupabase();
   const colaborador = await getRadioColaborador(colaboradorId);
   if (!colaborador) throw new Error('Colaborador não encontrado.');
   const dia = Math.min(colaborador.dia_vencimento || 10, 28);
+  const valor = valorMensal !== undefined && valorMensal > 0 ? valorMensal : (colaborador.valor_mensalidade || 0);
   const linhas = Array.from({ length: 12 }, (_, i) => {
     const mes = String(i + 1).padStart(2, '0');
     return {
       colaborador_id: colaboradorId,
       competencia: `${ano}-${mes}`,
       vencimento: `${ano}-${mes}-${String(dia).padStart(2, '0')}`,
-      valor: colaborador.valor_mensalidade || 0,
+      valor,
       situacao: 'pendente',
     };
   });

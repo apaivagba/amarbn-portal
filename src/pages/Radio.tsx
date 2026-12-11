@@ -6,9 +6,10 @@ import {
   type RadioColaborador, type RadioMensalidade,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
-import { brl, competenciaLabel, formatarData, numeroWhatsApp } from '../lib/format';
+import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
+import { FichaCarne, useQrsParcelas } from '../components/carne';
 
 export default function RadioArea() {
   const { sessao, sair } = useAuth();
@@ -59,6 +60,17 @@ export default function RadioArea() {
   const totalPendente = mensalidades
     .filter((m) => m.situacao !== 'pago')
     .reduce((s, m) => s + m.valor, 0);
+
+  /** QR Codes Pix das parcelas do carnê, com a chave própria da rádio. */
+  const qrsCarne = useQrsParcelas(
+    mensalidades.map((m) => ({ competencia: m.competencia, valor: m.valor, txid: gerarTxid(colaborador?.codigo ?? '', m.competencia) })),
+    config.radio_pix_chave ?? '',
+    config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9',
+    config.radio_pix_cidade || 'Guarabira',
+  );
+  /** Valor mensal do carnê exibido: o da primeira mensalidade gerada,
+   * caindo para o valor guardado no cadastro se ainda não houver mensalidade. */
+  const valorMensalCarne = mensalidades[0]?.valor ?? colaborador?.valor_mensalidade ?? 0;
 
   if (!colaborador) {
     return (
@@ -156,24 +168,33 @@ export default function RadioArea() {
                   <h2 style={{ margin: '8px 0 2px' }}>Carnê do Colaborador — Rádio Nordeste FM 104,9</h2>
                   <p style={{ margin: 0 }}>
                     {colaborador.nome} — Código {colaborador.codigo} • Programa:{' '}
-                    {colaborador.programa?.nome ?? '—'} • Valor mensal: {brl(colaborador.valor_mensalidade)} • Vencimento: dia {colaborador.dia_vencimento}
+                    {colaborador.programa?.nome ?? '—'} • Valor mensal: {brl(valorMensalCarne)} • Vencimento: dia {colaborador.dia_vencimento}
                   </p>
                 </div>
-                <table className="tabela" style={{ marginTop: 16 }}>
-                  <thead>
-                    <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
-                  </thead>
-                  <tbody>
-                    {mensalidades.map((m) => (
-                      <tr key={m.id}>
-                        <td>{competenciaLabel(m.competencia)}</td>
-                        <td>{formatarData(m.vencimento)}</td>
-                        <td>{brl(m.valor)}</td>
-                        <td>{m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div style={{ marginTop: 16 }}>
+                  {mensalidades.map((m) => {
+                    const item = qrsCarne[m.competencia];
+                    return (
+                      <FichaCarne
+                        key={m.id}
+                        logoSrc="/logo-nordeste.png"
+                        logoAlt="Logomarca da Rádio Nordeste FM 104,9"
+                        titulo="Carnê de Pagamento — Rádio Nordeste FM 104,9"
+                        beneficiarioNome={config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9'}
+                        sacadoNome={colaborador.nome}
+                        sacadoId={`Código ${colaborador.codigo}`}
+                        sacadoCpf={mascararCpf(colaborador.cpf)}
+                        competencia={m.competencia}
+                        vencimento={m.vencimento}
+                        valor={m.valor}
+                        situacao={m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente'}
+                        qr={item?.qr ?? ''}
+                        payload={item?.payload ?? ''}
+                        chaveConfigurada={Boolean(config.radio_pix_chave)}
+                      />
+                    );
+                  })}
+                </div>
                 <p style={{ fontSize: '0.85rem' }}>
                   Total pendente: {brl(totalPendente)} • Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
                 </p>
