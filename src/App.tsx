@@ -5,9 +5,10 @@ import Home from './pages/Home';
 import AuthPage from './pages/Auth';
 import Admin from './pages/Admin';
 import MemberArea from './pages/Member';
+import RadioArea from './pages/Radio';
 import Validate from './pages/Validate';
 
-export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'primeiro-acesso' | 'esqueci-senha';
+export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'primeiro-acesso' | 'esqueci-senha' | 'pre-cadastro' | 'login-colaborador' | 'primeiro-acesso-colaborador';
 
 export default function App() {
   const { sessao, carregando, sair } = useAuth();
@@ -56,6 +57,10 @@ export default function App() {
         <Rodape />
       </div>
     );
+  }
+
+  if (sessao?.papel === 'colaborador_radio') {
+    return <RadioArea />;
   }
 
   return (

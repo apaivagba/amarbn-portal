@@ -12,10 +12,11 @@ import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/fo
 import { gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
+import RadioAdmin from './RadioAdmin';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos'
-  | 'relatorios' | 'comunicados' | 'documentos' | 'configuracoes' | 'logs';
+  | 'relatorios' | 'comunicados' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -28,6 +29,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'documentos', rotulo: 'Documentos' },
   { id: 'configuracoes', rotulo: 'Configurações' },
   { id: 'logs', rotulo: 'Auditoria' },
+  { id: 'radio', rotulo: 'Rádio Nordeste' },
 ];
 
 export default function Admin() {
@@ -61,6 +63,7 @@ export default function Admin() {
       {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
       {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
       {aba === 'logs' && <LogsAdmin />}
+      {aba === 'radio' && <RadioAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
     </main>
   );
 }
@@ -237,7 +240,7 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
                 <tr key={a.id}>
                   <td>{a.matricula}</td>
                   <td>{a.nome}</td>
-                  <td>{a.cpf}</td>
+                  <td>{a.cpf || '—'}</td>
                   <td><span className={`etiqueta etiqueta-${a.situacao}`}>{a.situacao}</span></td>
                   <td>{brl(a.valor_mensalidade)}</td>
                   <td>
@@ -320,6 +323,11 @@ function FormularioAssociado({
 }) {
   const [foto, setFoto] = useState<File | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [config, setConfig] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    getTodasConfigs().then(setConfig).catch(() => undefined);
+  }, []);
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -328,9 +336,9 @@ function FormularioAssociado({
       const fd = new FormData(e.currentTarget);
       const dados: Partial<Associado> & { id?: string } = {
         nome: String(fd.get('nome')),
-        cpf: String(fd.get('cpf')),
+        cpf: String(fd.get('cpf') || '') || null,
         rg: String(fd.get('rg') || ''),
-        nascimento: String(fd.get('nascimento')),
+        nascimento: String(fd.get('nascimento') || '') || null,
         telefone: String(fd.get('telefone') || ''),
         whatsapp: String(fd.get('whatsapp') || ''),
         email: String(fd.get('email') || ''),
@@ -339,10 +347,10 @@ function FormularioAssociado({
         cidade: String(fd.get('cidade') || 'Guarabira'),
         estado: String(fd.get('estado') || 'PB'),
         cep: String(fd.get('cep') || ''),
-        data_filiacao: String(fd.get('data_filiacao')),
+        data_filiacao: String(fd.get('data_filiacao') || new Date().toISOString().slice(0, 10)),
         categoria: String(fd.get('categoria') || 'associado'),
-        valor_mensalidade: Number(fd.get('valor_mensalidade') || 5),
-        dia_vencimento: Number(fd.get('dia_vencimento') || 10),
+        valor_mensalidade: Number(fd.get('valor_mensalidade') || config.valor_mensalidade || 5),
+        dia_vencimento: Number(fd.get('dia_vencimento') || config.dia_vencimento || 10),
         situacao: String(fd.get('situacao') || 'ativo') as Associado['situacao'],
         agricultor: fd.get('agricultor') === 'sim',
         tipo_producao: String(fd.get('tipo_producao') || ''),
@@ -370,9 +378,9 @@ function FormularioAssociado({
     <form onSubmit={enviar}>
       <div className="form-linha">
         <Campo name="nome" required rotulo="Nome completo" defaultValue={a?.nome ?? ''} />
-        <Campo name="cpf" required rotulo="CPF" defaultValue={a?.cpf ?? ''} />
+        <Campo name="cpf" rotulo="CPF" defaultValue={a?.cpf ?? ''} />
         <Campo name="rg" rotulo="RG" defaultValue={a?.rg ?? ''} />
-        <Campo name="nascimento" type="date" required rotulo="Data de nascimento" defaultValue={a?.nascimento ?? ''} />
+        <Campo name="nascimento" type="date" rotulo="Data de nascimento" defaultValue={a?.nascimento ?? ''} />
         <Campo name="telefone" rotulo="Telefone" defaultValue={a?.telefone ?? ''} />
         <Campo name="whatsapp" rotulo="WhatsApp" defaultValue={a?.whatsapp ?? ''} />
         <Campo name="email" type="email" rotulo="E-mail" defaultValue={a?.email ?? ''} />
@@ -381,10 +389,10 @@ function FormularioAssociado({
         <Campo name="bairro" rotulo="Bairro" defaultValue={a?.bairro ?? ''} />
         <Campo name="cidade" rotulo="Cidade" defaultValue={a?.cidade ?? 'Guarabira'} />
         <Campo name="estado" rotulo="Estado" defaultValue={a?.estado ?? 'PB'} />
-        <Campo name="data_filiacao" type="date" required rotulo="Data de filiação" defaultValue={a?.data_filiacao ?? new Date().toISOString().slice(0, 10)} />
+        <Campo name="data_filiacao" type="date" rotulo="Data de filiação" defaultValue={a?.data_filiacao ?? new Date().toISOString().slice(0, 10)} />
         <Campo name="categoria" rotulo="Categoria" defaultValue={a?.categoria ?? 'associado'} />
-        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" required rotulo="Valor da contribuição mensal (R$)" defaultValue={a?.valor_mensalidade ?? 5} />
-        <Campo name="dia_vencimento" type="number" min="1" max="28" required rotulo="Dia de vencimento" defaultValue={a?.dia_vencimento ?? 10} />
+        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal (R$)" defaultValue={a?.valor_mensalidade ?? config.valor_mensalidade ?? ''} />
+        <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={a?.dia_vencimento ?? config.dia_vencimento ?? ''} />
         <SelectCampo name="situacao" rotulo="Situação cadastral" defaultValue={a?.situacao ?? 'ativo'}>
           <option value="ativo">Ativo</option>
           <option value="inativo">Inativo</option>
@@ -650,7 +658,7 @@ function Relatorios() {
           'relatorio-associados.csv',
           paraCsv([
             ['Matrícula', 'Nome', 'CPF', 'Situação', 'Mensalidade', 'Vencimento', 'Filiação'],
-            ...lista.map((a) => [a.matricula, a.nome, a.cpf, a.situacao, a.valor_mensalidade, a.dia_vencimento, a.data_filiacao]),
+            ...lista.map((a) => [a.matricula, a.nome, a.cpf ?? '', a.situacao, a.valor_mensalidade, a.dia_vencimento, a.data_filiacao ?? '']),
           ]),
           'text/csv',
         );

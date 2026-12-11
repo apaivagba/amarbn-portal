@@ -25,6 +25,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
           <Botao variante="secundario" onClick={() => irPara('primeiro-acesso')}>
             Primeiro Acesso
           </Botao>
+          <Botao variante="secundario" onClick={() => irPara('pre-cadastro')}>
+            Quero me associar
+          </Botao>
           <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha')}>
             Esqueci minha senha
           </button>
@@ -59,6 +62,17 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             emita recibos e relatórios e publique comunicados e documentos.
           </p>
         </div>
+      </div>
+
+      <div className="cartao" style={{ marginTop: 16, textAlign: 'center' }}>
+        <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 240, width: '100%' }} />
+        <h3 style={{ color: 'var(--azul)', margin: '8px 0 4px' }}>Rádio Nordeste FM 104,9 — Colaboradores</h3>
+        <p style={{ marginTop: 0 }}>
+          Colaborador da rádio? Consulte suas mensalidades, veja se está em dia e baixe seu carnê.
+        </p>
+        <Botao variante="secundario" onClick={() => irPara('login-colaborador')}>
+          Acesso do Colaborador
+        </Botao>
       </div>
     </main>
   );

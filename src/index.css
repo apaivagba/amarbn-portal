@@ -215,3 +215,20 @@ table.tabela th { color: var(--azul); background: #eef4fb; }
   .topo h1 { font-size: 1rem; }
   .hero .logo-caixa img { max-width: 240px; }
 }
+
+/* ---------- Rádio Nordeste FM ---------- */
+.topo .logo-nordeste img { height: 54px; width: auto; }
+
+/* ---------- Impressão (carnê e prestação de contas) ---------- */
+.impressao {
+  background: #fff; border: 1px solid var(--borda); border-radius: 12px;
+  padding: 18px;
+}
+@media print {
+  body * { visibility: hidden; }
+  .impressao, .impressao * { visibility: visible; }
+  .impressao {
+    position: absolute; left: 0; top: 0; width: 100%;
+    border: none; border-radius: 0; padding: 0;
+  }
+}

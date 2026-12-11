@@ -1,0 +1,829 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useAuth } from '../lib/auth';
+import {
+  deleteRadioColaborador, deleteRadioLancamento, deleteRadioPrograma,
+  gerarCarneRadio, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
+  listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
+  resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
+  type RadioColaborador, type RadioLancamento, type RadioMensalidade,
+  type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
+} from '../lib/db';
+import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
+import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
+
+type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao';
+
+const SUBABAS: { id: SubAba; rotulo: string }[] = [
+  { id: 'programas', rotulo: 'Programas' },
+  { id: 'colaboradores', rotulo: 'Colaboradores' },
+  { id: 'financeiro', rotulo: 'Financeiro da Rádio' },
+  { id: 'pagamentos', rotulo: 'Pagamentos de colaboradores' },
+  { id: 'prestacao', rotulo: 'Prestação de contas' },
+];
+
+export default function RadioAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const [sub, setSub] = useState<SubAba>('colaboradores');
+
+  return (
+    <div className="grade">
+      <div className="cartao" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+        <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 190, width: '100%' }} />
+        <div>
+          <h3 style={{ color: 'var(--azul)', margin: 0 }}>Rádio Nordeste FM 104,9</h3>
+          <p style={{ margin: '4px 0 0', color: 'var(--muted)' }}>
+            Caixa separado da AMARBN: programas, colaboradores, carnês e financeiro da rádio.
+          </p>
+        </div>
+      </div>
+
+      <div className="menu-lateral">
+        {SUBABAS.map((s) => (
+          <button
+            key={s.id}
+            className={`btn ${sub === s.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
+            onClick={() => setSub(s.id)}
+          >
+            {s.rotulo}
+          </button>
+        ))}
+      </div>
+
+      {sub === 'programas' && <ProgramasAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {sub === 'financeiro' && <FinanceiroRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {sub === 'pagamentos' && <PagamentosRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
+    </div>
+  );
+}
+
+/* ------------------------------ Programas ---------------------------- */
+
+function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const { sessao } = useAuth();
+  const [lista, setLista] = useState<RadioPrograma[]>([]);
+  const [editando, setEditando] = useState<RadioPrograma | null>(null);
+  const [novo, setNovo] = useState(false);
+  const [excluindo, setExcluindo] = useState<RadioPrograma | null>(null);
+
+  async function carregar() {
+    try {
+      setLista(await listRadioProgramas());
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao listar programas.');
+    }
+  }
+  useEffect(() => { carregar(); }, []);
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Programas da rádio" acao={<Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar programa</Botao>}>
+        {lista.length === 0 ? (
+          <p>Nenhum programa cadastrado. Cadastre o primeiro programa da rádio.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Nome</th><th>Descrição</th><th>Ativo</th><th></th></tr>
+              </thead>
+              <tbody>
+                {lista.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.nome}</td>
+                    <td>{p.descricao || '—'}</td>
+                    <td>{p.ativo ? 'Sim' : 'Não'}</td>
+                    <td>
+                      <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(p); setNovo(false); }}>Editar</button>{' '}
+                      <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      {(novo || editando) && (
+        <Modal titulo={novo ? 'Cadastrar programa' : `Editar ${editando?.nome}`} aoFechar={() => { setNovo(false); setEditando(null); }}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const fd = new FormData(e.currentTarget);
+                await saveRadioPrograma({
+                  id: editando?.id,
+                  nome: String(fd.get('nome')),
+                  descricao: String(fd.get('descricao') || ''),
+                  ativo: fd.get('ativo') === 'sim',
+                });
+                setNovo(false);
+                setEditando(null);
+                await carregar();
+                aoAvisar('Programa salvo com sucesso.');
+              } catch (err) {
+                aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+              }
+            }}
+          >
+            <Campo name="nome" required rotulo="Nome do programa" defaultValue={editando?.nome ?? ''} />
+            <Campo name="descricao" rotulo="Descrição" defaultValue={editando?.descricao ?? ''} />
+            <SelectCampo name="ativo" rotulo="Ativo?" defaultValue={editando?.ativo === false ? 'nao' : 'sim'}>
+              <option value="sim">Sim</option>
+              <option value="nao">Não</option>
+            </SelectCampo>
+            <Botao>Salvar programa</Botao>
+          </form>
+        </Modal>
+      )}
+
+      {excluindo && (
+        <Modal titulo={`Excluir ${excluindo.nome}?`} aoFechar={() => setExcluindo(null)}>
+          <p>
+            O programa <strong>{excluindo.nome}</strong> será excluído. Os colaboradores ligados a
+            ele ficarão sem programa (os colaboradores não são apagados).
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              onClick={async () => {
+                try {
+                  await deleteRadioPrograma(excluindo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Programa excluído com sucesso.');
+                  await registrarLog(sessao?.usuarioId ?? null, 'exclusao_programa_radio', `Exclusão do programa ${excluindo.nome}`);
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir programa.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------- Colaboradores -------------------------- */
+
+function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const { sessao } = useAuth();
+  const [lista, setLista] = useState<RadioColaborador[]>([]);
+  const [programas, setProgramas] = useState<RadioPrograma[]>([]);
+  const [busca, setBusca] = useState('');
+  const [editando, setEditando] = useState<RadioColaborador | null>(null);
+  const [novo, setNovo] = useState(false);
+  const [ver, setVer] = useState<RadioColaborador | null>(null);
+  const [excluindo, setExcluindo] = useState<RadioColaborador | null>(null);
+  const [carneDe, setCarneDe] = useState<RadioColaborador | null>(null);
+  const [anoCarne, setAnoCarne] = useState(String(new Date().getFullYear()));
+  const [carneGerado, setCarneGerado] = useState<RadioMensalidade[] | null>(null);
+  const [gerando, setGerando] = useState(false);
+
+  async function carregar() {
+    try {
+      const [c, p] = await Promise.all([listRadioColaboradores(busca), listRadioProgramas()]);
+      setLista(c);
+      setProgramas(p);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao listar colaboradores.');
+    }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [busca]);
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Colaboradores da rádio" acao={<Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar colaborador</Botao>}>
+        <input
+          placeholder="Pesquisar por nome, código ou CPF…"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          style={{ width: '100%', padding: 9, border: '1px solid var(--borda)', borderRadius: 8, marginBottom: 12 }}
+        />
+        {lista.length === 0 ? (
+          <p>Nenhum colaborador cadastrado.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Código</th><th>Nome</th><th>Programa</th><th>Valor mensal</th><th>Situação</th><th></th></tr>
+              </thead>
+              <tbody>
+                {lista.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.codigo}</td>
+                    <td>{c.nome}</td>
+                    <td>{c.programa?.nome ?? '—'}</td>
+                    <td>{brl(c.valor_mensalidade)}</td>
+                    <td><span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span></td>
+                    <td>
+                      <button className="btn btn-fantasma-escuro" onClick={() => setVer(c)}>Ver</button>{' '}
+                      <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(c); setNovo(false); }}>Editar</button>{' '}
+                      <button className="btn btn-fantasma-escuro" onClick={() => { setCarneDe(c); setCarneGerado(null); }}>Carnê</button>{' '}
+                      <button className="btn btn-perigo" onClick={() => setExcluindo(c)}>Excluir</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      {ver && (
+        <Modal titulo={`${ver.nome} — ${ver.codigo}`} aoFechar={() => setVer(null)}>
+          <p><b>Programa:</b> {ver.programa?.nome ?? '—'}</p>
+          <p><b>CPF:</b> {ver.cpf || '—'}</p>
+          <p><b>Telefone:</b> {ver.telefone || '—'} • <b>WhatsApp:</b> {ver.whatsapp || '—'}</p>
+          <p><b>E-mail:</b> {ver.email || '—'}</p>
+          <p><b>Valor mensal:</b> {brl(ver.valor_mensalidade)} • <b>Vencimento:</b> dia {ver.dia_vencimento}</p>
+          <p><b>Início:</b> {formatarData(ver.data_inicio)} • <b>Situação:</b> {ver.situacao}</p>
+          <p><b>Observações:</b> {ver.observacoes || '—'}</p>
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            O colaborador entra com o código {ver.codigo} e a senha criada no primeiro acesso
+            (validado com o CPF cadastrado).
+          </p>
+        </Modal>
+      )}
+
+      {(novo || editando) && (
+        <Modal titulo={novo ? 'Cadastrar colaborador' : `Editar ${editando?.nome}`} aoFechar={() => { setNovo(false); setEditando(null); }}>
+          <FormularioColaborador
+            colaborador={editando ?? undefined}
+            programas={programas}
+            aoSalvar={async () => {
+              setNovo(false);
+              setEditando(null);
+              await carregar();
+              aoAvisar('Colaborador salvo com sucesso.');
+              await registrarLog(sessao?.usuarioId ?? null, 'cadastro_colaborador_radio', editando ? `Edição de ${editando.nome}` : 'Novo colaborador da rádio');
+            }}
+            aoErro={aoErro}
+          />
+        </Modal>
+      )}
+
+      {excluindo && (
+        <Modal titulo={`Excluir ${excluindo.nome}?`} aoFechar={() => setExcluindo(null)}>
+          <p>
+            Esta ação apaga o colaborador <strong>{excluindo.nome}</strong> (código{' '}
+            {excluindo.codigo}), seu acesso e todo o seu histórico: mensalidades e pagamentos.
+            Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              onClick={async () => {
+                const alvo = excluindo;
+                try {
+                  await deleteRadioColaborador(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Colaborador excluído com sucesso.');
+                  await registrarLog(sessao?.usuarioId ?? null, 'exclusao_colaborador_radio', `Exclusão de ${alvo.nome} (${alvo.codigo})`);
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir colaborador.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {carneDe && (
+        <Modal titulo={`Carnê de ${carneDe.nome} (${carneDe.codigo})`} aoFechar={() => { setCarneDe(null); setCarneGerado(null); }}>
+          <p>
+            Gera as 12 mensalidades do ano com o valor de {brl(carneDe.valor_mensalidade)} e
+            vencimento no dia {carneDe.dia_vencimento}. Meses já gerados não são duplicados.
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setGerando(true);
+              try {
+                await gerarCarneRadio(carneDe.id, Number(anoCarne));
+                const lista = await listRadioMensalidades({ colaboradorId: carneDe.id, ano: Number(anoCarne) });
+                setCarneGerado(lista);
+                aoAvisar(`Carnê de ${anoCarne} gerado para ${carneDe.nome}.`);
+                await registrarLog(sessao?.usuarioId ?? null, 'geracao_carne_radio', `Carnê ${anoCarne} de ${carneDe.nome} (${carneDe.codigo})`);
+              } catch (err) {
+                aoErro(err instanceof Error ? err.message : 'Não foi possível gerar o carnê.');
+              } finally {
+                setGerando(false);
+              }
+            }}
+          >
+            <Campo name="ano" type="number" min="2020" max="2100" required rotulo="Ano do carnê" defaultValue={anoCarne} onChange={(e) => setAnoCarne(e.target.value)} />
+            <Botao disabled={gerando}>{gerando ? 'Gerando…' : `Gerar carnê do ano ${anoCarne}`}</Botao>
+          </form>
+          {carneGerado && (
+            <div className="tabela-wrap" style={{ marginTop: 14 }}>
+              <table className="tabela">
+                <thead>
+                  <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+                </thead>
+                <tbody>
+                  {carneGerado.map((m) => (
+                    <tr key={m.id}>
+                      <td>{competenciaLabel(m.competencia)}</td>
+                      <td>{formatarData(m.vencimento)}</td>
+                      <td>{brl(m.valor)}</td>
+                      <td>{m.situacao}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function FormularioColaborador({
+  colaborador, programas, aoSalvar, aoErro,
+}: {
+  colaborador?: RadioColaborador;
+  programas: RadioPrograma[];
+  aoSalvar: () => Promise<void>;
+  aoErro: (t: string) => void;
+}) {
+  const [salvando, setSalvando] = useState(false);
+  const c = colaborador;
+  const hoje = new Date().toISOString().slice(0, 10);
+
+  async function enviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSalvando(true);
+    try {
+      const fd = new FormData(e.currentTarget);
+      await saveRadioColaborador({
+        id: c?.id,
+        codigo: c?.codigo,
+        nome: String(fd.get('nome')),
+        cpf: String(fd.get('cpf') || '') || null,
+        telefone: String(fd.get('telefone') || ''),
+        whatsapp: String(fd.get('whatsapp') || ''),
+        email: String(fd.get('email') || ''),
+        programa_id: String(fd.get('programa_id') || '') || null,
+        valor_mensalidade: Number(fd.get('valor_mensalidade') || 0),
+        dia_vencimento: Number(fd.get('dia_vencimento') || 10),
+        situacao: String(fd.get('situacao') || 'ativo') as RadioColaborador['situacao'],
+        data_inicio: String(fd.get('data_inicio') || hoje),
+        observacoes: String(fd.get('observacoes') || ''),
+      });
+      await aoSalvar();
+    } catch (err) {
+      aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={enviar}>
+      <div className="form-linha">
+        <Campo name="nome" required rotulo="Nome completo" defaultValue={c?.nome ?? ''} />
+        <Campo name="cpf" rotulo="CPF (necessário para o primeiro acesso)" defaultValue={c?.cpf ?? ''} />
+        <Campo name="telefone" rotulo="Telefone" defaultValue={c?.telefone ?? ''} />
+        <Campo name="whatsapp" rotulo="WhatsApp" defaultValue={c?.whatsapp ?? ''} />
+        <Campo name="email" type="email" rotulo="E-mail" defaultValue={c?.email ?? ''} />
+        <SelectCampo name="programa_id" rotulo="Programa" defaultValue={c?.programa_id ?? ''}>
+          <option value="">Sem programa</option>
+          {programas.map((p) => (
+            <option key={p.id} value={p.id}>{p.nome}</option>
+          ))}
+        </SelectCampo>
+        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor mensal (R$)" defaultValue={c?.valor_mensalidade ?? 0} />
+        <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={c?.dia_vencimento ?? 10} />
+        <Campo name="data_inicio" type="date" rotulo="Data de início" defaultValue={c?.data_inicio ?? hoje} />
+        <SelectCampo name="situacao" rotulo="Situação" defaultValue={c?.situacao ?? 'ativo'}>
+          <option value="ativo">Ativo</option>
+          <option value="inativo">Inativo</option>
+          <option value="suspenso">Suspenso</option>
+        </SelectCampo>
+        <Campo name="observacoes" rotulo="Observações" defaultValue={c?.observacoes ?? ''} />
+      </div>
+      <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+        O código do colaborador (ex.: R001) é gerado automaticamente no cadastro. Ele usa o código
+        e o CPF para criar a senha no primeiro acesso.
+      </p>
+      <Botao disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar colaborador'}</Botao>
+    </form>
+  );
+}
+
+/* ------------------------- Financeiro da Rádio ----------------------- */
+
+function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const { sessao } = useAuth();
+  const [lista, setLista] = useState<RadioLancamento[]>([]);
+  const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
+  const [excluindo, setExcluindo] = useState<RadioLancamento | null>(null);
+
+  async function carregar() {
+    try {
+      setLista(await listRadioFinanceiro({ mes }));
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao listar o financeiro da rádio.');
+    }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mes]);
+
+  const totais = useMemo(() => {
+    const entradas = lista.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0);
+    const saidas = lista.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0);
+    return { entradas, saidas, saldo: entradas - saidas };
+  }, [lista]);
+
+  return (
+    <div className="grade">
+      <div className="grade grade-3">
+        <div className="cartao indicador destaque"><div className="valor">{brl(totais.entradas)}</div><div className="rotulo">Entradas no mês</div></div>
+        <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
+        <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
+      </div>
+
+      <Cartao titulo="Novo lançamento">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const fd = new FormData(e.currentTarget);
+              await saveRadioLancamento({
+                tipo: String(fd.get('tipo')) as 'entrada' | 'saida',
+                descricao: String(fd.get('descricao')),
+                categoria: String(fd.get('categoria') || ''),
+                valor: Number(fd.get('valor') || 0),
+                data: String(fd.get('data')),
+                referencia: String(fd.get('referencia') || ''),
+                registrado_por: sessao?.nome ?? 'admin',
+              });
+              (e.currentTarget as HTMLFormElement).reset();
+              await carregar();
+              aoAvisar('Lançamento registrado com sucesso.');
+            } catch (err) {
+              aoErro(err instanceof Error ? err.message : 'Não foi possível registrar.');
+            }
+          }}
+        >
+          <div className="form-linha">
+            <SelectCampo name="tipo" rotulo="Tipo" defaultValue="entrada">
+              <option value="entrada">Entrada</option>
+              <option value="saida">Saída</option>
+            </SelectCampo>
+            <Campo name="descricao" required rotulo="Descrição" placeholder="Ex.: Patrocínio, energia, manutenção" />
+            <Campo name="categoria" rotulo="Categoria" placeholder="Ex.: Patrocínio, Contas, Equipamento" />
+            <Campo name="valor" type="number" step="0.01" min="0.01" required rotulo="Valor (R$)" />
+            <Campo name="data" type="date" required rotulo="Data" defaultValue={new Date().toISOString().slice(0, 10)} />
+            <Campo name="referencia" rotulo="Referência" placeholder="Ex.: Nota fiscal, comprovante" />
+          </div>
+          <Botao>Registrar lançamento</Botao>
+        </form>
+      </Cartao>
+
+      <Cartao titulo="Lançamentos">
+        <Campo
+          name="mes"
+          type="month"
+          rotulo="Mês"
+          value={mes}
+          onChange={(e) => setMes(e.target.value)}
+        />
+        {lista.length === 0 ? (
+          <p>Nenhum lançamento neste mês.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th></th></tr>
+              </thead>
+              <tbody>
+                {lista.map((l) => (
+                  <tr key={l.id}>
+                    <td>{formatarData(l.data)}</td>
+                    <td>{l.descricao}</td>
+                    <td>{l.categoria || '—'}</td>
+                    <td>
+                      <span className={`etiqueta ${l.tipo === 'entrada' ? 'etiqueta-ativo' : 'etiqueta-atrasado'}`}>
+                        {l.tipo === 'entrada' ? 'Entrada' : 'Saída'}
+                      </span>
+                    </td>
+                    <td>{brl(l.valor)}</td>
+                    <td>
+                      <button className="btn btn-perigo" onClick={() => setExcluindo(l)}>Excluir</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      {excluindo && (
+        <Modal titulo="Excluir lançamento?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O lançamento <strong>{excluindo.descricao}</strong> ({brl(excluindo.valor)}) será
+            excluído do financeiro da rádio. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              onClick={async () => {
+                try {
+                  await deleteRadioLancamento(excluindo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Lançamento excluído com sucesso.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir lançamento.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* --------------------- Pagamentos de colaboradores ------------------- */
+
+function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const { sessao } = useAuth();
+  const [colaboradores, setColaboradores] = useState<RadioColaborador[]>([]);
+  const [pagamentos, setPagamentos] = useState<RadioPagamento[]>([]);
+  const [colaboradorId, setColaboradorId] = useState('');
+  const [pendentes, setPendentes] = useState<RadioMensalidade[]>([]);
+
+  async function carregarPagamentos() {
+    try {
+      setPagamentos(await listRadioPagamentos({}));
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao listar pagamentos.');
+    }
+  }
+
+  useEffect(() => {
+    listRadioColaboradores().then(setColaboradores).catch(() => undefined);
+    carregarPagamentos();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!colaboradorId) { setPendentes([]); return; }
+    listRadioMensalidades({ colaboradorId, situacao: 'pendente' })
+      .then(setPendentes)
+      .catch(() => setPendentes([]));
+  }, [colaboradorId]);
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Registrar baixa de mensalidade">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const fd = new FormData(e.currentTarget);
+              const mensalidade = pendentes.find((m) => m.id === String(fd.get('mensalidade_id')));
+              if (!mensalidade) throw new Error('Escolha uma mensalidade pendente.');
+              await registrarPagamentoRadio(
+                mensalidade,
+                String(fd.get('forma')) as 'dinheiro' | 'pix' | 'transferencia',
+                sessao?.nome ?? 'admin',
+                String(fd.get('data') || ''),
+              );
+              await carregarPagamentos();
+              const atualizadas = await listRadioMensalidades({ colaboradorId, situacao: 'pendente' });
+              setPendentes(atualizadas);
+              aoAvisar('Pagamento registrado e mensalidade baixada.');
+              await registrarLog(sessao?.usuarioId ?? null, 'pagamento_radio', `Baixa de ${competenciaLabel(mensalidade.competencia)} — ${brl(mensalidade.valor)}`);
+            } catch (err) {
+              aoErro(err instanceof Error ? err.message : 'Não foi possível registrar.');
+            }
+          }}
+        >
+          <div className="form-linha">
+            <SelectCampo
+              name="colaborador_id"
+              rotulo="Colaborador"
+              value={colaboradorId}
+              onChange={(e) => setColaboradorId(e.target.value)}
+            >
+              <option value="">Selecione…</option>
+              {colaboradores.map((c) => (
+                <option key={c.id} value={c.id}>{c.nome} ({c.codigo})</option>
+              ))}
+            </SelectCampo>
+            <SelectCampo name="mensalidade_id" rotulo="Mensalidade pendente" defaultValue="">
+              <option value="">Selecione…</option>
+              {pendentes.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {competenciaLabel(m.competencia)} — {brl(m.valor)} — vence {formatarData(m.vencimento)}
+                </option>
+              ))}
+            </SelectCampo>
+            <SelectCampo name="forma" rotulo="Forma de pagamento" defaultValue="dinheiro">
+              <option value="dinheiro">Dinheiro</option>
+              <option value="pix">Pix</option>
+              <option value="transferencia">Transferência</option>
+            </SelectCampo>
+            <Campo name="data" type="date" rotulo="Data do pagamento" defaultValue={new Date().toISOString().slice(0, 10)} />
+          </div>
+          <Botao disabled={!colaboradorId}>Registrar pagamento</Botao>
+        </form>
+      </Cartao>
+
+      <Cartao titulo="Pagamentos registrados">
+        {pagamentos.length === 0 ? (
+          <p>Nenhum pagamento registrado ainda.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Data</th><th>Colaborador</th><th>Competência</th><th>Forma</th><th>Valor</th><th>Registrado por</th></tr>
+              </thead>
+              <tbody>
+                {pagamentos.map((p) => (
+                  <tr key={p.id}>
+                    <td>{formatarDataHora(p.data_pagamento)}</td>
+                    <td>{p.colaborador?.nome ?? '—'} ({p.colaborador?.codigo ?? ''})</td>
+                    <td>{p.mensalidade ? competenciaLabel(p.mensalidade.competencia) : '—'}</td>
+                    <td>{p.forma}</td>
+                    <td>{brl(p.valor)}</td>
+                    <td>{p.registrado_por || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+    </div>
+  );
+}
+
+/* ------------------------- Prestação de contas ----------------------- */
+
+function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
+  const [ano, setAno] = useState(String(new Date().getFullYear()));
+  const [resumo, setResumo] = useState<ResumoRadioFinanceiro | null>(null);
+  const [arrecadado, setArrecadado] = useState(0);
+  const [pendente, setPendente] = useState(0);
+
+  async function carregar() {
+    try {
+      const [r, pagamentos, mensalidades] = await Promise.all([
+        resumoRadioFinanceiro(Number(ano)),
+        listRadioPagamentos({}),
+        listRadioMensalidades({ ano: Number(ano) }),
+      ]);
+      setResumo(r);
+      setArrecadado(
+        pagamentos
+          .filter((p) => Number(p.data_pagamento.slice(0, 4)) === Number(ano))
+          .reduce((s, p) => s + p.valor, 0),
+      );
+      setPendente(
+        mensalidades.filter((m) => m.situacao !== 'pago').reduce((s, m) => s + m.valor, 0),
+      );
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao gerar o relatório.');
+    }
+  }
+
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ano]);
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Prestação de contas — Rádio Nordeste FM 104,9">
+        <Campo
+          name="ano"
+          type="number"
+          min="2020"
+          max="2100"
+          rotulo="Ano"
+          value={ano}
+          onChange={(e) => setAno(e.target.value)}
+        />
+        {!resumo ? (
+          <p>Carregando…</p>
+        ) : (
+          <>
+            <div className="grade grade-4">
+              <div className="cartao indicador destaque"><div className="valor">{brl(resumo.entradas)}</div><div className="rotulo">Entradas no ano</div></div>
+              <div className="cartao indicador erro"><div className="valor">{brl(resumo.saidas)}</div><div className="rotulo">Saídas no ano</div></div>
+              <div className="cartao indicador"><div className="valor">{brl(resumo.saldo)}</div><div className="rotulo">Saldo no ano</div></div>
+              <div className="cartao indicador"><div className="valor">{brl(arrecadado)}</div><div className="rotulo">Arrecadado de colaboradores</div></div>
+            </div>
+            <p style={{ marginTop: 12 }}>
+              <b>Mensalidades de colaboradores ainda pendentes em {ano}:</b> {brl(pendente)}
+            </p>
+
+            <h4 style={{ color: 'var(--azul)' }}>Resumo por mês</h4>
+            {resumo.porMes.length === 0 ? (
+              <p>Sem lançamentos em {ano}.</p>
+            ) : (
+              <div className="tabela-wrap">
+                <table className="tabela">
+                  <thead>
+                    <tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr>
+                  </thead>
+                  <tbody>
+                    {resumo.porMes.map((m) => (
+                      <tr key={m.mes}>
+                        <td>{competenciaLabel(m.mes)}</td>
+                        <td>{brl(m.entradas)}</td>
+                        <td>{brl(m.saidas)}</td>
+                        <td>{brl(m.entradas - m.saidas)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <h4 style={{ color: 'var(--azul)' }}>Resumo por categoria</h4>
+            {resumo.porCategoria.length === 0 ? (
+              <p>Sem lançamentos em {ano}.</p>
+            ) : (
+              <div className="tabela-wrap">
+                <table className="tabela">
+                  <thead>
+                    <tr><th>Categoria</th><th>Entradas</th><th>Saídas</th></tr>
+                  </thead>
+                  <tbody>
+                    {resumo.porCategoria.map((c) => (
+                      <tr key={c.categoria}>
+                        <td>{c.categoria}</td>
+                        <td>{brl(c.entradas)}</td>
+                        <td>{brl(c.saidas)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="impressao" style={{ marginTop: 16 }}>
+              <div style={{ textAlign: 'center' }}>
+                <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 240, width: '100%' }} />
+                <h2 style={{ margin: '8px 0 2px' }}>Prestação de Contas — Rádio Nordeste FM 104,9</h2>
+                <p style={{ margin: 0 }}>Exercício de {ano}</p>
+              </div>
+              <p><b>Entradas:</b> {brl(resumo.entradas)} • <b>Saídas:</b> {brl(resumo.saidas)} • <b>Saldo:</b> {brl(resumo.saldo)}</p>
+              <p><b>Arrecadado de colaboradores:</b> {brl(arrecadado)} • <b>Mensalidades pendentes no ano:</b> {brl(pendente)}</p>
+              <h4>Por mês</h4>
+              <table className="tabela">
+                <thead>
+                  <tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr>
+                </thead>
+                <tbody>
+                  {resumo.porMes.map((m) => (
+                    <tr key={m.mes}>
+                      <td>{competenciaLabel(m.mes)}</td>
+                      <td>{brl(m.entradas)}</td>
+                      <td>{brl(m.saidas)}</td>
+                      <td>{brl(m.entradas - m.saidas)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <h4>Por categoria</h4>
+              <table className="tabela">
+                <thead>
+                  <tr><th>Categoria</th><th>Entradas</th><th>Saídas</th></tr>
+                </thead>
+                <tbody>
+                  {resumo.porCategoria.map((c) => (
+                    <tr key={c.categoria}>
+                      <td>{c.categoria}</td>
+                      <td>{brl(c.entradas)}</td>
+                      <td>{brl(c.saidas)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p style={{ fontSize: '0.85rem' }}>Emitido em {formatarData(new Date().toISOString().slice(0, 10))}</p>
+            </div>
+            <div className="acoes">
+              <Botao onClick={() => window.print()}>Imprimir prestação de contas</Botao>
+            </div>
+          </>
+        )}
+      </Cartao>
+    </div>
+  );
+}

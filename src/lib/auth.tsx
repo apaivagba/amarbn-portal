@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
+import { getTodasConfigs, proximaMatricula, saveAssociado } from './db';
 
-export type Papel = 'admin' | 'associado';
+export type Papel = 'admin' | 'associado' | 'colaborador_radio';
 
 export interface Sessao {
   usuarioId: string;
@@ -12,6 +13,8 @@ export interface Sessao {
   nivel?: string | null;
   associadoId?: string | null;
   matricula?: string | null;
+  colaboradorId?: string | null;
+  codigo?: string | null;
 }
 
 interface AuthContexto {
@@ -23,6 +26,17 @@ interface AuthContexto {
   primeiroAcesso: (matricula: string, cpf: string, nascimento: string, senha: string) => Promise<void>;
   validarRecuperacao: (matricula: string, cpf: string, nascimento: string) => Promise<boolean>;
   redefinirSenhaAssociado: (matricula: string, novaSenha: string) => Promise<void>;
+  entrarColaborador: (codigo: string, senha: string) => Promise<void>;
+  primeiroAcessoColaborador: (codigo: string, cpf: string, senha: string) => Promise<void>;
+  preCadastrar: (dados: {
+    nome: string;
+    cpf: string;
+    telefone: string;
+    nascimento: string;
+    endereco: string;
+    bairro: string;
+    senha: string;
+  }) => Promise<void>;
   sair: () => void;
 }
 
@@ -57,6 +71,7 @@ async function buscarUsuario(login: string, papel: Papel) {
     papel: Papel;
     nivel: string | null;
     associado_id: string | null;
+    colaborador_id: string | null;
   } | null;
 }
 
@@ -160,7 +175,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .maybeSingle();
     if (error) throw error;
     if (!data) throw new Error('Matrícula não encontrada.');
-    const a = data as { cpf: string; nascimento: string };
+    const a = data as { cpf: string | null; nascimento: string | null };
+    if (!a.cpf || !a.nascimento) {
+      throw new Error('Seus dados estão incompletos. Complete seus dados com a administração para criar o acesso.');
+    }
     if (somenteDigitos(a.cpf) !== somenteDigitos(cpf)) {
       throw new Error('CPF não confere com o cadastro.');
     }
@@ -214,6 +232,139 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }
 
+  async function entrarColaborador(codigo: string, senha: string) {
+    const codigoNorm = codigo.trim().toUpperCase();
+    const usuario = await buscarUsuario(codigoNorm, 'colaborador_radio');
+    if (!usuario) throw new Error('Código não encontrado ou primeiro acesso ainda não realizado.');
+    if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
+    const sb = requireSupabase();
+    const { data } = await sb
+      .from('radio_colaboradores')
+      .select('codigo')
+      .eq('id', usuario.colaborador_id)
+      .maybeSingle();
+    guardar({
+      usuarioId: usuario.id,
+      nome: usuario.nome,
+      login: usuario.login,
+      papel: 'colaborador_radio',
+      colaboradorId: usuario.colaborador_id,
+      codigo: (data as { codigo?: string } | null)?.codigo ?? codigoNorm,
+    });
+  }
+
+  async function primeiroAcessoColaborador(codigo: string, cpf: string, senha: string) {
+    const codigoNorm = codigo.trim().toUpperCase();
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('radio_colaboradores')
+      .select('*')
+      .eq('codigo', codigoNorm)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Código não encontrado.');
+    const c = data as { id: string; nome: string; cpf: string | null };
+    if (!c.cpf) {
+      throw new Error('Seus dados estão incompletos. Procure a administração para completar o cadastro e criar o acesso.');
+    }
+    if (somenteDigitos(c.cpf) !== somenteDigitos(cpf)) {
+      throw new Error('CPF não confere com o cadastro.');
+    }
+    const { data: existente } = await sb
+      .from('usuarios')
+      .select('id')
+      .eq('login', codigoNorm)
+      .eq('papel', 'colaborador_radio')
+      .maybeSingle();
+    if (existente) throw new Error('O primeiro acesso já foi realizado. Use Entrar.');
+    const { data: criado, error: erroInsert } = await sb
+      .from('usuarios')
+      .insert({
+        colaborador_id: c.id,
+        nome: c.nome,
+        login: codigoNorm,
+        senha_hash: await hashSenha(senha),
+        papel: 'colaborador_radio',
+        ativo: true,
+      })
+      .select()
+      .single();
+    if (erroInsert) throw erroInsert;
+    guardar({
+      usuarioId: (criado as { id: string }).id,
+      nome: c.nome,
+      login: codigoNorm,
+      papel: 'colaborador_radio',
+      colaboradorId: c.id,
+      codigo: codigoNorm,
+    });
+  }
+
+  /** Pré-cadastro do associado: cria o associado com os dados essenciais e
+   * já cria o usuário de login (matrícula + senha), deixando-o logado. */
+  async function preCadastrar(dados: {
+    nome: string;
+    cpf: string;
+    telefone: string;
+    nascimento: string;
+    endereco: string;
+    bairro: string;
+    senha: string;
+  }) {
+    const cpfDigitos = somenteDigitos(dados.cpf);
+    if (cpfDigitos) {
+      const sb = requireSupabase();
+      const { data: existentes } = await sb.from('associados').select('id, cpf').not('cpf', 'is', null);
+      const duplicado = ((existentes as { id: string; cpf: string }[] | null) ?? []).some(
+        (a) => somenteDigitos(a.cpf) === cpfDigitos,
+      );
+      if (duplicado) {
+        throw new Error('Já existe um associado com este CPF. Use o Primeiro Acesso ou procure a administração.');
+      }
+    }
+    const config = await getTodasConfigs();
+    const hoje = new Date().toISOString().slice(0, 10);
+    const associado = await saveAssociado({
+      matricula: await proximaMatricula(),
+      nome: dados.nome.trim(),
+      cpf: dados.cpf.trim() || null,
+      telefone: dados.telefone.trim(),
+      whatsapp: dados.telefone.trim(),
+      nascimento: dados.nascimento || null,
+      endereco: dados.endereco.trim(),
+      bairro: dados.bairro.trim(),
+      cidade: 'Guarabira',
+      estado: 'PB',
+      data_filiacao: hoje,
+      categoria: 'associado',
+      valor_mensalidade: Number(config.valor_mensalidade || 5),
+      dia_vencimento: Number(config.dia_vencimento || 10),
+      situacao: 'ativo',
+    });
+    const sb = requireSupabase();
+    const { data: criado, error } = await sb
+      .from('usuarios')
+      .insert({
+        associado_id: associado.id,
+        nome: associado.nome,
+        login: associado.matricula,
+        senha_hash: await hashSenha(dados.senha),
+        papel: 'associado',
+        ativo: true,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    guardar({
+      usuarioId: (criado as { id: string }).id,
+      nome: associado.nome,
+      login: associado.matricula,
+      papel: 'associado',
+      associadoId: associado.id,
+      matricula: associado.matricula,
+    });
+  }
+
   function sair() {
     setSessao(null);
     localStorage.removeItem(CHAVE_SESSAO);
@@ -230,6 +381,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         primeiroAcesso,
         validarRecuperacao,
         redefinirSenhaAssociado,
+        entrarColaborador,
+        primeiroAcessoColaborador,
+        preCadastrar,
         sair,
       }}
     >

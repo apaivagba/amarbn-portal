@@ -10,6 +10,9 @@ const TITULOS: Record<TelaPublica, string> = {
   'login-associado': 'Área do Associado',
   'primeiro-acesso': 'Primeiro Acesso do Associado',
   'esqueci-senha': 'Esqueci Minha Senha',
+  'pre-cadastro': 'Quero me associar — Pré-cadastro',
+  'login-colaborador': 'Rádio Nordeste FM 104,9 — Área do Colaborador',
+  'primeiro-acesso-colaborador': 'Primeiro Acesso — Colaborador da Rádio',
 };
 
 export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: (t: TelaPublica) => void }) {
@@ -118,6 +121,100 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Campo name="matricula" required rotulo="Número de matrícula" placeholder="0001" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
+            <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <Botao disabled={carregando}>{carregando ? 'Validando…' : 'Criar minha senha'}</Botao>
+          </form>
+        )}
+
+        {tela === 'pre-cadastro' && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                const fd = new FormData(e.currentTarget);
+                await auth.preCadastrar({
+                  nome: String(fd.get('nome')),
+                  cpf: String(fd.get('cpf')),
+                  telefone: String(fd.get('telefone')),
+                  nascimento: String(fd.get('nascimento')),
+                  endereco: String(fd.get('endereco')),
+                  bairro: String(fd.get('bairro') || ''),
+                  senha: String(fd.get('senha')),
+                });
+                setOk('Pré-cadastro realizado com sucesso. Você já está logado na área do associado.');
+              }, e)
+            }
+          >
+            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+              Preencha os dados essenciais para se associar. Você poderá completar o restante do
+              cadastro depois, com a administração.
+            </p>
+            <Campo name="nome" required rotulo="Nome completo" />
+            <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
+            <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(84) 99999-9999" />
+            <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
+            <Campo name="endereco" required rotulo="Endereço (rua e número)" />
+            <Campo name="bairro" rotulo="Bairro" />
+            <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <Botao disabled={carregando}>{carregando ? 'Cadastrando…' : 'Fazer meu pré-cadastro'}</Botao>
+            <p style={{ fontSize: '0.88rem' }}>
+              Já é associado e ainda não tem senha?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('primeiro-acesso'); }}>
+                Faça seu primeiro acesso
+              </a>
+            </p>
+          </form>
+        )}
+
+        {tela === 'login-colaborador' && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                const fd = new FormData(e.currentTarget);
+                await auth.entrarColaborador(String(fd.get('codigo')), String(fd.get('senha')));
+              }, e)
+            }
+          >
+            <div style={{ textAlign: 'center', marginBottom: 12 }}>
+              <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
+            </div>
+            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+              Acesso exclusivo dos colaboradores da Rádio Nordeste FM 104,9. Use o código informado
+              pela administração (ex.: R001) e sua senha.
+            </p>
+            <Campo name="codigo" required rotulo="Código do colaborador" placeholder="R001" />
+            <Campo name="senha" type="password" required rotulo="Senha" />
+            <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
+            <p style={{ fontSize: '0.88rem' }}>
+              Ainda não tem senha?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('primeiro-acesso-colaborador'); }}>
+                Faça seu primeiro acesso
+              </a>
+            </p>
+          </form>
+        )}
+
+        {tela === 'primeiro-acesso-colaborador' && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                const fd = new FormData(e.currentTarget);
+                await auth.primeiroAcessoColaborador(
+                  String(fd.get('codigo')),
+                  String(fd.get('cpf')),
+                  String(fd.get('senha')),
+                );
+                setOk('Senha criada com sucesso. Você já está logado.');
+              }, e)
+            }
+          >
+            <div style={{ textAlign: 'center', marginBottom: 12 }}>
+              <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
+            </div>
+            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+              Informe seu código e CPF cadastrados para criar sua senha de acesso.
+            </p>
+            <Campo name="codigo" required rotulo="Código do colaborador" placeholder="R001" />
+            <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
             <Botao disabled={carregando}>{carregando ? 'Validando…' : 'Criar minha senha'}</Botao>
           </form>

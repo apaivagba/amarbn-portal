@@ -7,9 +7,9 @@ export interface Associado {
   id: string;
   matricula: string;
   nome: string;
-  cpf: string;
+  cpf: string | null;
   rg?: string | null;
-  nascimento: string;
+  nascimento: string | null;
   foto_url?: string | null;
   telefone?: string | null;
   whatsapp?: string | null;
@@ -19,7 +19,7 @@ export interface Associado {
   cidade?: string | null;
   estado?: string | null;
   cep?: string | null;
-  data_filiacao: string;
+  data_filiacao: string | null;
   categoria?: string | null;
   valor_mensalidade: number;
   dia_vencimento: number;
@@ -112,6 +112,70 @@ export interface AdminRow {
   email: string;
   nivel: string;
   ativo: boolean;
+}
+
+/* ------------------------- Rádio Nordeste FM ------------------------- */
+
+export interface RadioPrograma {
+  id: string;
+  nome: string;
+  descricao?: string | null;
+  ativo: boolean;
+  created_at?: string;
+}
+
+export interface RadioColaborador {
+  id: string;
+  codigo: string;
+  nome: string;
+  cpf?: string | null;
+  telefone?: string | null;
+  whatsapp?: string | null;
+  email?: string | null;
+  programa_id?: string | null;
+  valor_mensalidade: number;
+  dia_vencimento: number;
+  situacao: 'ativo' | 'inativo' | 'suspenso';
+  data_inicio?: string | null;
+  observacoes?: string | null;
+  created_at?: string;
+  programa?: RadioPrograma | null;
+}
+
+export interface RadioMensalidade {
+  id: string;
+  colaborador_id: string;
+  competencia: string;
+  vencimento: string;
+  valor: number;
+  situacao: 'pendente' | 'pago' | 'atrasado';
+  created_at?: string;
+  colaborador?: RadioColaborador | null;
+}
+
+export interface RadioPagamento {
+  id: string;
+  mensalidade_id?: string | null;
+  colaborador_id: string;
+  valor: number;
+  forma: 'dinheiro' | 'pix' | 'transferencia';
+  data_pagamento: string;
+  registrado_por?: string | null;
+  created_at?: string;
+  mensalidade?: RadioMensalidade | null;
+  colaborador?: RadioColaborador | null;
+}
+
+export interface RadioLancamento {
+  id: string;
+  tipo: 'entrada' | 'saida';
+  descricao: string;
+  categoria?: string | null;
+  valor: number;
+  data: string;
+  referencia?: string | null;
+  registrado_por?: string | null;
+  created_at?: string;
 }
 
 /* --------------------------- Configurações --------------------------- */
@@ -529,6 +593,8 @@ export async function exportarBackup(): Promise<Record<string, unknown>> {
   const tabelas = [
     'associados', 'mensalidades', 'pagamentos', 'recibos', 'carteirinhas',
     'comunicados', 'documentos', 'configuracoes', 'logs_administrativos',
+    'radio_programas', 'radio_colaboradores', 'radio_mensalidades',
+    'radio_pagamentos', 'radio_financeiro',
   ];
   const resultado: Record<string, unknown> = {
     exportado_em: new Date().toISOString(),
@@ -539,4 +605,275 @@ export async function exportarBackup(): Promise<Record<string, unknown>> {
     resultado[tabela] = data ?? [];
   }
   return resultado;
+}
+
+/* --------------------- Rádio Nordeste FM — Programas ------------------ */
+
+export async function listRadioProgramas(soAtivos = false): Promise<RadioPrograma[]> {
+  const sb = requireSupabase();
+  let q = sb.from('radio_programas').select('*').order('nome');
+  if (soAtivos) q = q.eq('ativo', true);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as RadioPrograma[];
+}
+
+export async function saveRadioPrograma(
+  dados: Partial<RadioPrograma> & { id?: string },
+): Promise<RadioPrograma> {
+  const sb = requireSupabase();
+  const payload = { ...dados };
+  delete (payload as Record<string, unknown>).created_at;
+  if (!payload.id) {
+    const { data, error } = await sb.from('radio_programas').insert(payload).select().single();
+    if (error) throw error;
+    return data as RadioPrograma;
+  }
+  const id = payload.id;
+  delete payload.id;
+  const { data, error } = await sb.from('radio_programas').update(payload).eq('id', id).select().single();
+  if (error) throw error;
+  return data as RadioPrograma;
+}
+
+export async function deleteRadioPrograma(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('radio_programas').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/* ------------------- Rádio Nordeste FM — Colaboradores --------------- */
+
+export async function listRadioColaboradores(busca = ''): Promise<RadioColaborador[]> {
+  const sb = requireSupabase();
+  let q = sb.from('radio_colaboradores').select('*, programa:radio_programas(*)').order('nome');
+  if (busca.trim()) q = q.or(`nome.ilike.%${busca}%,codigo.ilike.%${busca}%,cpf.ilike.%${busca}%`);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as RadioColaborador[];
+}
+
+export async function getRadioColaborador(id: string): Promise<RadioColaborador | null> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('radio_colaboradores')
+    .select('*, programa:radio_programas(*)')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw error;
+  return data as RadioColaborador | null;
+}
+
+export async function proximaCodigoColaborador(): Promise<string> {
+  const sb = requireSupabase();
+  const { data } = await sb.from('radio_colaboradores').select('codigo').order('codigo', { ascending: false }).limit(1);
+  const ultimo = (data as { codigo: string }[] | null)?.[0]?.codigo;
+  const numero = ultimo ? parseInt(ultimo.replace(/\D/g, ''), 10) || 0 : 0;
+  return `R${String(numero + 1).padStart(3, '0')}`;
+}
+
+export async function saveRadioColaborador(
+  dados: Partial<RadioColaborador> & { id?: string },
+): Promise<RadioColaborador> {
+  const sb = requireSupabase();
+  const payload = { ...dados };
+  delete (payload as Record<string, unknown>).created_at;
+  delete (payload as Record<string, unknown>).programa;
+  if (!payload.id) {
+    payload.codigo = payload.codigo || (await proximaCodigoColaborador());
+    const { data, error } = await sb.from('radio_colaboradores').insert(payload).select().single();
+    if (error) throw error;
+    return data as RadioColaborador;
+  }
+  const id = payload.id;
+  delete payload.id;
+  const { data, error } = await sb.from('radio_colaboradores').update(payload).eq('id', id).select().single();
+  if (error) throw error;
+  return data as RadioColaborador;
+}
+
+/** Exclui o colaborador da rádio e todo o seu histórico. O usuário de login
+ * é removido antes (o vínculo é SET NULL); mensalidades e pagamentos caem
+ * em cascata pelo banco. */
+export async function deleteRadioColaborador(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error: erroUsuarios } = await sb.from('usuarios').delete().eq('colaborador_id', id);
+  if (erroUsuarios) throw erroUsuarios;
+  const { error } = await sb.from('radio_colaboradores').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/* ------------------- Rádio Nordeste FM — Mensalidades ---------------- */
+
+export async function gerarCarneRadio(colaboradorId: string, ano: number): Promise<number> {
+  const sb = requireSupabase();
+  const colaborador = await getRadioColaborador(colaboradorId);
+  if (!colaborador) throw new Error('Colaborador não encontrado.');
+  const dia = Math.min(colaborador.dia_vencimento || 10, 28);
+  const linhas = Array.from({ length: 12 }, (_, i) => {
+    const mes = String(i + 1).padStart(2, '0');
+    return {
+      colaborador_id: colaboradorId,
+      competencia: `${ano}-${mes}`,
+      vencimento: `${ano}-${mes}-${String(dia).padStart(2, '0')}`,
+      valor: colaborador.valor_mensalidade || 0,
+      situacao: 'pendente',
+    };
+  });
+  // Sem duplicar competência: insere ignorando conflitos de (colaborador_id, competencia).
+  const { error } = await sb
+    .from('radio_mensalidades')
+    .upsert(linhas, { onConflict: 'colaborador_id,competencia', ignoreDuplicates: true });
+  if (error) throw error;
+  const { count } = await sb
+    .from('radio_mensalidades')
+    .select('id', { count: 'exact', head: true })
+    .eq('colaborador_id', colaboradorId)
+    .like('competencia', `${ano}-%`);
+  return count ?? linhas.length;
+}
+
+export async function listRadioMensalidades(filtros: {
+  colaboradorId?: string;
+  competencia?: string;
+  ano?: number;
+  situacao?: string;
+}): Promise<RadioMensalidade[]> {
+  const sb = requireSupabase();
+  let q = sb
+    .from('radio_mensalidades')
+    .select('*, colaborador:radio_colaboradores(*)')
+    .order('vencimento', { ascending: true });
+  if (filtros.colaboradorId) q = q.eq('colaborador_id', filtros.colaboradorId);
+  if (filtros.competencia) q = q.eq('competencia', filtros.competencia);
+  if (filtros.ano) q = q.like('competencia', `${filtros.ano}-%`);
+  if (filtros.situacao) q = q.eq('situacao', filtros.situacao);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as RadioMensalidade[];
+}
+
+/* ------------------- Rádio Nordeste FM — Pagamentos ------------------ */
+
+export async function registrarPagamentoRadio(
+  mensalidade: RadioMensalidade,
+  forma: 'dinheiro' | 'pix' | 'transferencia',
+  registradoPor: string,
+  dataPagamento?: string,
+): Promise<RadioPagamento> {
+  const sb = requireSupabase();
+  const agora = dataPagamento ? new Date(`${dataPagamento}T12:00:00`).toISOString() : new Date().toISOString();
+  const { data: pagamento, error } = await sb
+    .from('radio_pagamentos')
+    .insert({
+      mensalidade_id: mensalidade.id,
+      colaborador_id: mensalidade.colaborador_id,
+      valor: mensalidade.valor,
+      forma,
+      data_pagamento: agora,
+      registrado_por: registradoPor,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  await sb.from('radio_mensalidades').update({ situacao: 'pago' }).eq('id', mensalidade.id);
+  return pagamento as RadioPagamento;
+}
+
+export async function listRadioPagamentos(filtros: {
+  colaboradorId?: string;
+  forma?: string;
+}): Promise<RadioPagamento[]> {
+  const sb = requireSupabase();
+  let q = sb
+    .from('radio_pagamentos')
+    .select('*, mensalidade:radio_mensalidades(*), colaborador:radio_colaboradores(*)')
+    .order('data_pagamento', { ascending: false });
+  if (filtros.colaboradorId) q = q.eq('colaborador_id', filtros.colaboradorId);
+  if (filtros.forma) q = q.eq('forma', filtros.forma);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as RadioPagamento[];
+}
+
+/* ------------------- Rádio Nordeste FM — Financeiro ------------------ */
+
+export async function listRadioFinanceiro(filtros: {
+  tipo?: string;
+  mes?: string;
+}): Promise<RadioLancamento[]> {
+  const sb = requireSupabase();
+  let q = sb.from('radio_financeiro').select('*').order('data', { ascending: false });
+  if (filtros.tipo) q = q.eq('tipo', filtros.tipo);
+  if (filtros.mes) q = q.like('data', `${filtros.mes}%`);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as RadioLancamento[];
+}
+
+export async function saveRadioLancamento(
+  dados: Partial<RadioLancamento> & { id?: string },
+): Promise<RadioLancamento> {
+  const sb = requireSupabase();
+  const payload = { ...dados };
+  delete (payload as Record<string, unknown>).created_at;
+  if (!payload.id) {
+    const { data, error } = await sb.from('radio_financeiro').insert(payload).select().single();
+    if (error) throw error;
+    return data as RadioLancamento;
+  }
+  const id = payload.id;
+  delete payload.id;
+  const { data, error } = await sb.from('radio_financeiro').update(payload).eq('id', id).select().single();
+  if (error) throw error;
+  return data as RadioLancamento;
+}
+
+export async function deleteRadioLancamento(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('radio_financeiro').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export interface ResumoRadioFinanceiro {
+  entradas: number;
+  saidas: number;
+  saldo: number;
+  porCategoria: { categoria: string; entradas: number; saidas: number }[];
+  porMes: { mes: string; entradas: number; saidas: number }[];
+}
+
+/** Resumo da prestação de contas da rádio: totais, por categoria e por mês. */
+export async function resumoRadioFinanceiro(ano?: number): Promise<ResumoRadioFinanceiro> {
+  const lancamentos = await listRadioFinanceiro({});
+  const filtrados = ano
+    ? lancamentos.filter((l) => Number(l.data.slice(0, 4)) === ano)
+    : lancamentos;
+  const entradas = filtrados.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0);
+  const saidas = filtrados.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0);
+  const porCategoriaMap = new Map<string, { entradas: number; saidas: number }>();
+  const porMesMap = new Map<string, { entradas: number; saidas: number }>();
+  filtrados.forEach((l) => {
+    const cat = l.categoria?.trim() || 'Sem categoria';
+    const atualCat = porCategoriaMap.get(cat) ?? { entradas: 0, saidas: 0 };
+    if (l.tipo === 'entrada') atualCat.entradas += l.valor;
+    else atualCat.saidas += l.valor;
+    porCategoriaMap.set(cat, atualCat);
+    const mes = l.data.slice(0, 7);
+    const atualMes = porMesMap.get(mes) ?? { entradas: 0, saidas: 0 };
+    if (l.tipo === 'entrada') atualMes.entradas += l.valor;
+    else atualMes.saidas += l.valor;
+    porMesMap.set(mes, atualMes);
+  });
+  return {
+    entradas,
+    saidas,
+    saldo: entradas - saidas,
+    porCategoria: [...porCategoriaMap.entries()]
+      .map(([categoria, v]) => ({ categoria, ...v }))
+      .sort((a, b) => b.entradas + b.saidas - (a.entradas + a.saidas)),
+    porMes: [...porMesMap.entries()]
+      .map(([mes, v]) => ({ mes, ...v }))
+      .sort((a, b) => a.mes.localeCompare(b.mes)),
+  };
 }

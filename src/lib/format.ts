@@ -30,13 +30,15 @@ export function competenciaLabel(comp: string): string {
   return `${meses[Number(mes) - 1] || ''}/${ano}`;
 }
 
-export function mascararCpf(cpf: string): string {
+export function mascararCpf(cpf: string | null | undefined): string {
+  if (!cpf) return '—';
   const digitos = cpf.replace(/\D/g, '');
   if (digitos.length !== 11) return cpf;
   return `${digitos.slice(0, 3)}.***.***-${digitos.slice(9)}`;
 }
 
-export function somenteDigitos(valor: string): string {
+export function somenteDigitos(valor: string | null | undefined): string {
+  if (!valor) return '';
   return valor.replace(/\D/g, '');
 }
 
