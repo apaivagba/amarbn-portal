@@ -1025,6 +1025,18 @@ export async function listRadioFinanceiro(filtros: {
   return (data ?? []) as RadioLancamento[];
 }
 
+/** Saldo (entradas menos saídas) de todos os lançamentos anteriores a uma
+ * data. Usado como saldo inicial do extrato do mês. */
+export async function saldoInicialRadio(inicio: string): Promise<number> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.from('radio_financeiro').select('tipo, valor').lt('data', inicio);
+  if (error) throw error;
+  return ((data ?? []) as { tipo: string; valor: number }[]).reduce(
+    (s, l) => s + (l.tipo === 'entrada' ? Number(l.valor) : -Number(l.valor)),
+    0,
+  );
+}
+
 export async function saveRadioLancamento(
   dados: Partial<RadioLancamento> & { id?: string },
 ): Promise<RadioLancamento> {

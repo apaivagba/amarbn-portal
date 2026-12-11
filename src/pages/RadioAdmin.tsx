@@ -5,7 +5,7 @@ import {
   gerarCarneRadio, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
-  uploadFotoColaborador,
+  saldoInicialRadio, uploadFotoColaborador,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
@@ -491,21 +491,64 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const [editando, setEditando] = useState<RadioLancamento | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [apagando, setApagando] = useState(false);
+  const [saldoInicial, setSaldoInicial] = useState(0);
+  const [modoExtrato, setModoExtrato] = useState<'detalhado' | 'valores'>('detalhado');
+  const [filtroTipo, setFiltroTipo] = useState<'todas' | 'entrada' | 'saida'>('todas');
+  const formRef = useRef<HTMLDivElement>(null);
 
   async function carregar() {
     try {
-      setLista(await listRadioFinanceiro({ mes }));
+      const [l, s] = await Promise.all([
+        listRadioFinanceiro({ mes }),
+        saldoInicialRadio(`${mes}-01`),
+      ]);
+      setLista(l);
+      setSaldoInicial(s);
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao listar o financeiro da rádio.');
     }
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mes]);
 
+  /** Ao clicar em Editar, rola a página até o formulário (que fica acima da
+   * lista); sem isso parecia que o botão não fazia nada. */
+  useEffect(() => {
+    if (editando) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [editando]);
+
   const totais = useMemo(() => {
     const entradas = lista.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0);
     const saidas = lista.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0);
     return { entradas, saidas, saldo: entradas - saidas };
   }, [lista]);
+
+  const saldoFinal = saldoInicial + totais.entradas - totais.saidas;
+
+  /** Filtro da lista de lançamentos (só a exibição; totais e extrato usam o
+   * mês inteiro para o saldo fechar). */
+  const listaFiltrada = useMemo(() => {
+    if (filtroTipo === 'todas') return lista;
+    return lista.filter((l) => l.tipo === filtroTipo);
+  }, [lista, filtroTipo]);
+
+  /** Lançamentos em ordem cronológica, para o extrato com saldo corrido. */
+  const extratoOrdenado = useMemo(() => {
+    return [...lista].sort((a, b) =>
+      a.data === b.data
+        ? String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))
+        : a.data.localeCompare(b.data),
+    );
+  }, [lista]);
+
+  const saldosCorridos = useMemo(() => {
+    let acumulado = saldoInicial;
+    const mapa = new Map<string, number>();
+    for (const l of extratoOrdenado) {
+      acumulado += l.tipo === 'entrada' ? l.valor : -l.valor;
+      mapa.set(l.id, acumulado);
+    }
+    return mapa;
+  }, [extratoOrdenado, saldoInicial]);
 
   return (
     <div className="grade">
@@ -515,6 +558,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
       </div>
 
+      <div ref={formRef}>
       <Cartao titulo={editando ? 'Editar lançamento' : 'Novo lançamento'}>
         <form
           key={editando ? `editar-${editando.id}` : 'novo'}
@@ -524,7 +568,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
             try {
               const form = e.currentTarget as HTMLFormElement;
               const fd = new FormData(form);
-              await saveRadioLancamento({
+              const salvo = await saveRadioLancamento({
                 id: editando?.id,
                 tipo: String(fd.get('tipo')) as 'entrada' | 'saida',
                 descricao: String(fd.get('descricao')),
@@ -536,7 +580,14 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
               });
               form.reset();
               setEditando(null);
-              await carregar();
+              // Se a data do lançamento mudou de mês, mostra o mês dele para
+              // o lançamento editado continuar visível na lista.
+              const mesSalvo = salvo.data.slice(0, 7);
+              if (mesSalvo !== mes) {
+                setMes(mesSalvo);
+              } else {
+                await carregar();
+              }
               aoAvisar(editando ? 'Lançamento atualizado com sucesso.' : 'Lançamento registrado com sucesso.');
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível registrar.');
@@ -564,17 +615,36 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           </div>
         </form>
       </Cartao>
+      </div>
 
       <Cartao titulo="Lançamentos">
-        <Campo
-          name="mes"
-          type="month"
-          rotulo="Mês"
-          value={mes}
-          onChange={(e) => setMes(e.target.value)}
-        />
-        {lista.length === 0 ? (
-          <p>Nenhum lançamento neste mês.</p>
+        <div className="form-linha">
+          <Campo
+            name="mes"
+            type="month"
+            rotulo="Mês"
+            value={mes}
+            onChange={(e) => setMes(e.target.value)}
+          />
+          <SelectCampo
+            name="filtroTipo"
+            rotulo="Tipo"
+            value={filtroTipo}
+            onChange={(e) => setFiltroTipo(e.target.value as 'todas' | 'entrada' | 'saida')}
+          >
+            <option value="todas">Todas</option>
+            <option value="entrada">Entradas</option>
+            <option value="saida">Saídas</option>
+          </SelectCampo>
+        </div>
+        {listaFiltrada.length === 0 ? (
+          <p>
+            {filtroTipo === 'todas'
+              ? 'Nenhum lançamento neste mês.'
+              : filtroTipo === 'entrada'
+                ? 'Nenhuma entrada neste mês.'
+                : 'Nenhuma saída neste mês.'}
+          </p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
@@ -582,7 +652,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                 <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th></th></tr>
               </thead>
               <tbody>
-                {lista.map((l) => (
+                {listaFiltrada.map((l) => (
                   <tr key={l.id}>
                     <td>{formatarData(l.data)}</td>
                     <td>{l.descricao}</td>
@@ -603,6 +673,80 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
             </table>
           </div>
         )}
+      </Cartao>
+
+      <Cartao titulo={`Extrato do mês — ${competenciaLabel(mes)}`}>
+        <div className="impressao">
+          <div style={{ textAlign: 'center' }}>
+            <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 240, width: '100%' }} />
+            <h2 style={{ margin: '8px 0 2px' }}>Extrato — Rádio Nordeste FM 104,9</h2>
+            <p style={{ margin: 0 }}>{competenciaLabel(mes)}</p>
+          </div>
+          <p><b>Saldo inicial:</b> {brl(saldoInicial)}</p>
+          {lista.length === 0 ? (
+            <p>Sem lançamentos neste mês.</p>
+          ) : modoExtrato === 'detalhado' ? (
+            <div className="tabela-wrap">
+              <table className="tabela">
+                <thead>
+                  <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Referência</th><th>Tipo</th><th>Valor</th><th>Saldo</th></tr>
+                </thead>
+                <tbody>
+                  {extratoOrdenado.map((l) => (
+                    <tr key={l.id}>
+                      <td>{formatarData(l.data)}</td>
+                      <td>{l.descricao}</td>
+                      <td>{l.categoria || '—'}</td>
+                      <td>{l.referencia || '—'}</td>
+                      <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                      <td>{brl(l.valor)}</td>
+                      <td>{brl(saldosCorridos.get(l.id) ?? 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="tabela-wrap">
+              <table className="tabela">
+                <thead>
+                  <tr><th>Data</th><th>Tipo</th><th>Valor</th></tr>
+                </thead>
+                <tbody>
+                  {extratoOrdenado.map((l) => (
+                    <tr key={l.id}>
+                      <td>{formatarData(l.data)}</td>
+                      <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                      <td>{brl(l.valor)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p><b>Entradas no mês:</b> {brl(totais.entradas)} • <b>Saídas no mês:</b> {brl(totais.saidas)}</p>
+          <p><b>Saldo final:</b> {brl(saldoFinal)}</p>
+          <p style={{ fontSize: '0.85rem' }}>Emitido em {formatarData(new Date().toISOString().slice(0, 10))}</p>
+        </div>
+        <div className="acoes" style={{ marginTop: 12 }}>
+          <Botao
+            onClick={() => {
+              setModoExtrato('detalhado');
+              setTimeout(() => window.print(), 120);
+            }}
+          >
+            Imprimir extrato detalhado
+          </Botao>
+          <Botao
+            variante="secundario"
+            onClick={() => {
+              setModoExtrato('valores');
+              setTimeout(() => window.print(), 120);
+            }}
+          >
+            Imprimir só valores
+          </Botao>
+        </div>
       </Cartao>
 
       {excluindo && (
