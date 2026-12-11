@@ -274,11 +274,13 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
 function PrimeiroAdmin({ onOk }: { onOk: () => void }) {
   const auth = useAuth();
   const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setErro('');
+        setSalvando(true);
         try {
           const fd = new FormData(e.currentTarget);
           await auth.criarPrimeiroAdmin(
@@ -289,6 +291,8 @@ function PrimeiroAdmin({ onOk }: { onOk: () => void }) {
           onOk();
         } catch (err) {
           setErro(err instanceof Error ? err.message : 'Não foi possível criar o administrador.');
+        } finally {
+          setSalvando(false);
         }
       }}
     >
@@ -299,7 +303,7 @@ function PrimeiroAdmin({ onOk }: { onOk: () => void }) {
       <Campo name="nome" required rotulo="Nome completo" />
       <Campo name="email" type="email" required rotulo="E-mail" />
       <Campo name="senha" type="password" required minLength={6} rotulo="Senha (mín. 6 caracteres)" />
-      <Botao>Criar primeiro administrador</Botao>
+      <Botao disabled={salvando}>{salvando ? 'Criando…' : 'Criar primeiro administrador'}</Botao>
     </form>
   );
 }

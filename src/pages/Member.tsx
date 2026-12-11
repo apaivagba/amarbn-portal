@@ -310,13 +310,13 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
   );
 }
 
-export function TabelaMensalidades({ lista }: { lista: Mensalidade[] }) {
+export function TabelaMensalidades({ lista, onExcluir }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void }) {
   if (lista.length === 0) return <p>Nenhuma mensalidade gerada ainda.</p>;
   return (
     <div className="tabela-wrap">
       <table className="tabela">
         <thead>
-          <tr><th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+          <tr><th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{onExcluir && <th></th>}</tr>
         </thead>
         <tbody>
           {lista.map((m) => (
@@ -325,6 +325,11 @@ export function TabelaMensalidades({ lista }: { lista: Mensalidade[] }) {
               <td>{formatarData(m.vencimento)}</td>
               <td>{brl(m.valor)}</td>
               <td><span className={`etiqueta etiqueta-${m.situacao}`}>{m.situacao}</span></td>
+              {onExcluir && (
+                <td>
+                  <button className="btn btn-perigo" onClick={() => onExcluir(m)}>Excluir</button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -513,11 +518,13 @@ function CarteirinhaView({
 
 function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalvar: () => Promise<void> }) {
   const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setErro('');
+        setSalvando(true);
         try {
           const fd = new FormData(e.currentTarget);
           await saveAssociado({
@@ -534,6 +541,8 @@ function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalva
           await aoSalvar();
         } catch (err) {
           setErro(err instanceof Error ? err.message : 'Não foi possível atualizar.');
+        } finally {
+          setSalvando(false);
         }
       }}
     >
@@ -548,7 +557,7 @@ function AtualizarDados({ associado, aoSalvar }: { associado: Associado; aoSalva
         <Campo name="cidade" rotulo="Cidade" defaultValue={associado.cidade ?? ''} />
         <Campo name="estado" rotulo="Estado" defaultValue={associado.estado ?? ''} />
       </div>
-      <Botao>Salvar meus dados</Botao>
+      <Botao disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar meus dados'}</Botao>
     </form>
   );
 }
@@ -557,12 +566,14 @@ function AlterarSenha() {
   const { sessao } = useAuth();
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
+  const [salvando, setSalvando] = useState(false);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setErro('');
         setOk('');
+        setSalvando(true);
         try {
           const fd = new FormData(e.currentTarget);
           const nova = String(fd.get('novaSenha'));
@@ -576,13 +587,15 @@ function AlterarSenha() {
           setOk('Senha alterada com sucesso.');
         } catch (err) {
           setErro(err instanceof Error ? err.message : 'Não foi possível alterar a senha.');
+        } finally {
+          setSalvando(false);
         }
       }}
     >
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
       <Campo name="novaSenha" type="password" required rotulo="Nova senha (mín. 6 caracteres)" />
-      <Botao>Alterar senha</Botao>
+      <Botao disabled={salvando}>{salvando ? 'Alterando…' : 'Alterar senha'}</Botao>
     </form>
   );
 }

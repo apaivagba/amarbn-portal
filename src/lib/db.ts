@@ -1,5 +1,5 @@
 import { requireSupabase } from './supabase';
-import { valorPorExtenso } from './format';
+import { somenteDigitos, valorPorExtenso } from './format';
 
 /* ------------------------------- Tipos ------------------------------- */
 
@@ -108,6 +108,7 @@ export interface LogAdmin {
 
 export interface AdminRow {
   id: string;
+  usuario_id?: string | null;
   nome: string;
   email: string;
   nivel: string;
@@ -279,6 +280,13 @@ export async function saveAssociado(
   const sb = requireSupabase();
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
+  if (payload.cpf && somenteDigitos(payload.cpf)) {
+    const { data: outros } = await sb.from('associados').select('id, cpf').not('cpf', 'is', null);
+    const duplicado = (((outros as { id: string; cpf: string }[] | null) ?? []).some(
+      (a) => a.id !== payload.id && somenteDigitos(a.cpf) === somenteDigitos(payload.cpf),
+    ));
+    if (duplicado) throw new Error('Já existe um associado com este CPF.');
+  }
   if (!payload.id) {
     payload.matricula = payload.matricula || (await proximaMatricula());
     const { data, error } = await sb.from('associados').insert(payload).select().single();
@@ -376,6 +384,19 @@ export async function listMensalidades(filtros: {
   return (data ?? []) as Mensalidade[];
 }
 
+/** Exclui a mensalidade. Pagamentos e recibos vinculados são apagados junto. */
+export async function deleteMensalidade(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { data: pagamentos } = await sb.from('pagamentos').select('id').eq('mensalidade_id', id);
+  const ids = (((pagamentos as { id: string }[] | null) ?? []).map((p) => p.id));
+  if (ids.length > 0) {
+    await sb.from('recibos').delete().in('pagamento_id', ids);
+    await sb.from('pagamentos').delete().in('id', ids);
+  }
+  const { error } = await sb.from('mensalidades').delete().eq('id', id);
+  if (error) throw error;
+}
+
 /* ----------------------------- Pagamentos ---------------------------- */
 
 export async function registrarPagamento(
@@ -386,6 +407,15 @@ export async function registrarPagamento(
   responsavel: string,
 ): Promise<{ pagamento: Pagamento; recibo: Recibo }> {
   const sb = requireSupabase();
+  // Não permite baixar duas vezes a mesma mensalidade.
+  const { data: mensalidadeAtual } = await sb
+    .from('mensalidades')
+    .select('situacao')
+    .eq('id', mensalidade.id)
+    .maybeSingle();
+  if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
+    throw new Error('Esta mensalidade já está paga.');
+  }
   const agora = new Date().toISOString();
   const { data: pagamento, error: erroPag } = await sb
     .from('pagamentos')
@@ -461,6 +491,27 @@ export async function listRecibos(associadoId?: string): Promise<Recibo[]> {
   return (data ?? []) as Recibo[];
 }
 
+/** Exclui o pagamento. O recibo vinculado é apagado junto e a mensalidade
+ * correspondente volta para 'pendente'. */
+export async function deletePagamento(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { data } = await sb.from('pagamentos').select('mensalidade_id').eq('id', id).maybeSingle();
+  const mensalidadeId = (data as { mensalidade_id: string | null } | null)?.mensalidade_id;
+  await sb.from('recibos').delete().eq('pagamento_id', id);
+  const { error } = await sb.from('pagamentos').delete().eq('id', id);
+  if (error) throw error;
+  if (mensalidadeId) {
+    await sb.from('mensalidades').update({ situacao: 'pendente' }).eq('id', mensalidadeId);
+  }
+}
+
+/** Exclui apenas o recibo. O pagamento continua registrado. */
+export async function deleteRecibo(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('recibos').delete().eq('id', id);
+  if (error) throw error;
+}
+
 /* ----------------------------- Carteirinha --------------------------- */
 
 export async function getOuCriarCarteirinha(associadoId: string): Promise<Carteirinha> {
@@ -520,6 +571,17 @@ export async function saveComunicado(
   dados: Partial<Comunicado> & { id?: string },
 ): Promise<void> {
   const sb = requireSupabase();
+  const tituloNorm = String(dados.titulo ?? '').trim().toLowerCase();
+  if (tituloNorm) {
+    const hoje = new Date().toISOString().slice(0, 10);
+    const { data } = await sb.from('comunicados').select('id, titulo, data_publicacao');
+    const duplicado = (((data as { id: string; titulo: string; data_publicacao: string }[] | null) ?? []).some(
+      (c) => c.id !== dados.id
+        && String(c.titulo).trim().toLowerCase() === tituloNorm
+        && String(c.data_publicacao).slice(0, 10) === hoje,
+    ));
+    if (duplicado) throw new Error('Já existe um comunicado com este título publicado hoje.');
+  }
   if (dados.id) {
     const { id, ...resto } = dados;
     const { error } = await sb.from('comunicados').update(resto).eq('id', id);
@@ -534,6 +596,12 @@ export async function saveComunicado(
   }
 }
 
+export async function deleteComunicado(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('comunicados').delete().eq('id', id);
+  if (error) throw error;
+}
+
 /* ----------------------------- Documentos ---------------------------- */
 
 export async function listDocumentos(): Promise<Documento[]> {
@@ -543,10 +611,24 @@ export async function listDocumentos(): Promise<Documento[]> {
   return (data ?? []) as Documento[];
 }
 
-export async function saveDocumento(dados: Partial<Documento>): Promise<void> {
+export async function saveDocumento(dados: Partial<Documento> & { id?: string }): Promise<void> {
   const sb = requireSupabase();
-  const { error } = await sb.from('documentos').insert(dados);
-  if (error) throw error;
+  const urlNorm = String(dados.url ?? '').trim().toLowerCase();
+  if (urlNorm) {
+    const { data } = await sb.from('documentos').select('id, url');
+    const duplicado = (((data as { id: string; url: string }[] | null) ?? []).some(
+      (d) => d.id !== dados.id && String(d.url).trim().toLowerCase() === urlNorm,
+    ));
+    if (duplicado) throw new Error('Já existe um documento com este link.');
+  }
+  if (dados.id) {
+    const { id, ...resto } = dados;
+    const { error } = await sb.from('documentos').update(resto).eq('id', id);
+    if (error) throw error;
+  } else {
+    const { error } = await sb.from('documentos').insert(dados);
+    if (error) throw error;
+  }
 }
 
 export async function deleteDocumento(id: string): Promise<void> {
@@ -571,19 +653,54 @@ export async function criarAdmin(
   nivel: string,
 ): Promise<void> {
   const sb = requireSupabase();
+  const login = email.trim().toLowerCase();
+  const { data: existente } = await sb.from('usuarios').select('id').eq('login', login).maybeSingle();
+  if (existente) throw new Error('Já existe um administrador com este e-mail.');
   const { data, error } = await sb
     .from('usuarios')
-    .insert({ nome, login: email.trim().toLowerCase(), senha_hash: senhaHash, papel: 'admin', nivel, ativo: true })
+    .insert({ nome, login, senha_hash: senhaHash, papel: 'admin', nivel, ativo: true })
     .select()
     .single();
   if (error) throw error;
   await sb.from('administradores').insert({
     usuario_id: (data as { id: string }).id,
     nome,
-    email: email.trim().toLowerCase(),
+    email: login,
     nivel,
     ativo: true,
   });
+}
+
+/** Exclui um administrador (linha em administradores + usuário de login).
+ * Nunca permite excluir o próprio usuário logado nem o último master ativo. */
+export async function deleteAdmin(adminId: string, usuarioLogadoId: string | null): Promise<void> {
+  const sb = requireSupabase();
+  const { data: alvo, error: erroBusca } = await sb
+    .from('administradores')
+    .select('*')
+    .eq('id', adminId)
+    .maybeSingle();
+  if (erroBusca) throw erroBusca;
+  if (!alvo) throw new Error('Administrador não encontrado.');
+  const a = alvo as { usuario_id: string | null; nivel: string };
+  if (usuarioLogadoId && a.usuario_id === usuarioLogadoId) {
+    throw new Error('Você não pode excluir o seu próprio acesso.');
+  }
+  if (a.nivel === 'master') {
+    const { data: masters } = await sb
+      .from('administradores')
+      .select('id')
+      .eq('nivel', 'master')
+      .eq('ativo', true);
+    if ((((masters as { id: string }[] | null) ?? []).length) <= 1) {
+      throw new Error('Não é possível excluir o último administrador master.');
+    }
+  }
+  if (a.usuario_id) {
+    await sb.from('usuarios').delete().eq('id', a.usuario_id);
+  }
+  const { error } = await sb.from('administradores').delete().eq('id', adminId);
+  if (error) throw error;
 }
 
 /* ------------------------------ Backup ------------------------------- */
@@ -624,6 +741,14 @@ export async function saveRadioPrograma(
   const sb = requireSupabase();
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
+  const nomeNorm = String(payload.nome ?? '').trim().toLowerCase();
+  if (nomeNorm) {
+    const { data } = await sb.from('radio_programas').select('id, nome');
+    const duplicado = (((data as { id: string; nome: string }[] | null) ?? []).some(
+      (p) => p.id !== payload.id && String(p.nome).trim().toLowerCase() === nomeNorm,
+    ));
+    if (duplicado) throw new Error('Já existe um programa com este nome.');
+  }
   if (!payload.id) {
     const { data, error } = await sb.from('radio_programas').insert(payload).select().single();
     if (error) throw error;
@@ -679,6 +804,13 @@ export async function saveRadioColaborador(
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
   delete (payload as Record<string, unknown>).programa;
+  if (payload.cpf && somenteDigitos(payload.cpf)) {
+    const { data: outros } = await sb.from('radio_colaboradores').select('id, cpf').not('cpf', 'is', null);
+    const duplicado = (((outros as { id: string; cpf: string }[] | null) ?? []).some(
+      (c) => c.id !== payload.id && somenteDigitos(c.cpf) === somenteDigitos(payload.cpf),
+    ));
+    if (duplicado) throw new Error('Já existe um colaborador com este CPF.');
+  }
   if (!payload.id) {
     payload.codigo = payload.codigo || (await proximaCodigoColaborador());
     const { data, error } = await sb.from('radio_colaboradores').insert(payload).select().single();
@@ -762,6 +894,15 @@ export async function registrarPagamentoRadio(
   dataPagamento?: string,
 ): Promise<RadioPagamento> {
   const sb = requireSupabase();
+  // Não permite baixar duas vezes a mesma mensalidade.
+  const { data: mensalidadeAtual } = await sb
+    .from('radio_mensalidades')
+    .select('situacao')
+    .eq('id', mensalidade.id)
+    .maybeSingle();
+  if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
+    throw new Error('Esta mensalidade já está paga.');
+  }
   const agora = dataPagamento ? new Date(`${dataPagamento}T12:00:00`).toISOString() : new Date().toISOString();
   const { data: pagamento, error } = await sb
     .from('radio_pagamentos')
@@ -796,6 +937,18 @@ export async function listRadioPagamentos(filtros: {
   return (data ?? []) as RadioPagamento[];
 }
 
+/** Exclui o pagamento do colaborador e a mensalidade volta para 'pendente'. */
+export async function deleteRadioPagamento(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { data } = await sb.from('radio_pagamentos').select('mensalidade_id').eq('id', id).maybeSingle();
+  const mensalidadeId = (data as { mensalidade_id: string | null } | null)?.mensalidade_id;
+  const { error } = await sb.from('radio_pagamentos').delete().eq('id', id);
+  if (error) throw error;
+  if (mensalidadeId) {
+    await sb.from('radio_mensalidades').update({ situacao: 'pendente' }).eq('id', mensalidadeId);
+  }
+}
+
 /* ------------------- Rádio Nordeste FM — Financeiro ------------------ */
 
 export async function listRadioFinanceiro(filtros: {
@@ -805,7 +958,16 @@ export async function listRadioFinanceiro(filtros: {
   const sb = requireSupabase();
   let q = sb.from('radio_financeiro').select('*').order('data', { ascending: false });
   if (filtros.tipo) q = q.eq('tipo', filtros.tipo);
-  if (filtros.mes) q = q.like('data', `${filtros.mes}%`);
+  if (filtros.mes) {
+    // Filtro por mês com intervalo de datas: LIKE não funciona sobre coluna
+    // do tipo date no Postgres (operador ~~ não existe para date) e fazia a
+    // consulta falhar, deixando a lista vazia.
+    const [ano, mesNum] = filtros.mes.split('-').map(Number);
+    const inicio = `${filtros.mes}-01`;
+    const proximoMes =
+      mesNum === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mesNum + 1).padStart(2, '0')}-01`;
+    q = q.gte('data', inicio).lt('data', proximoMes);
+  }
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as RadioLancamento[];
@@ -817,6 +979,22 @@ export async function saveRadioLancamento(
   const sb = requireSupabase();
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
+  const descricaoNorm = String(payload.descricao ?? '').trim().toLowerCase();
+  const categoriaNorm = String(payload.categoria ?? '').trim().toLowerCase();
+  const valorNorm = Number(payload.valor || 0).toFixed(2);
+  const dataNorm = String(payload.data ?? '').slice(0, 10);
+  if (descricaoNorm && dataNorm) {
+    const { data } = await sb.from('radio_financeiro').select('id, tipo, descricao, categoria, valor, data');
+    const duplicado = (((data as { id: string; tipo: string; descricao: string; categoria: string | null; valor: number; data: string }[] | null) ?? []).some(
+      (l) => l.id !== payload.id
+        && l.tipo === payload.tipo
+        && String(l.descricao).trim().toLowerCase() === descricaoNorm
+        && String(l.categoria ?? '').trim().toLowerCase() === categoriaNorm
+        && Number(l.valor).toFixed(2) === valorNorm
+        && String(l.data).slice(0, 10) === dataNorm,
+    ));
+    if (duplicado) throw new Error('Já existe um lançamento igual a este.');
+  }
   if (!payload.id) {
     const { data, error } = await sb.from('radio_financeiro').insert(payload).select().single();
     if (error) throw error;

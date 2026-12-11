@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import {
-  deleteRadioColaborador, deleteRadioLancamento, deleteRadioPrograma,
+  deleteRadioColaborador, deleteRadioLancamento, deleteRadioPagamento, deleteRadioPrograma,
   gerarCarneRadio, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
@@ -65,6 +65,8 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
   const [editando, setEditando] = useState<RadioPrograma | null>(null);
   const [novo, setNovo] = useState(false);
   const [excluindo, setExcluindo] = useState<RadioPrograma | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [apagando, setApagando] = useState(false);
 
   async function carregar() {
     try {
@@ -109,6 +111,7 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
           <form
             onSubmit={async (e) => {
               e.preventDefault();
+              setSalvando(true);
               try {
                 const fd = new FormData(e.currentTarget);
                 await saveRadioPrograma({
@@ -123,6 +126,8 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
                 aoAvisar('Programa salvo com sucesso.');
               } catch (err) {
                 aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+              } finally {
+                setSalvando(false);
               }
             }}
           >
@@ -132,7 +137,7 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
               <option value="sim">Sim</option>
               <option value="nao">Não</option>
             </SelectCampo>
-            <Botao>Salvar programa</Botao>
+            <Botao disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar programa'}</Botao>
           </form>
         </Modal>
       )}
@@ -147,7 +152,9 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
             <button
               className="btn btn-perigo"
+              disabled={apagando}
               onClick={async () => {
+                setApagando(true);
                 try {
                   await deleteRadioPrograma(excluindo.id);
                   setExcluindo(null);
@@ -156,10 +163,12 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
                   await registrarLog(sessao?.usuarioId ?? null, 'exclusao_programa_radio', `Exclusão do programa ${excluindo.nome}`);
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir programa.');
+                } finally {
+                  setApagando(false);
                 }
               }}
             >
-              Excluir definitivamente
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
             </button>
           </div>
         </Modal>
@@ -183,6 +192,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
   const [anoCarne, setAnoCarne] = useState(String(new Date().getFullYear()));
   const [carneGerado, setCarneGerado] = useState<RadioMensalidade[] | null>(null);
   const [gerando, setGerando] = useState(false);
+  const [apagando, setApagando] = useState(false);
 
   async function carregar() {
     try {
@@ -278,8 +288,10 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
             <button
               className="btn btn-perigo"
+              disabled={apagando}
               onClick={async () => {
                 const alvo = excluindo;
+                setApagando(true);
                 try {
                   await deleteRadioColaborador(alvo.id);
                   setExcluindo(null);
@@ -288,10 +300,12 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                   await registrarLog(sessao?.usuarioId ?? null, 'exclusao_colaborador_radio', `Exclusão de ${alvo.nome} (${alvo.codigo})`);
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir colaborador.');
+                } finally {
+                  setApagando(false);
                 }
               }}
             >
-              Excluir definitivamente
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
             </button>
           </div>
         </Modal>
@@ -428,6 +442,9 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const [lista, setLista] = useState<RadioLancamento[]>([]);
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
   const [excluindo, setExcluindo] = useState<RadioLancamento | null>(null);
+  const [editando, setEditando] = useState<RadioLancamento | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [apagando, setApagando] = useState(false);
 
   async function carregar() {
     try {
@@ -452,13 +469,17 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
       </div>
 
-      <Cartao titulo="Novo lançamento">
+      <Cartao titulo={editando ? 'Editar lançamento' : 'Novo lançamento'}>
         <form
+          key={editando ? `editar-${editando.id}` : 'novo'}
           onSubmit={async (e) => {
             e.preventDefault();
+            setSalvando(true);
             try {
-              const fd = new FormData(e.currentTarget);
+              const form = e.currentTarget as HTMLFormElement;
+              const fd = new FormData(form);
               await saveRadioLancamento({
+                id: editando?.id,
                 tipo: String(fd.get('tipo')) as 'entrada' | 'saida',
                 descricao: String(fd.get('descricao')),
                 categoria: String(fd.get('categoria') || ''),
@@ -467,26 +488,34 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                 referencia: String(fd.get('referencia') || ''),
                 registrado_por: sessao?.nome ?? 'admin',
               });
-              (e.currentTarget as HTMLFormElement).reset();
+              form.reset();
+              setEditando(null);
               await carregar();
-              aoAvisar('Lançamento registrado com sucesso.');
+              aoAvisar(editando ? 'Lançamento atualizado com sucesso.' : 'Lançamento registrado com sucesso.');
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível registrar.');
+            } finally {
+              setSalvando(false);
             }
           }}
         >
           <div className="form-linha">
-            <SelectCampo name="tipo" rotulo="Tipo" defaultValue="entrada">
+            <SelectCampo name="tipo" rotulo="Tipo" defaultValue={editando?.tipo ?? 'entrada'}>
               <option value="entrada">Entrada</option>
               <option value="saida">Saída</option>
             </SelectCampo>
-            <Campo name="descricao" required rotulo="Descrição" placeholder="Ex.: Patrocínio, energia, manutenção" />
-            <Campo name="categoria" rotulo="Categoria" placeholder="Ex.: Patrocínio, Contas, Equipamento" />
-            <Campo name="valor" type="number" step="0.01" min="0.01" required rotulo="Valor (R$)" />
-            <Campo name="data" type="date" required rotulo="Data" defaultValue={new Date().toISOString().slice(0, 10)} />
-            <Campo name="referencia" rotulo="Referência" placeholder="Ex.: Nota fiscal, comprovante" />
+            <Campo name="descricao" required rotulo="Descrição" placeholder="Ex.: Patrocínio, energia, manutenção" defaultValue={editando?.descricao ?? ''} />
+            <Campo name="categoria" rotulo="Categoria" placeholder="Ex.: Patrocínio, Contas, Equipamento" defaultValue={editando?.categoria ?? ''} />
+            <Campo name="valor" type="number" step="0.01" min="0.01" required rotulo="Valor (R$)" defaultValue={editando?.valor ?? ''} />
+            <Campo name="data" type="date" required rotulo="Data" defaultValue={editando?.data ?? new Date().toISOString().slice(0, 10)} />
+            <Campo name="referencia" rotulo="Referência" placeholder="Ex.: Nota fiscal, comprovante" defaultValue={editando?.referencia ?? ''} />
           </div>
-          <Botao>Registrar lançamento</Botao>
+          <div className="botoes">
+            {editando && (
+              <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar edição</Botao>
+            )}
+            <Botao disabled={salvando}>{salvando ? 'Registrando…' : (editando ? 'Salvar alterações' : 'Registrar lançamento')}</Botao>
+          </div>
         </form>
       </Cartao>
 
@@ -519,6 +548,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                     </td>
                     <td>{brl(l.valor)}</td>
                     <td>
+                      <button className="btn btn-fantasma-escuro" onClick={() => setEditando(l)}>Editar</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(l)}>Excluir</button>
                     </td>
                   </tr>
@@ -539,7 +569,9 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
             <button
               className="btn btn-perigo"
+              disabled={apagando}
               onClick={async () => {
+                setApagando(true);
                 try {
                   await deleteRadioLancamento(excluindo.id);
                   setExcluindo(null);
@@ -547,10 +579,12 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                   aoAvisar('Lançamento excluído com sucesso.');
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir lançamento.');
+                } finally {
+                  setApagando(false);
                 }
               }}
             >
-              Excluir definitivamente
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
             </button>
           </div>
         </Modal>
@@ -567,6 +601,9 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const [pagamentos, setPagamentos] = useState<RadioPagamento[]>([]);
   const [colaboradorId, setColaboradorId] = useState('');
   const [pendentes, setPendentes] = useState<RadioMensalidade[]>([]);
+  const [registrando, setRegistrando] = useState(false);
+  const [excluindo, setExcluindo] = useState<RadioPagamento | null>(null);
+  const [apagando, setApagando] = useState(false);
 
   async function carregarPagamentos() {
     try {
@@ -595,6 +632,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            setRegistrando(true);
             try {
               const fd = new FormData(e.currentTarget);
               const mensalidade = pendentes.find((m) => m.id === String(fd.get('mensalidade_id')));
@@ -612,6 +650,8 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
               await registrarLog(sessao?.usuarioId ?? null, 'pagamento_radio', `Baixa de ${competenciaLabel(mensalidade.competencia)} — ${brl(mensalidade.valor)}`);
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível registrar.');
+            } finally {
+              setRegistrando(false);
             }
           }}
         >
@@ -642,7 +682,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
             </SelectCampo>
             <Campo name="data" type="date" rotulo="Data do pagamento" defaultValue={new Date().toISOString().slice(0, 10)} />
           </div>
-          <Botao disabled={!colaboradorId}>Registrar pagamento</Botao>
+          <Botao disabled={!colaboradorId || registrando}>{registrando ? 'Registrando…' : 'Registrar pagamento'}</Botao>
         </form>
       </Cartao>
 
@@ -653,7 +693,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Data</th><th>Colaborador</th><th>Competência</th><th>Forma</th><th>Valor</th><th>Registrado por</th></tr>
+                <tr><th>Data</th><th>Colaborador</th><th>Competência</th><th>Forma</th><th>Valor</th><th>Registrado por</th><th></th></tr>
               </thead>
               <tbody>
                 {pagamentos.map((p) => (
@@ -664,6 +704,9 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                     <td>{p.forma}</td>
                     <td>{brl(p.valor)}</td>
                     <td>{p.registrado_por || '—'}</td>
+                    <td>
+                      <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -671,6 +714,44 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           </div>
         )}
       </Cartao>
+
+      {excluindo && (
+        <Modal titulo="Excluir pagamento?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O pagamento de <strong>{brl(excluindo.valor)}</strong> de{' '}
+            {excluindo.colaborador?.nome ?? 'colaborador'}
+            {excluindo.mensalidade ? ` (${competenciaLabel(excluindo.mensalidade.competencia)})` : ''} será
+            excluído e a mensalidade voltará para 'pendente'. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deleteRadioPagamento(alvo.id);
+                  setExcluindo(null);
+                  await carregarPagamentos();
+                  if (colaboradorId) {
+                    const atualizadas = await listRadioMensalidades({ colaboradorId, situacao: 'pendente' });
+                    setPendentes(atualizadas);
+                  }
+                  aoAvisar('Pagamento excluído. A mensalidade voltou para pendente.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir pagamento.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

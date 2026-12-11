@@ -212,12 +212,14 @@ function AlterarSenhaColaborador() {
   const { sessao } = useAuth();
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
+  const [salvando, setSalvando] = useState(false);
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
         setErro('');
         setOk('');
+        setSalvando(true);
         try {
           const fd = new FormData(e.currentTarget);
           const nova = String(fd.get('novaSenha'));
@@ -231,13 +233,15 @@ function AlterarSenhaColaborador() {
           setOk('Senha alterada com sucesso.');
         } catch (err) {
           setErro(err instanceof Error ? err.message : 'Não foi possível alterar a senha.');
+        } finally {
+          setSalvando(false);
         }
       }}
     >
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
       <Campo name="novaSenha" type="password" required rotulo="Nova senha (mín. 6 caracteres)" />
-      <Botao>Alterar senha</Botao>
+      <Botao disabled={salvando}>{salvando ? 'Alterando…' : 'Alterar senha'}</Botao>
     </form>
   );
 }

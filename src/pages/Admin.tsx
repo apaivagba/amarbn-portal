@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  competenciaAtual, criarAdmin, deleteAssociado, deleteDocumento, exportarBackup, gerarMensalidades,
-  getTodasConfigs, listAdmins, listAssociados, listComunicados, listDocumentos, listLogs,
-  listMensalidades, listPagamentos, listRecibos, registrarLog, registrarPagamento,
-  saveAssociado, saveComunicado, saveConfig, saveDocumento, uploadFoto,
+  competenciaAtual, criarAdmin, deleteAdmin, deleteAssociado, deleteComunicado,
+  deleteDocumento, deleteMensalidade, deletePagamento, deleteRecibo, exportarBackup,
+  gerarMensalidades, getTodasConfigs, listAdmins, listAssociados, listComunicados,
+  listDocumentos, listLogs, listMensalidades, listPagamentos, listRecibos, registrarLog,
+  registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, uploadFoto,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
@@ -57,7 +58,7 @@ export default function Admin() {
       {aba === 'associados' && <Associados aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
       {aba === 'mensalidades' && <MensalidadesAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
       {aba === 'pagamentos' && <PagamentosAdmin usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-      {aba === 'recibos' && <RecibosAdmin />}
+      {aba === 'recibos' && <RecibosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
       {aba === 'relatorios' && <Relatorios />}
       {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
       {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -211,6 +212,7 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
   const [novo, setNovo] = useState(false);
   const [ver, setVer] = useState<Associado | null>(null);
   const [excluindo, setExcluindo] = useState<Associado | null>(null);
+  const [apagando, setApagando] = useState(false);
 
   async function carregar() {
     try {
@@ -276,8 +278,10 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
             <button
               className="btn btn-perigo"
+              disabled={apagando}
               onClick={async () => {
                 const alvo = excluindo;
+                setApagando(true);
                 try {
                   await deleteAssociado(alvo.id);
                   setExcluindo(null);
@@ -286,10 +290,12 @@ function Associados({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErr
                   await registrarLog(sessao?.usuarioId ?? null, 'exclusao_associado', `Exclusão de ${alvo.nome} (matrícula ${alvo.matricula})`);
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir associado.');
+                } finally {
+                  setApagando(false);
                 }
               }}
             >
-              Excluir definitivamente
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
             </button>
           </div>
         </Modal>
@@ -427,6 +433,8 @@ function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void
   const [competencia, setCompetencia] = useState(competenciaAtual());
   const [situacao, setSituacao] = useState('');
   const [gerando, setGerando] = useState(false);
+  const [excluindo, setExcluindo] = useState<Mensalidade | null>(null);
+  const [apagando, setApagando] = useState(false);
 
   async function carregar() {
     try {
@@ -472,8 +480,42 @@ function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void
           <option value="pago">Pagas</option>
           <option value="atrasado">Atrasadas</option>
         </SelectCampo>
-        <TabelaMensalidades lista={lista} />
+        <TabelaMensalidades lista={lista} onExcluir={(m) => setExcluindo(m)} />
       </Cartao>
+
+      {excluindo && (
+        <Modal titulo="Excluir mensalidade?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            A mensalidade de <strong>{competenciaLabel(excluindo.competencia)}</strong> de{' '}
+            {excluindo.associado?.nome ?? 'associado'} ({brl(excluindo.valor)}) será excluída.
+            Se já houver pagamento e recibo vinculados, eles também serão apagados.
+            Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deleteMensalidade(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Mensalidade excluída com sucesso.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir mensalidade.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -488,13 +530,23 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
   const [forma, setForma] = useState<'dinheiro' | 'pix' | 'transferencia'>('pix');
   const [txid, setTxid] = useState('');
   const [ultimos, setUltimos] = useState<Pagamento[]>([]);
+  const [registrando, setRegistrando] = useState(false);
+  const [excluindo, setExcluindo] = useState<Pagamento | null>(null);
+  const [apagando, setApagando] = useState(false);
+
+  async function carregarPendentes(id: string) {
+    try {
+      const l = await listMensalidades({ associadoId: id, situacao: 'pendente' });
+      setPendentes(l);
+      setMensalidadeId(l[0]?.id ?? '');
+    } catch { /* mantém a lista atual */ }
+  }
 
   useEffect(() => { listAssociados().then(setAssociados).catch(() => {}); }, []);
   useEffect(() => {
     if (!associadoId) { setPendentes([]); return; }
-    listMensalidades({ associadoId, situacao: 'pendente' })
-      .then((l) => { setPendentes(l); setMensalidadeId(l[0]?.id ?? ''); })
-      .catch(() => {});
+    carregarPendentes(associadoId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [associadoId]);
   useEffect(() => { listPagamentos({}).then((p) => setUltimos(p.slice(0, 15))).catch(() => {}); }, []);
 
@@ -523,10 +575,11 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
           <Campo rotulo="Identificação da transação (Pix)" value={txid} onChange={(e) => setTxid(e.target.value)} placeholder="Opcional" />
         </div>
         <Botao
-          disabled={!mensalidadeId}
+          disabled={!mensalidadeId || registrando}
           onClick={async () => {
             const m = pendentes.find((x) => x.id === mensalidadeId);
             if (!m) return;
+            setRegistrando(true);
             try {
               const config = await getTodasConfigs();
               const { recibo } = await registrarPagamento(m, forma, txid || null, usuarioId ?? 'admin', config.responsavel || 'Administração AMARBN');
@@ -537,10 +590,12 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
               setTxid('');
             } catch (e) {
               aoErro(e instanceof Error ? e.message : 'Não foi possível registrar.');
+            } finally {
+              setRegistrando(false);
             }
           }}
         >
-          Registrar pagamento e emitir recibo
+          {registrando ? 'Registrando…' : 'Registrar pagamento e emitir recibo'}
         </Botao>
         <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
           A baixa é registrada pela administração com data e hora. O associado paga via Pix usando
@@ -552,7 +607,7 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
         <div className="tabela-wrap">
           <table className="tabela">
             <thead>
-              <tr><th>Data</th><th>Associado</th><th>Referência</th><th>Valor</th><th>Forma</th></tr>
+              <tr><th>Data</th><th>Associado</th><th>Referência</th><th>Valor</th><th>Forma</th><th></th></tr>
             </thead>
             <tbody>
               {ultimos.map((p) => (
@@ -562,28 +617,77 @@ function PagamentosAdmin({ usuarioId, aoAvisar, aoErro }: { usuarioId: string | 
                   <td>{p.mensalidade ? competenciaLabel(p.mensalidade.competencia) : '—'}</td>
                   <td>{brl(p.valor)}</td>
                   <td>{p.forma}</td>
+                  <td>
+                    <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Cartao>
+
+      {excluindo && (
+        <Modal titulo="Excluir pagamento?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O pagamento de <strong>{brl(excluindo.valor)}</strong> de{' '}
+            {excluindo.associado?.nome ?? 'associado'}
+            {excluindo.mensalidade ? ` (${competenciaLabel(excluindo.mensalidade.competencia)})` : ''} será
+            excluído. O recibo vinculado também será apagado e a mensalidade voltará para
+            'pendente'. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deletePagamento(alvo.id);
+                  setExcluindo(null);
+                  setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)));
+                  if (associadoId) await carregarPendentes(associadoId);
+                  aoAvisar('Pagamento excluído. A mensalidade voltou para pendente.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir pagamento.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
 
 /* ------------------------------ Recibos ------------------------------ */
 
-function RecibosAdmin() {
+function RecibosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<Recibo[]>([]);
   const [associados, setAssociados] = useState<Record<string, Associado>>({});
+  const [excluindo, setExcluindo] = useState<Recibo | null>(null);
+  const [apagando, setApagando] = useState(false);
+  async function carregar() {
+    try {
+      setLista(await listRecibos());
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao listar recibos.');
+    }
+  }
   useEffect(() => {
-    listRecibos().then(setLista).catch(() => {});
+    carregar();
     listAssociados().then((a) => {
       const mapa: Record<string, Associado> = {};
       a.forEach((x) => { mapa[x.id] = x; });
       setAssociados(mapa);
     }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <Cartao titulo="Recibos emitidos">
@@ -613,13 +717,47 @@ function RecibosAdmin() {
                       }}
                     >
                       PDF
-                    </button>
+                    </button>{' '}
+                    <button className="btn btn-perigo" onClick={() => setExcluindo(r)}>Excluir</button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {excluindo && (
+        <Modal titulo="Excluir recibo?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O recibo nº <strong>{String(excluindo.numero).padStart(4, '0')}</strong> de{' '}
+            {excluindo.associado?.nome ?? associados[excluindo.associado_id]?.nome ?? 'associado'}{' '}
+            ({brl(excluindo.valor)}) será excluído. O pagamento continua registrado, mas o recibo
+            não poderá ser baixado novamente. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deleteRecibo(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Recibo excluído com sucesso.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir recibo.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
       )}
     </Cartao>
   );
@@ -726,35 +864,46 @@ function Relatorios() {
 function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const { sessao } = useAuth();
   const [lista, setLista] = useState<Comunicado[]>([]);
+  const [editando, setEditando] = useState<Comunicado | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [excluindo, setExcluindo] = useState<Comunicado | null>(null);
+  const [apagando, setApagando] = useState(false);
   async function carregar() {
     try { setLista(await listComunicados()); } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao listar.'); }
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   return (
     <div className="grade">
-      <Cartao titulo="Publicar comunicado">
+      <Cartao titulo={editando ? 'Editar comunicado' : 'Publicar comunicado'}>
         <form
+          key={editando ? `editar-${editando.id}` : 'novo'}
           onSubmit={async (e) => {
             e.preventDefault();
+            setSalvando(true);
             try {
-              const fd = new FormData(e.currentTarget);
+              const form = e.currentTarget as HTMLFormElement;
+              const fd = new FormData(form);
               await saveComunicado({
+                id: editando?.id,
                 titulo: String(fd.get('titulo')),
                 corpo: String(fd.get('corpo')),
                 tipo: String(fd.get('tipo')),
                 autor: sessao?.nome ?? 'Administração',
               });
-              (e.currentTarget as HTMLFormElement).reset();
+              form.reset();
+              setEditando(null);
               await carregar();
-              aoAvisar('Comunicado publicado.');
+              aoAvisar(editando ? 'Comunicado atualizado.' : 'Comunicado publicado.');
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível publicar.');
+            } finally {
+              setSalvando(false);
             }
           }}
         >
           <div className="form-linha">
-            <Campo name="titulo" required rotulo="Título" />
-            <SelectCampo name="tipo" rotulo="Tipo" defaultValue="Comunicado oficial">
+            <Campo name="titulo" required rotulo="Título" defaultValue={editando?.titulo ?? ''} />
+            <SelectCampo name="tipo" rotulo="Tipo" defaultValue={editando?.tipo ?? 'Comunicado oficial'}>
               <option>Comunicado oficial</option>
               <option>Convocação para reunião</option>
               <option>Aviso de vencimento</option>
@@ -766,9 +915,14 @@ function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
           </div>
           <label className="campo">
             <span>Texto</span>
-            <textarea name="corpo" required />
+            <textarea name="corpo" required defaultValue={editando?.corpo ?? ''} />
           </label>
-          <Botao>Publicar</Botao>
+          <div className="botoes">
+            {editando && (
+              <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar edição</Botao>
+            )}
+            <Botao disabled={salvando}>{salvando ? 'Publicando…' : (editando ? 'Salvar alterações' : 'Publicar')}</Botao>
+          </div>
         </form>
       </Cartao>
       {lista.map((c) => (
@@ -784,9 +938,41 @@ function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
             >
               Compartilhar no WhatsApp
             </a>
+            <button className="btn btn-fantasma-escuro" onClick={() => setEditando(c)}>Editar</button>
+            <button className="btn btn-perigo" onClick={() => setExcluindo(c)}>Excluir</button>
           </div>
         </Cartao>
       ))}
+      {excluindo && (
+        <Modal titulo="Excluir comunicado?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O comunicado <strong>{excluindo.titulo}</strong> será excluído. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deleteComunicado(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Comunicado excluído com sucesso.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir comunicado.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -795,35 +981,46 @@ function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
 
 function DocumentosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<Documento[]>([]);
+  const [editando, setEditando] = useState<Documento | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [excluindo, setExcluindo] = useState<Documento | null>(null);
+  const [apagando, setApagando] = useState(false);
   async function carregar() {
     try { setLista(await listDocumentos()); } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao listar.'); }
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   return (
     <div className="grade">
-      <Cartao titulo="Publicar documento institucional">
+      <Cartao titulo={editando ? 'Editar documento institucional' : 'Publicar documento institucional'}>
         <form
+          key={editando ? `editar-${editando.id}` : 'novo'}
           onSubmit={async (e) => {
             e.preventDefault();
+            setSalvando(true);
             try {
-              const fd = new FormData(e.currentTarget);
+              const form = e.currentTarget as HTMLFormElement;
+              const fd = new FormData(form);
               await saveDocumento({
+                id: editando?.id,
                 titulo: String(fd.get('titulo')),
                 tipo: String(fd.get('tipo')),
                 url: String(fd.get('url')),
                 descricao: String(fd.get('descricao') || ''),
               });
-              (e.currentTarget as HTMLFormElement).reset();
+              form.reset();
+              setEditando(null);
               await carregar();
-              aoAvisar('Documento publicado.');
+              aoAvisar(editando ? 'Documento atualizado.' : 'Documento publicado.');
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível publicar.');
+            } finally {
+              setSalvando(false);
             }
           }}
         >
           <div className="form-linha">
-            <Campo name="titulo" required rotulo="Título" placeholder="Estatuto Social" />
-            <SelectCampo name="tipo" rotulo="Tipo" defaultValue="Estatuto social">
+            <Campo name="titulo" required rotulo="Título" placeholder="Estatuto Social" defaultValue={editando?.titulo ?? ''} />
+            <SelectCampo name="tipo" rotulo="Tipo" defaultValue={editando?.tipo ?? 'Estatuto social'}>
               <option>Estatuto social</option>
               <option>Ata de reunião</option>
               <option>Ata de assembleia</option>
@@ -831,10 +1028,15 @@ function DocumentosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
               <option>Comunicado oficial</option>
               <option>Regulamento</option>
             </SelectCampo>
-            <Campo name="url" required rotulo="Link do documento (URL)" placeholder="https://…" />
-            <Campo name="descricao" rotulo="Descrição" />
+            <Campo name="url" required rotulo="Link do documento (URL)" placeholder="https://…" defaultValue={editando?.url ?? ''} />
+            <Campo name="descricao" rotulo="Descrição" defaultValue={editando?.descricao ?? ''} />
           </div>
-          <Botao>Publicar documento</Botao>
+          <div className="botoes">
+            {editando && (
+              <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar edição</Botao>
+            )}
+            <Botao disabled={salvando}>{salvando ? 'Publicando…' : (editando ? 'Salvar alterações' : 'Publicar documento')}</Botao>
+          </div>
         </form>
       </Cartao>
       <Cartao titulo="Documentos publicados">
@@ -845,7 +1047,8 @@ function DocumentosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
             {lista.map((d) => (
               <li key={d.id}>
                 <a href={d.url} target="_blank" rel="noreferrer">{d.titulo}</a> ({d.tipo}){' '}
-                <button className="btn btn-perigo" onClick={async () => { await deleteDocumento(d.id); await carregar(); }}>
+                <button className="btn btn-fantasma-escuro" onClick={() => setEditando(d)}>Editar</button>{' '}
+                <button className="btn btn-perigo" onClick={() => setExcluindo(d)}>
                   Excluir
                 </button>
               </li>
@@ -853,6 +1056,36 @@ function DocumentosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           </ul>
         )}
       </Cartao>
+      {excluindo && (
+        <Modal titulo="Excluir documento?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O documento <strong>{excluindo.titulo}</strong> será excluído. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deleteDocumento(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Documento excluído com sucesso.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir documento.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -860,8 +1093,13 @@ function DocumentosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 /* -------------------------- Configurações ---------------------------- */
 
 function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const { sessao } = useAuth();
   const [config, setConfig] = useState<Record<string, string>>({});
   const [admins, setAdmins] = useState<AdminRow[]>([]);
+  const [salvandoConfig, setSalvandoConfig] = useState(false);
+  const [salvandoAdmin, setSalvandoAdmin] = useState(false);
+  const [excluindoAdmin, setExcluindoAdmin] = useState<AdminRow | null>(null);
+  const [apagandoAdmin, setApagandoAdmin] = useState(false);
   useEffect(() => {
     getTodasConfigs().then(setConfig).catch(() => {});
     listAdmins().then(setAdmins).catch(() => {});
@@ -869,6 +1107,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setSalvandoConfig(true);
     try {
       const fd = new FormData(e.currentTarget);
       const chaves = [
@@ -883,8 +1122,12 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
       aoAvisar('Configurações salvas.');
     } catch (err) {
       aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+    } finally {
+      setSalvandoConfig(false);
     }
   }
+
+  const mastersAtivos = admins.filter((a) => a.nivel === 'master' && a.ativo).length;
 
   return (
     <div className="grade">
@@ -914,32 +1157,69 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor da mensalidade (R$)" defaultValue={config.valor_mensalidade} />
             <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={config.dia_vencimento} />
           </div>
-          <Botao>Salvar configurações</Botao>
+          <Botao disabled={salvandoConfig}>{salvandoConfig ? 'Salvando…' : 'Salvar configurações'}</Botao>
         </form>
       </Cartao>
 
       <Cartao titulo="Administradores">
-        <ul>
-          {admins.map((a) => (
-            <li key={a.id}>{a.nome} — {a.email} ({a.nivel})</li>
-          ))}
-        </ul>
+        {admins.length === 0 ? (
+          <p>Nenhum administrador cadastrado.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Nome</th><th>E-mail</th><th>Nível</th><th></th></tr>
+              </thead>
+              <tbody>
+                {admins.map((a) => {
+                  const ehEu = a.usuario_id === sessao?.usuarioId;
+                  const ultimoMaster = a.nivel === 'master' && mastersAtivos <= 1;
+                  return (
+                    <tr key={a.id}>
+                      <td>{a.nome}</td>
+                      <td>{a.email}</td>
+                      <td>{a.nivel}</td>
+                      <td>
+                        {ehEu ? (
+                          <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>você</span>
+                        ) : (
+                          <button
+                            className="btn btn-perigo"
+                            disabled={ultimoMaster}
+                            title={ultimoMaster ? 'Não é possível excluir o último administrador master.' : undefined}
+                            onClick={() => setExcluindoAdmin(a)}
+                          >
+                            Excluir
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            setSalvandoAdmin(true);
             try {
-              const fd = new FormData(e.currentTarget);
+              const form = e.currentTarget as HTMLFormElement;
+              const fd = new FormData(form);
               await criarAdmin(
                 String(fd.get('nome')),
                 String(fd.get('email')),
                 await hashSenha(String(fd.get('senha'))),
                 String(fd.get('nivel')),
               );
-              (e.currentTarget as HTMLFormElement).reset();
+              form.reset();
               setAdmins(await listAdmins());
               aoAvisar('Administrador criado.');
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível criar.');
+            } finally {
+              setSalvandoAdmin(false);
             }
           }}
         >
@@ -953,8 +1233,39 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
               <option value="leitura">Somente leitura</option>
             </SelectCampo>
           </div>
-          <Botao>Criar administrador</Botao>
+          <Botao disabled={salvandoAdmin}>{salvandoAdmin ? 'Criando…' : 'Criar administrador'}</Botao>
         </form>
+        {excluindoAdmin && (
+          <Modal titulo={`Excluir ${excluindoAdmin.nome}?`} aoFechar={() => setExcluindoAdmin(null)}>
+            <p>
+              O administrador <strong>{excluindoAdmin.nome}</strong> ({excluindoAdmin.email})
+              será excluído e perderá o acesso ao portal. Não é possível desfazer.
+            </p>
+            <div className="botoes">
+              <Botao variante="secundario" onClick={() => setExcluindoAdmin(null)}>Cancelar</Botao>
+              <button
+                className="btn btn-perigo"
+                disabled={apagandoAdmin}
+                onClick={async () => {
+                  const alvo = excluindoAdmin;
+                  setApagandoAdmin(true);
+                  try {
+                    await deleteAdmin(alvo.id, sessao?.usuarioId ?? null);
+                    setExcluindoAdmin(null);
+                    setAdmins(await listAdmins());
+                    aoAvisar('Administrador excluído com sucesso.');
+                  } catch (err) {
+                    aoErro(err instanceof Error ? err.message : 'Erro ao excluir administrador.');
+                  } finally {
+                    setApagandoAdmin(false);
+                  }
+                }}
+              >
+                {apagandoAdmin ? 'Excluindo…' : 'Excluir definitivamente'}
+              </button>
+            </div>
+          </Modal>
+        )}
       </Cartao>
 
       <Cartao titulo="Backup e ambiente de testes">
