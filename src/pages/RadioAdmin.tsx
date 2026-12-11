@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import {
   deleteRadioColaborador, deleteRadioLancamento, deleteRadioPagamento, deleteRadioPrograma,
-  gerarCarneRadio, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
+  gerarCarneRadio, getTodasConfigs, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador,
@@ -10,9 +10,10 @@ import {
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
+import { gerarDeclaracaoVoluntarioPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 
-type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao';
+type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao' | 'declaracoes';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'programas', rotulo: 'Programas' },
@@ -20,6 +21,7 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'financeiro', rotulo: 'Financeiro da Rádio' },
   { id: 'pagamentos', rotulo: 'Pagamentos de colaboradores' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
+  { id: 'declaracoes', rotulo: 'Declarações' },
 ];
 
 export default function RadioAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
@@ -54,6 +56,8 @@ export default function RadioAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string)
       {sub === 'financeiro' && <FinanceiroRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
       {sub === 'pagamentos' && <PagamentosRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
       {sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
+
+      {sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
     </div>
   );
 }
@@ -1091,6 +1095,115 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
             </div>
             <div className="acoes">
               <Botao onClick={() => window.print()}>Imprimir prestação de contas</Botao>
+            </div>
+          </>
+        )}
+      </Cartao>
+    </div>
+  );
+}
+
+/* --------------------- Declaração de trabalho voluntário ------------------- */
+
+function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const [colaboradores, setColaboradores] = useState<RadioColaborador[]>([]);
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [selecionado, setSelecionado] = useState('');
+  const [programa, setPrograma] = useState('');
+  const [atividades, setAtividades] = useState('');
+  const [dataInicio, setDataInicio] = useState('');
+  const [cargaHoraria, setCargaHoraria] = useState('');
+  const [dataEmissao, setDataEmissao] = useState(new Date().toISOString().slice(0, 10));
+
+  useEffect(() => {
+    Promise.all([listRadioColaboradores(''), getTodasConfigs()])
+      .then(([c, cfg]) => { setColaboradores(c); setConfig(cfg); })
+      .catch((e) => aoErro(e instanceof Error ? e.message : 'Erro ao carregar colaboradores.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function selecionar(id: string) {
+    setSelecionado(id);
+    const c = colaboradores.find((x) => x.id === id);
+    if (c) {
+      setPrograma(c.programa?.nome ?? '');
+      setDataInicio(c.data_inicio ?? new Date().toISOString().slice(0, 10));
+      setAtividades('');
+      setCargaHoraria('');
+    }
+  }
+
+  const colaborador = colaboradores.find((c) => c.id === selecionado);
+  const ativo = colaborador?.situacao === 'ativo';
+  const podeGerar = !!colaborador && ativo && programa.trim() !== '' && atividades.trim() !== '' && dataInicio !== '';
+
+  function gerar() {
+    if (!colaborador || !podeGerar) return;
+    gerarDeclaracaoVoluntarioPdf({
+      nome: colaborador.nome,
+      cpf: colaborador.cpf ?? null,
+      codigo: colaborador.codigo,
+      cargo: colaborador.cargo ?? 'Radialista',
+      programa: programa.trim(),
+      atividades: atividades.trim(),
+      dataInicio,
+      cargaHoraria: cargaHoraria.trim(),
+      dataEmissao,
+      radio: {
+        nome: config.radio_razao_social || 'Rádio Nordeste FM 104,9',
+        cnpj: config.radio_cnpj || '',
+        endereco: config.radio_endereco || '',
+      },
+    });
+    aoAvisar('Declaração de trabalho voluntário gerada em PDF.');
+  }
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Declaração de trabalho voluntário">
+        <p>
+          Declara que o apresentador presta trabalho voluntário na Rádio Nordeste FM
+          104,9, nos termos da Lei nº 9.608/1998 (sem remuneração e sem vínculo
+          empregatício). Os dados do apresentador vêm do cadastro; o programa e as
+          atividades são preenchidos aqui.
+        </p>
+        <SelectCampo rotulo="Apresentador (colaborador)" value={selecionado} onChange={(e) => selecionar(e.target.value)}>
+          <option value="">Selecione…</option>
+          {colaboradores.map((c) => (
+            <option key={c.id} value={c.id}>{c.nome} — {c.codigo} ({c.situacao})</option>
+          ))}
+        </SelectCampo>
+        {colaborador && (
+          <>
+            <p>
+              <b>Nome:</b> {colaborador.nome} • <b>Código:</b> {colaborador.codigo} •{' '}
+              <b>CPF:</b> {colaborador.cpf || 'não informado'} • <b>Cargo:</b> {colaborador.cargo ?? 'Radialista'} •{' '}
+              <b>Programa cadastrado:</b> {colaborador.programa?.nome ?? '—'} •{' '}
+              <b>Situação:</b> {colaborador.situacao}
+            </p>
+            {!ativo && (
+              <Aviso tipo="erro" texto="Este colaborador não está ativo. A declaração só pode ser gerada para colaboradores ativos." />
+            )}
+            <div className="form-linha">
+              <Campo name="programa" required rotulo="Programa" value={programa} onChange={(e) => setPrograma(e.target.value)} placeholder="Ex.: Programa Tapete Rosa" />
+              <Campo name="dataInicio" type="date" required rotulo="Voluntário desde" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
+            </div>
+            <label className="campo">
+              <span>Atividades exercidas</span>
+              <textarea
+                name="atividades"
+                required
+                value={atividades}
+                onChange={(e) => setAtividades(e.target.value)}
+                placeholder="Ex.: apresentação do programa, entrevistas com convidados e divulgação de comunicados da comunidade"
+              />
+            </label>
+            <div className="form-linha">
+              <Campo name="cargaHoraria" rotulo="Carga horária semanal (horas)" value={cargaHoraria} onChange={(e) => setCargaHoraria(e.target.value)} placeholder="Ex.: 4 (opcional)" />
+              <Campo name="dataEmissao" type="date" required rotulo="Data de emissão" value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} />
+            </div>
+            <div className="acoes" style={{ marginTop: 12 }}>
+              <Botao disabled={!podeGerar} onClick={gerar}>Gerar declaração em PDF</Botao>
             </div>
           </>
         )}

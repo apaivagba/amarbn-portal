@@ -10,7 +10,7 @@ import {
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarReciboPdf } from '../lib/pdf';
+import { gerarDeclaracaoAdimplenciaPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
@@ -480,7 +480,7 @@ function MensalidadesAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void
           <option value="pago">Pagas</option>
           <option value="atrasado">Atrasadas</option>
         </SelectCampo>
-        <TabelaMensalidades lista={lista} onExcluir={(m) => setExcluindo(m)} />
+        <TabelaMensalidades lista={lista} mostrarAssociado onExcluir={(m) => setExcluindo(m)} />
       </Cartao>
 
       {excluindo && (
@@ -781,11 +781,74 @@ function paraCsv(linhas: (string | number)[][]): string {
     .join('\n');
 }
 
+const ROTULOS_RELATORIO: Record<string, string> = {
+  associados: 'Associados',
+  mensalidades: 'Mensalidades',
+  inadimplencia: 'Inadimplência',
+  pagamentos: 'Pagamentos',
+  arrecadacao: 'Arrecadação mensal/anual',
+  pix: 'Pagamentos por Pix',
+  dinheiro: 'Pagamentos em dinheiro',
+};
+
 function Relatorios() {
   const [tipo, setTipo] = useState('pagamentos');
   const [competencia, setCompetencia] = useState(competenciaAtual());
   const [forma, setForma] = useState('');
   const [erro, setErro] = useState('');
+  const [colunas, setColunas] = useState<string[]>([]);
+  const [pesos, setPesos] = useState<number[]>([]);
+  const [linhas, setLinhas] = useState<string[][]>([]);
+  const [totalValor, setTotalValor] = useState<number | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  /** Mesmas consultas da exportação em CSV, mas com os valores formatados
+   * para exibição na tela e no PDF. */
+  async function carregarDados(): Promise<{ colunas: string[]; pesos: number[]; linhas: string[][]; totalValor: number | null }> {
+    if (tipo === 'associados') {
+      const lista = await listAssociados();
+      return {
+        colunas: ['Matrícula', 'Nome', 'CPF', 'Situação', 'Mensalidade', 'Vencimento', 'Filiação'],
+        pesos: [12, 34, 22, 12, 14, 12, 14],
+        linhas: lista.map((a) => [a.matricula, a.nome, a.cpf ?? '', a.situacao, brl(a.valor_mensalidade), `dia ${a.dia_vencimento}`, a.data_filiacao ? formatarData(a.data_filiacao) : '']),
+        totalValor: null,
+      };
+    }
+    if (tipo === 'mensalidades' || tipo === 'inadimplencia') {
+      const lista = await listMensalidades({ competencia });
+      const filtrada = tipo === 'inadimplencia' ? lista.filter((m) => m.situacao !== 'pago') : lista;
+      return {
+        colunas: ['Matrícula', 'Associado', 'Competência', 'Vencimento', 'Valor', 'Situação'],
+        pesos: [12, 38, 22, 18, 14, 16],
+        linhas: filtrada.map((m) => [m.associado?.matricula ?? '', m.associado?.nome ?? '', competenciaLabel(m.competencia), formatarData(m.vencimento), brl(m.valor), m.situacao]),
+        totalValor: filtrada.reduce((s, m) => s + m.valor, 0),
+      };
+    }
+    const lista = await listPagamentos({ forma: forma || undefined, competencia });
+    return {
+      colunas: ['Data', 'Associado', 'Matrícula', 'Referência', 'Valor', 'Forma', 'Transação'],
+      pesos: [16, 34, 12, 18, 14, 12, 14],
+      linhas: lista.map((p) => [formatarData(p.data_pagamento), p.associado?.nome ?? '', p.associado?.matricula ?? '', p.mensalidade?.competencia ? competenciaLabel(p.mensalidade.competencia) : '', brl(p.valor), p.forma, p.txid ?? '']),
+      totalValor: lista.reduce((s, p) => s + p.valor, 0),
+    };
+  }
+
+  async function carregar() {
+    setCarregando(true);
+    setErro('');
+    try {
+      const dados = await carregarDados();
+      setColunas(dados.colunas);
+      setPesos(dados.pesos);
+      setLinhas(dados.linhas);
+      setTotalValor(dados.totalValor);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível carregar o relatório.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [tipo, competencia, forma]);
 
   async function exportar() {
     setErro('');
@@ -827,34 +890,155 @@ function Relatorios() {
     }
   }
 
+  async function gerarPdf() {
+    setErro('');
+    try {
+      const dados = await carregarDados();
+      const subtitulo = `Competência: ${competenciaLabel(competencia)}${forma ? ` • Forma: ${forma}` : ''}`;
+      const rodape = [`Total de registros: ${dados.linhas.length}`];
+      if (dados.totalValor !== null) rodape.push(`Valor total: ${brl(dados.totalValor)}`);
+      gerarRelatorioPdf(
+        `Relatório de ${ROTULOS_RELATORIO[tipo] ?? tipo}`,
+        subtitulo,
+        dados.colunas.map((rotulo, i) => ({ rotulo, peso: dados.pesos[i] ?? 10 })),
+        dados.linhas,
+        rodape,
+        `relatorio-${tipo}-${competencia}.pdf`,
+      );
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível gerar o PDF.');
+    }
+  }
+
   return (
-    <Cartao titulo="Relatórios financeiros">
-      {erro && <Aviso tipo="erro" texto={erro} />}
-      <div className="form-linha">
-        <SelectCampo rotulo="Relatório" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-          <option value="associados">Associados</option>
-          <option value="mensalidades">Mensalidades</option>
-          <option value="inadimplencia">Inadimplência</option>
-          <option value="pagamentos">Pagamentos</option>
-          <option value="arrecadacao">Arrecadação mensal/anual</option>
-          <option value="pix">Pagamentos por Pix</option>
-          <option value="dinheiro">Pagamentos em dinheiro</option>
-        </SelectCampo>
-        <Campo type="month" rotulo="Competência" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
-        {(tipo === 'pagamentos' || tipo === 'pix' || tipo === 'dinheiro') && (
-          <SelectCampo rotulo="Forma de pagamento" value={forma} onChange={(e) => setForma(e.target.value)}>
-            <option value="">Todas</option>
-            <option value="pix">Pix</option>
-            <option value="dinheiro">Dinheiro</option>
-            <option value="transferencia">Transferência</option>
+    <>
+      <Cartao titulo="Relatórios financeiros">
+        {erro && <Aviso tipo="erro" texto={erro} />}
+        <div className="form-linha">
+          <SelectCampo rotulo="Relatório" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+            <option value="associados">Associados</option>
+            <option value="mensalidades">Mensalidades</option>
+            <option value="inadimplencia">Inadimplência</option>
+            <option value="pagamentos">Pagamentos</option>
+            <option value="arrecadacao">Arrecadação mensal/anual</option>
+            <option value="pix">Pagamentos por Pix</option>
+            <option value="dinheiro">Pagamentos em dinheiro</option>
           </SelectCampo>
+          <Campo type="month" rotulo="Competência" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
+          {(tipo === 'pagamentos' || tipo === 'pix' || tipo === 'dinheiro') && (
+            <SelectCampo rotulo="Forma de pagamento" value={forma} onChange={(e) => setForma(e.target.value)}>
+              <option value="">Todas</option>
+              <option value="pix">Pix</option>
+              <option value="dinheiro">Dinheiro</option>
+              <option value="transferencia">Transferência</option>
+            </SelectCampo>
+          )}
+        </div>
+        {carregando ? (
+          <p>Carregando relatório…</p>
+        ) : linhas.length === 0 ? (
+          <p>Nenhum registro neste relatório para a competência selecionada.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr>{colunas.map((c) => <th key={c}>{c}</th>)}</tr>
+              </thead>
+              <tbody>
+                {linhas.map((l, i) => (
+                  <tr key={i}>{l.map((cel, j) => <td key={j}>{cel}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </div>
-      <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-        A exportação gera um arquivo CSV (compatível com Excel). O histórico financeiro individual
-        pode ser consultado na ficha de cada associado.
+        {linhas.length > 0 && (
+          <p>
+            <b>Total de registros:</b> {linhas.length}
+            {totalValor !== null && (<> • <b>Valor total:</b> {brl(totalValor)}</>)}
+          </p>
+        )}
+        <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+          O histórico financeiro individual pode ser consultado na ficha de cada associado.
+        </p>
+        <div className="acoes">
+          <Botao onClick={exportar}>Exportar CSV (Excel)</Botao>
+          <Botao variante="secundario" onClick={gerarPdf}>Gerar PDF</Botao>
+        </div>
+      </Cartao>
+      <DeclaracaoAdimplencia />
+    </>
+  );
+}
+
+/* ----------------------- Declaração de adimplência ----------------------- */
+
+function DeclaracaoAdimplencia() {
+  const [associados, setAssociados] = useState<Associado[]>([]);
+  const [config, setConfig] = useState<Record<string, string>>({});
+  const [selecionado, setSelecionado] = useState('');
+  const [pendencias, setPendencias] = useState<Mensalidade[] | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    Promise.all([listAssociados(), getTodasConfigs()])
+      .then(([a, c]) => { setAssociados(a); setConfig(c); })
+      .catch((e) => setErro(e instanceof Error ? e.message : 'Erro ao carregar associados.'));
+  }, []);
+
+  async function verificar(id: string) {
+    setSelecionado(id);
+    setPendencias(null);
+    if (!id) return;
+    setCarregando(true);
+    setErro('');
+    try {
+      const lista = await listMensalidades({ associadoId: id });
+      setPendencias(lista.filter((m) => m.situacao !== 'pago'));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível verificar a situação.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  const associado = associados.find((a) => a.id === selecionado);
+  const emDia = pendencias !== null && pendencias.length === 0;
+
+  function gerar() {
+    if (!associado) return;
+    gerarDeclaracaoAdimplenciaPdf(associado, {
+      nome: config.nome_associacao || 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+      cnpj: config.cnpj || '08.582.678/0001-31',
+      endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
+    });
+  }
+
+  return (
+    <Cartao titulo="Declaração de adimplência">
+      <p>
+        Declara que o associado está em dia com a associação. A declaração só é
+        emitida quando não há mensalidade pendente ou atrasada.
       </p>
-      <Botao onClick={exportar}>Exportar CSV (Excel)</Botao>
+      {erro && <Aviso tipo="erro" texto={erro} />}
+      <SelectCampo rotulo="Associado" value={selecionado} onChange={(e) => verificar(e.target.value)}>
+        <option value="">Selecione…</option>
+        {associados.map((a) => (
+          <option key={a.id} value={a.id}>{a.nome} — matrícula {a.matricula} ({a.situacao})</option>
+        ))}
+      </SelectCampo>
+      {carregando && <p>Verificando a situação…</p>}
+      {associado && pendencias !== null && (
+        emDia ? (
+          <Aviso tipo="sucesso" texto={`${associado.nome} está em dia com a associação. Nenhuma mensalidade pendente ou atrasada.`} />
+        ) : (
+          <Aviso tipo="erro" texto={`${associado.nome} possui ${pendencias.length} mensalidade(s) pendente(s) ou atrasada(s): ${pendencias.map((m) => competenciaLabel(m.competencia)).join(', ')}. A declaração só pode ser emitida quando estiver em dia.`} />
+        )
+      )}
+      <div className="acoes" style={{ marginTop: 12 }}>
+        <Botao disabled={!emDia} onClick={gerar}>Gerar declaração em PDF</Botao>
+      </div>
     </Cartao>
   );
 }
@@ -1114,6 +1298,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
         'nome_associacao', 'cnpj', 'endereco', 'telefone', 'email', 'pix_chave',
         'pix_banco', 'pix_beneficiario', 'pix_cidade', 'whatsapp_financeiro', 'whatsapp_grupo_associacao',
         'radio_pix_chave', 'radio_pix_banco', 'radio_pix_beneficiario', 'radio_pix_cidade',
+        'radio_razao_social', 'radio_cnpj', 'radio_endereco',
         'valor_mensalidade', 'dia_vencimento', 'responsavel',
       ];
       for (const chave of chaves) {
@@ -1154,6 +1339,17 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="pix_cidade" rotulo="Cidade do beneficiário" defaultValue={config.pix_cidade} />
             <Campo name="whatsapp_financeiro" rotulo="WhatsApp do financeiro" defaultValue={config.whatsapp_financeiro} placeholder="número com DDD, só dígitos, ex.: 83999999999" />
             <Campo name="whatsapp_grupo_associacao" rotulo="Grupo de WhatsApp da associação" defaultValue={config.whatsapp_grupo_associacao} placeholder="link do convite do grupo, ex.: https://chat.whatsapp.com/..." />
+          </div>
+          <h4 style={{ color: 'var(--azul)' }}>Dados da Rádio Nordeste FM</h4>
+          <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+            Usados na declaração de trabalho voluntário dos colaboradores. Se o CNPJ e o
+            endereço não forem preenchidos, a declaração identifica a rádio apenas pelo
+            nome e pela cidade.
+          </p>
+          <div className="form-linha">
+            <Campo name="radio_razao_social" rotulo="Razão social / nome da emissora" defaultValue={config.radio_razao_social} />
+            <Campo name="radio_cnpj" rotulo="CNPJ da rádio" defaultValue={config.radio_cnpj} />
+            <Campo name="radio_endereco" rotulo="Endereço da rádio" defaultValue={config.radio_endereco} />
           </div>
           <h4 style={{ color: 'var(--azul)' }}>Pix da Rádio Nordeste FM</h4>
           <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>

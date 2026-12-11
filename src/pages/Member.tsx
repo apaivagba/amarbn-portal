@@ -315,17 +315,18 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
   );
 }
 
-export function TabelaMensalidades({ lista, onExcluir }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void }) {
+export function TabelaMensalidades({ lista, onExcluir, mostrarAssociado }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; mostrarAssociado?: boolean }) {
   if (lista.length === 0) return <p>Nenhuma mensalidade gerada ainda.</p>;
   return (
     <div className="tabela-wrap">
       <table className="tabela">
         <thead>
-          <tr><th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{onExcluir && <th></th>}</tr>
+          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{onExcluir && <th></th>}</tr>
         </thead>
         <tbody>
           {lista.map((m) => (
             <tr key={m.id}>
+              {mostrarAssociado && <td>{m.associado?.nome ?? '—'}{m.associado?.matricula ? ` (${m.associado.matricula})` : ''}</td>}
               <td>{competenciaLabel(m.competencia)}</td>
               <td>{formatarData(m.vencimento)}</td>
               <td>{brl(m.valor)}</td>
