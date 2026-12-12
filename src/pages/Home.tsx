@@ -1,6 +1,73 @@
+import { useEffect, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { listNoticias, type Noticia } from '../lib/db';
+import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
 import type { TelaPublica } from '../App';
+
+/** Carrossel de notícias da página inicial: exibe as 10 últimas notícias
+ * publicadas e vai alternando sozinho a cada 6 segundos. Dá para passar
+ * manualmente com as setas ou com os pontos. */
+function CarrosselNoticias() {
+  const [noticias, setNoticias] = useState<Noticia[]>([]);
+  const [indice, setIndice] = useState(0);
+  const [carregando, setCarregando] = useState(true);
+
+  useEffect(() => {
+    listNoticias(true)
+      .then((n) => { setNoticias(n); setCarregando(false); })
+      .catch(() => setCarregando(false));
+  }, []);
+
+  useEffect(() => {
+    if (noticias.length <= 1) return;
+    const t = setInterval(() => setIndice((i) => (i + 1) % noticias.length), 6000);
+    return () => clearInterval(t);
+  }, [noticias.length, indice]);
+
+  const atual = noticias[indice];
+  const anterior = () => setIndice((i) => (i - 1 + noticias.length) % noticias.length);
+  const proximo = () => setIndice((i) => (i + 1) % noticias.length);
+
+  return (
+    <div className="carrossel-noticias">
+      <h3>Notícias</h3>
+      {carregando ? (
+        <p>Carregando notícias…</p>
+      ) : noticias.length === 0 || !atual ? (
+        <p>Em breve, notícias da AMARBN e da Rádio Nordeste FM 104,9.</p>
+      ) : (
+        <>
+          <div className="noticia-slide">
+            <p className="noticia-data">{formatarData(atual.data_publicacao)}</p>
+            <p className="noticia-titulo">{atual.titulo}</p>
+            {atual.texto && <p className="noticia-texto">{atual.texto}</p>}
+            {atual.link && (
+              <a href={atual.link} target="_blank" rel="noreferrer">Saiba mais</a>
+            )}
+          </div>
+          {noticias.length > 1 && (
+            <div className="carrossel-controles">
+              <button type="button" onClick={anterior} aria-label="Notícia anterior">‹</button>
+              <div className="carrossel-pontos">
+                {noticias.map((n, i) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    className={i === indice ? 'ativo' : ''}
+                    onClick={() => setIndice(i)}
+                    aria-label={`Notícia ${i + 1}: ${n.titulo}`}
+                  />
+                ))}
+              </div>
+              <button type="button" onClick={proximo} aria-label="Próxima notícia">›</button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 const estiloBotoes: React.CSSProperties = {
   display: 'flex',
@@ -12,20 +79,23 @@ const estiloBotoes: React.CSSProperties = {
 export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   return (
     <main className="pagina inicio-compacta">
-      <section className="hero">
-        <span className="logo-caixa">
-          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" />
-        </span>
-        <h2>AMARBN</h2>
-        <p className="sub">
-          Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB
-        </p>
-        <div className="faixa-verde" />
-        <div className="faixa-laranja" />
-        <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: 0 }}>
-          CNPJ 08.582.678/0001-31 • Fundada em 10/11/1987 • Rua Celina Pinto, 637 — Bairro Nordeste I,
-          Guarabira/PB — CEP 58203-490
-        </p>
+      <section className="hero hero-com-noticias">
+        <div className="hero-identidade">
+          <span className="logo-caixa">
+            <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" />
+          </span>
+          <h2>AMARBN</h2>
+          <p className="sub">
+            Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB
+          </p>
+          <div className="faixa-verde" />
+          <div className="faixa-laranja" />
+          <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: 0 }}>
+            CNPJ 08.582.678/0001-31 • Fundada em 10/11/1987 • Rua Celina Pinto, 637 — Bairro Nordeste I,
+            Guarabira/PB — CEP 58203-490
+          </p>
+        </div>
+        <CarrosselNoticias />
       </section>
 
       {!isSupabaseConfigured && (

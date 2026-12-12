@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
   competenciaAtual, criarAdmin, deleteAdmin, deleteAssociado, deleteComunicado,
-  deleteDocumento, deleteMensalidade, deletePagamento, deleteRecibo, exportarBackup,
+  deleteDocumento, deleteMensalidade, deleteNoticia, deletePagamento, deleteRecibo, exportarBackup,
   gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
-  listDocumentos, listLogs, listMensalidades, listPagamentos, listRecibos, registrarLog,
-  registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, uploadFoto,
+  listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
+  registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
-  type Mensalidade, type Pagamento, type Recibo,
+  type Mensalidade, type Noticia, type Pagamento, type Recibo,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoAdimplenciaPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
@@ -19,7 +19,7 @@ import RadioAdmin from './RadioAdmin';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos'
-  | 'relatorios' | 'comunicados' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
+  | 'relatorios' | 'comunicados' | 'noticias' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -29,6 +29,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'recibos', rotulo: 'Recibos' },
   { id: 'relatorios', rotulo: 'Relatórios' },
   { id: 'comunicados', rotulo: 'Comunicados' },
+  { id: 'noticias', rotulo: 'Notícias' },
   { id: 'documentos', rotulo: 'Documentos' },
   { id: 'configuracoes', rotulo: 'Configurações' },
   { id: 'logs', rotulo: 'Auditoria' },
@@ -72,6 +73,7 @@ export default function Admin() {
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'logs' && <LogsAdmin />}
@@ -1231,6 +1233,139 @@ function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
                   aoAvisar('Comunicado excluído com sucesso.');
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir comunicado.');
+                } finally {
+                  setApagando(false);
+                }
+              }}
+            >
+              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ----------------------------- Notícias ------------------------------ */
+
+function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const [lista, setLista] = useState<Noticia[]>([]);
+  const [editando, setEditando] = useState<Noticia | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [excluindo, setExcluindo] = useState<Noticia | null>(null);
+  const [apagando, setApagando] = useState(false);
+  async function carregar() {
+    try { setLista(await listNoticias()); } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao listar.'); }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const hoje = new Date().toISOString().slice(0, 10);
+  return (
+    <div className="grade">
+      <Cartao titulo={editando ? 'Editar notícia' : 'Publicar notícia'}>
+        <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+          As notícias publicadas aparecem no carrossel da página inicial, ao lado
+          da logomarca da AMARBN. O carrossel mostra as 10 últimas e vai alternando
+          sozinho. Desmarque "Publicada" para tirar uma notícia do ar sem apagar.
+        </p>
+        <form
+          key={editando ? `editar-${editando.id}` : 'novo'}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSalvando(true);
+            try {
+              const form = e.currentTarget as HTMLFormElement;
+              const fd = new FormData(form);
+              await saveNoticia({
+                id: editando?.id,
+                titulo: String(fd.get('titulo')),
+                texto: String(fd.get('texto')),
+                link: String(fd.get('link') || '') || null,
+                data_publicacao: String(fd.get('data_publicacao') || hoje),
+                ativo: fd.get('ativo') === 'on',
+              });
+              form.reset();
+              setEditando(null);
+              await carregar();
+              aoAvisar(editando ? 'Notícia atualizada.' : 'Notícia publicada.');
+            } catch (err) {
+              aoErro(err instanceof Error ? err.message : 'Não foi possível publicar.');
+            } finally {
+              setSalvando(false);
+            }
+          }}
+        >
+          <div className="form-linha">
+            <Campo name="titulo" required rotulo="Título" defaultValue={editando?.titulo ?? ''} />
+            <Campo name="data_publicacao" type="date" rotulo="Data de publicação" defaultValue={editando?.data_publicacao ?? hoje} />
+          </div>
+          <div className="form-linha">
+            <div className="campo">
+              <label>Texto da notícia</label>
+              <textarea name="texto" required defaultValue={editando?.texto ?? ''} />
+            </div>
+          </div>
+          <div className="form-linha">
+            <Campo name="link" rotulo="Link (opcional — abre em “Saiba mais”)" placeholder="https://…" defaultValue={editando?.link ?? ''} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.95rem' }}>
+              <input type="checkbox" name="ativo" defaultChecked={editando?.ativo ?? true} /> Publicada
+            </label>
+          </div>
+          <div className="botoes">
+            {editando && (
+              <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar edição</Botao>
+            )}
+            <Botao disabled={salvando}>{salvando ? 'Publicando…' : (editando ? 'Salvar alterações' : 'Publicar notícia')}</Botao>
+          </div>
+        </form>
+      </Cartao>
+      <Cartao titulo="Notícias publicadas">
+        {lista.length === 0 ? (
+          <p>Nenhuma notícia publicada ainda.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Data</th><th>Título</th><th>Situação</th><th></th></tr>
+              </thead>
+              <tbody>
+                {lista.map((n) => (
+                  <tr key={n.id}>
+                    <td>{formatarData(n.data_publicacao)}</td>
+                    <td>{n.titulo}</td>
+                    <td>{n.ativo ? 'publicada' : 'oculta'}</td>
+                    <td>
+                      <button className="btn btn-fantasma-escuro" onClick={() => setEditando(n)}>Editar</button>{' '}
+                      <button className="btn btn-perigo" onClick={() => setExcluindo(n)}>Excluir</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+      {excluindo && (
+        <Modal titulo="Excluir notícia?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            A notícia <strong>{excluindo.titulo}</strong> será excluída do carrossel da
+            página inicial. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              disabled={apagando}
+              onClick={async () => {
+                const alvo = excluindo;
+                setApagando(true);
+                try {
+                  await deleteNoticia(alvo.id);
+                  setExcluindo(null);
+                  await carregar();
+                  aoAvisar('Notícia excluída com sucesso.');
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir notícia.');
                 } finally {
                   setApagando(false);
                 }

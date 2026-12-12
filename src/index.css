@@ -183,6 +183,25 @@ table.tabela th { color: var(--azul); background: #eef4fb; }
 .inicio-compacta .info h3 { margin: 0 0 2px; font-size: 0.95rem; }
 .inicio-compacta .info p { margin: 0; font-size: 0.85rem; }
 
+/* ---------- Carrossel de notícias da página inicial ---------- */
+.hero-com-noticias { display: flex; gap: 18px; align-items: stretch; text-align: left; }
+.hero-com-noticias .hero-identidade { flex: 1 1 42%; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+.carrossel-noticias { flex: 1 1 58%; background: var(--fundo); border: 1px solid var(--borda); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; min-height: 180px; }
+.carrossel-noticias h3 { color: var(--azul); margin: 0 0 8px; font-size: 1rem; }
+.carrossel-noticias .noticia-slide { flex: 1; }
+.carrossel-noticias .noticia-data { color: var(--muted); font-size: 0.8rem; margin: 0 0 4px; }
+.carrossel-noticias .noticia-titulo { font-weight: 700; font-size: 1.05rem; margin: 0 0 6px; color: var(--texto); }
+.carrossel-noticias .noticia-texto { margin: 0 0 8px; font-size: 0.92rem; white-space: pre-line; }
+.carrossel-noticias .noticia-slide a { color: var(--azul); font-weight: 700; font-size: 0.9rem; }
+.carrossel-controles { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.carrossel-controles > button { background: #fff; border: 1px solid var(--borda); border-radius: 50%; width: 28px; height: 28px; font-size: 1.1rem; line-height: 1; cursor: pointer; color: var(--azul); }
+.carrossel-pontos { display: flex; gap: 6px; }
+.carrossel-pontos button { width: 10px; height: 10px; border-radius: 50%; border: none; background: #c9d6e3; cursor: pointer; padding: 0; }
+.carrossel-pontos button.ativo { background: var(--azul); }
+@media (max-width: 700px) {
+  .hero-com-noticias { flex-direction: column; }
+}
+
 /* ---------- Carteirinha (vertical, tamanho de cartão de crédito: 54 x 86 mm) ---------- */
 .carteirinha {
   width: 54mm; height: 86mm;

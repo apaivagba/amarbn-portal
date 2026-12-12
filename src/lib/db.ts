@@ -689,6 +689,55 @@ export async function deleteComunicado(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/* ------------------------------ Notícias ------------------------------ */
+
+export interface Noticia {
+  id: string;
+  titulo: string;
+  texto: string;
+  link?: string | null;
+  data_publicacao: string;
+  ativo: boolean;
+  created_at?: string;
+}
+
+/** As 10 últimas notícias, mais recentes primeiro. Com `soAtivas`, só as
+ * publicadas (ativo) — é o que o carrossel da página inicial exibe. */
+export async function listNoticias(soAtivas = false): Promise<Noticia[]> {
+  const sb = requireSupabase();
+  let q = sb
+    .from('noticias')
+    .select('*')
+    .order('data_publicacao', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(10);
+  if (soAtivas) q = q.eq('ativo', true);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Noticia[];
+}
+
+export async function saveNoticia(dados: Partial<Noticia> & { id?: string }): Promise<void> {
+  const sb = requireSupabase();
+  if (dados.id) {
+    const { id, ...resto } = dados;
+    const { error } = await sb.from('noticias').update(resto).eq('id', id);
+    if (error) throw error;
+  } else {
+    const { error } = await sb.from('noticias').insert({
+      ...dados,
+      ativo: dados.ativo ?? true,
+    });
+    if (error) throw error;
+  }
+}
+
+export async function deleteNoticia(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.from('noticias').delete().eq('id', id);
+  if (error) throw error;
+}
+
 /* ----------------------------- Documentos ---------------------------- */
 
 export async function listDocumentos(): Promise<Documento[]> {
