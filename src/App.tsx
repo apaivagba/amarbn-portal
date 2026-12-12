@@ -12,8 +12,8 @@ export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'criar-ca
 
 export default function App() {
   const { sessao, carregando, sair } = useAuth();
-  // O aplicativo da Rádio Nordeste abre com ?area=radio: cai direto na
-  // área do colaborador, sem passar pela página inicial da AMARBN.
+  // Link direto para a área do colaborador (?area=radio): cai direto no
+  // login do colaborador, sem passar pela página inicial da AMARBN.
   const [tela, setTela] = useState<TelaPublica>(() =>
     new URLSearchParams(window.location.search).get('area') === 'radio'
       ? 'login-colaborador'

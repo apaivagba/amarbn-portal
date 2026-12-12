@@ -2,7 +2,6 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import { requireSupabase } from '../lib/supabase';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
-import { CartaoInstalarRadio } from '../components/instalar';
 import { listRadioProgramas, type RadioPrograma } from '../lib/db';
 import type { TelaPublica } from '../App';
 
@@ -23,10 +22,6 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [carregando, setCarregando] = useState(false);
   const [temAdmin, setTemAdmin] = useState(true);
   const [programas, setProgramas] = useState<RadioPrograma[]>([]);
-  // Veio do botão "Instalar" do aplicativo da rádio na página inicial?
-  const [veioInstalarRadio] = useState(
-    () => new URLSearchParams(window.location.search).get('instalar') !== null,
-  );
 
   useEffect(() => {
     if (tela !== 'login-admin') return;
@@ -66,7 +61,6 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
 
   return (
     <main className="pagina" style={{ maxWidth: 560 }}>
-      {tela === 'login-colaborador' && veioInstalarRadio && <CartaoInstalarRadio />}
       <Cartao titulo={TITULOS[tela]}>
         {erro && <Aviso tipo="erro" texto={erro} />}
         {ok && <Aviso tipo="sucesso" texto={ok} />}

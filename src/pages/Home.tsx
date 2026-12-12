@@ -3,7 +3,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { listNoticias, type Noticia } from '../lib/db';
 import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
-import { CartoesInstalarApps } from '../components/instalar';
+import { CartaoInstalarApp } from '../components/instalar';
 import type { TelaPublica } from '../App';
 
 /** Carrossel de notícias da página inicial: exibe as 10 últimas notícias
@@ -100,7 +100,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <CarrosselNoticias />
       </section>
 
-      <CartoesInstalarApps />
+      <CartaoInstalarApp />
 
       {!isSupabaseConfigured && (
         <Aviso

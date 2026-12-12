@@ -12,23 +12,6 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>AMARBN — Portal do Associado</title>
-    <script>
-      // Aplicativo da Rádio Nordeste: quando a página abre com ?area=radio,
-      // troca manifesto, título, cor e ícone para os da rádio ANTES de o
-      // navegador avaliar a instalação. Assim o celular instala um segundo
-      // aplicativo, com nome e ícone próprios, separado do aplicativo AMARBN.
-      if (new URLSearchParams(location.search).get('area') === 'radio') {
-        document.title = 'Rádio Nordeste FM 104,9 — Portal do Colaborador';
-        var manifesto = document.querySelector('link[rel="manifest"]');
-        if (manifesto) manifesto.href = '/manifest-radio.webmanifest';
-        var tema = document.querySelector('meta[name="theme-color"]');
-        if (tema) tema.content = '#F58220';
-        var iconeApple = document.querySelector('link[rel="apple-touch-icon"]');
-        if (iconeApple) iconeApple.href = '/icons/icon-radio-192.png';
-        var favicon = document.querySelector('link[rel="icon"]');
-        if (favicon) favicon.href = '/icons/icon-radio-192.png';
-      }
-    </script>
   </head>
   <body>
     <div id="root"></div>
