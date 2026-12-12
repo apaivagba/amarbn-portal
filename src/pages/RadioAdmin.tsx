@@ -586,7 +586,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const [salvando, setSalvando] = useState(false);
   const [apagando, setApagando] = useState(false);
   const [saldoInicial, setSaldoInicial] = useState(0);
-  const [modoExtrato, setModoExtrato] = useState<'detalhado' | 'valores'>('detalhado');
+  const [modoExtrato, setModoExtrato] = useState<'detalhado' | 'simplificado'>('detalhado');
   const [filtroTipo, setFiltroTipo] = useState<'todas' | 'entrada' | 'saida'>('todas');
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -773,53 +773,57 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         <div className="impressao">
           <div style={{ textAlign: 'center' }}>
             <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 240, width: '100%' }} />
-            <h2 style={{ margin: '8px 0 2px' }}>Extrato — Rádio Nordeste FM 104,9</h2>
+            <h2 style={{ margin: '8px 0 2px' }}>
+              {modoExtrato === 'simplificado'
+                ? 'Relatório simplificado — Rádio Nordeste FM 104,9'
+                : 'Extrato — Rádio Nordeste FM 104,9'}
+            </h2>
             <p style={{ margin: 0 }}>{competenciaLabel(mes)}</p>
           </div>
-          <p><b>Saldo inicial:</b> {brl(saldoInicial)}</p>
-          {lista.length === 0 ? (
-            <p>Sem lançamentos neste mês.</p>
-          ) : modoExtrato === 'detalhado' ? (
+          {modoExtrato === 'simplificado' ? (
+            /* Relatório simplificado: só os totais do mês, sem detalhar
+               nenhuma entrada ou saída. */
             <div className="tabela-wrap">
               <table className="tabela">
-                <thead>
-                  <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Referência</th><th>Tipo</th><th>Valor</th><th>Saldo</th></tr>
-                </thead>
                 <tbody>
-                  {extratoOrdenado.map((l) => (
-                    <tr key={l.id}>
-                      <td>{formatarData(l.data)}</td>
-                      <td>{l.descricao}</td>
-                      <td>{l.categoria || '—'}</td>
-                      <td>{l.referencia || '—'}</td>
-                      <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
-                      <td>{brl(l.valor)}</td>
-                      <td>{brl(saldosCorridos.get(l.id) ?? 0)}</td>
-                    </tr>
-                  ))}
+                  <tr><td>Saldo inicial</td><td>{brl(saldoInicial)}</td></tr>
+                  <tr><td>Total de entradas</td><td>{brl(totais.entradas)}</td></tr>
+                  <tr><td>Total de saídas</td><td>{brl(totais.saidas)}</td></tr>
+                  <tr><td><b>Saldo final</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="tabela-wrap">
-              <table className="tabela">
-                <thead>
-                  <tr><th>Data</th><th>Tipo</th><th>Valor</th></tr>
-                </thead>
-                <tbody>
-                  {extratoOrdenado.map((l) => (
-                    <tr key={l.id}>
-                      <td>{formatarData(l.data)}</td>
-                      <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
-                      <td>{brl(l.valor)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <p><b>Saldo inicial:</b> {brl(saldoInicial)}</p>
+              {lista.length === 0 ? (
+                <p>Sem lançamentos neste mês.</p>
+              ) : (
+                <div className="tabela-wrap">
+                  <table className="tabela">
+                    <thead>
+                      <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Referência</th><th>Tipo</th><th>Valor</th><th>Saldo</th></tr>
+                    </thead>
+                    <tbody>
+                      {extratoOrdenado.map((l) => (
+                        <tr key={l.id}>
+                          <td>{formatarData(l.data)}</td>
+                          <td>{l.descricao}</td>
+                          <td>{l.categoria || '—'}</td>
+                          <td>{l.referencia || '—'}</td>
+                          <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                          <td>{brl(l.valor)}</td>
+                          <td>{brl(saldosCorridos.get(l.id) ?? 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p><b>Entradas no mês:</b> {brl(totais.entradas)} • <b>Saídas no mês:</b> {brl(totais.saidas)}</p>
+              <p><b>Saldo final:</b> {brl(saldoFinal)}</p>
+            </>
           )}
-          <p><b>Entradas no mês:</b> {brl(totais.entradas)} • <b>Saídas no mês:</b> {brl(totais.saidas)}</p>
-          <p><b>Saldo final:</b> {brl(saldoFinal)}</p>
           <p style={{ fontSize: '0.85rem' }}>Emitido em {formatarData(new Date().toISOString().slice(0, 10))}</p>
         </div>
         <div className="acoes" style={{ marginTop: 12 }}>
@@ -834,11 +838,11 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           <Botao
             variante="secundario"
             onClick={() => {
-              setModoExtrato('valores');
+              setModoExtrato('simplificado');
               setTimeout(() => window.print(), 120);
             }}
           >
-            Imprimir só valores
+            Imprimir relatório simplificado
           </Botao>
         </div>
       </Cartao>

@@ -69,6 +69,77 @@ function CarrosselNoticias() {
   );
 }
 
+interface EventoInstalar extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+/** Cartão "Instalar aplicativo" da página inicial. No Android (Chrome), um
+ * toque no botão instala o aplicativo do portal no celular: ícone da AMARBN
+ * na tela inicial, abertura em tela cheia e sempre atualizado com o site
+ * (é o próprio site instalado, sem arquivo para baixar). No iPhone e em
+ * navegadores sem o botão automático, o clique mostra o passo a passo
+ * manual. O cartão some quando o portal já está aberto como aplicativo. */
+function InstalarApp() {
+  const [evento, setEvento] = useState<EventoInstalar | null>(null);
+  const [instalado, setInstalado] = useState(false);
+  const [mostrarPassos, setMostrarPassos] = useState(false);
+
+  const jaEhApp =
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as { standalone?: boolean }).standalone === true;
+  const ehIPhone = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  useEffect(() => {
+    const aoPoderInstalar = (e: Event) => {
+      e.preventDefault();
+      setEvento(e as EventoInstalar);
+    };
+    const aoInstalar = () => setInstalado(true);
+    window.addEventListener('beforeinstallprompt', aoPoderInstalar);
+    window.addEventListener('appinstalled', aoInstalar);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', aoPoderInstalar);
+      window.removeEventListener('appinstalled', aoInstalar);
+    };
+  }, []);
+
+  if (jaEhApp) return null;
+
+  async function instalar() {
+    if (evento) {
+      await evento.prompt();
+      const escolha = await evento.userChoice;
+      if (escolha.outcome === 'accepted') setInstalado(true);
+      setEvento(null);
+    } else {
+      setMostrarPassos((v) => !v);
+    }
+  }
+
+  return (
+    <div className="cartao instalar-app">
+      <img src="/icons/icon-192.png" alt="Ícone do aplicativo AMARBN" className="instalar-app-icone" />
+      <div className="instalar-app-texto">
+        <h3>Aplicativo AMARBN</h3>
+        <p>
+          {instalado
+            ? 'Aplicativo instalado! Procure o ícone da AMARBN na tela inicial do seu celular.'
+            : 'Instale o aplicativo da associação no seu celular e acesse o portal direto da tela inicial, sem precisar abrir o navegador.'}
+        </p>
+        {mostrarPassos && !instalado && (
+          <p className="instalar-app-passos">
+            {ehIPhone
+              ? 'No iPhone: toque no botão Compartilhar do Safari e depois em “Adicionar à Tela de Início”.'
+              : 'No Android: toque no menu do navegador (três pontinhos) e depois em “Instalar app” ou “Adicionar à tela inicial”.'}
+          </p>
+        )}
+      </div>
+      {!instalado && <Botao onClick={instalar}>Instalar aplicativo</Botao>}
+    </div>
+  );
+}
+
 const estiloBotoes: React.CSSProperties = {
   display: 'flex',
   gap: 10,
@@ -97,6 +168,8 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </div>
         <CarrosselNoticias />
       </section>
+
+      <InstalarApp />
 
       {!isSupabaseConfigured && (
         <Aviso

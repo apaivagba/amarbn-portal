@@ -1,6 +1,15 @@
 /* Service worker simples do Portal AMARBN (cache do app shell). */
-const CACHE = 'amarbn-portal-v1';
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/logo-amarbn.jpg', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'amarbn-portal-v2';
+const CORE = [
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/logo-amarbn.jpg',
+  '/logo-nordeste.png',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
