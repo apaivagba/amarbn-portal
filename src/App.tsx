@@ -8,11 +8,17 @@ import MemberArea from './pages/Member';
 import RadioArea from './pages/Radio';
 import Validate, { ValidateColaborador } from './pages/Validate';
 
-export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'primeiro-acesso' | 'esqueci-senha' | 'pre-cadastro' | 'login-colaborador' | 'primeiro-acesso-colaborador';
+export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador';
 
 export default function App() {
   const { sessao, carregando, sair } = useAuth();
-  const [tela, setTela] = useState<TelaPublica>('home');
+  // O aplicativo da Rádio Nordeste abre com ?area=radio: cai direto na
+  // área do colaborador, sem passar pela página inicial da AMARBN.
+  const [tela, setTela] = useState<TelaPublica>(() =>
+    new URLSearchParams(window.location.search).get('area') === 'radio'
+      ? 'login-colaborador'
+      : 'home',
+  );
   const [codigoValidacao, setCodigoValidacao] = useState<string | null>(null);
   const [codigoCracha, setCodigoCracha] = useState<string | null>(null);
   const [chaveArea, setChaveArea] = useState(0);

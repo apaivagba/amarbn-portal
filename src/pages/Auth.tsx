@@ -1,18 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import { requireSupabase } from '../lib/supabase';
-import { Botao, Campo, Cartao, Aviso } from '../components/ui';
+import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
+import { CartaoInstalarRadio } from '../components/instalar';
+import { listRadioProgramas, type RadioPrograma } from '../lib/db';
 import type { TelaPublica } from '../App';
 
 const TITULOS: Record<TelaPublica, string> = {
   home: '',
   'login-admin': 'Acesso da Diretoria',
   'login-associado': 'Área do Associado',
-  'primeiro-acesso': 'Primeiro Acesso do Associado',
+  'criar-cadastro': 'Criar cadastro',
   'esqueci-senha': 'Esqueci Minha Senha',
-  'pre-cadastro': 'Quero me associar — Pré-cadastro',
   'login-colaborador': 'Rádio Nordeste FM 104,9 — Área do Colaborador',
-  'primeiro-acesso-colaborador': 'Primeiro Acesso — Colaborador da Rádio',
+  'criar-cadastro-colaborador': 'Criar cadastro — Colaborador da Rádio',
 };
 
 export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: (t: TelaPublica) => void }) {
@@ -21,8 +22,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [ok, setOk] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [temAdmin, setTemAdmin] = useState(true);
-  const [etapaRecuperacao, setEtapaRecuperacao] = useState(false);
-  const [fotoPreCadastro, setFotoPreCadastro] = useState<File | null>(null);
+  const [programas, setProgramas] = useState<RadioPrograma[]>([]);
+  // Veio do botão "Instalar" do aplicativo da rádio na página inicial?
+  const [veioInstalarRadio] = useState(
+    () => new URLSearchParams(window.location.search).get('instalar') !== null,
+  );
 
   useEffect(() => {
     if (tela !== 'login-admin') return;
@@ -37,6 +41,13 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
         setTemAdmin(true);
       }
     })();
+  }, [tela]);
+
+  useEffect(() => {
+    if (tela !== 'criar-cadastro-colaborador') return;
+    listRadioProgramas(true)
+      .then(setProgramas)
+      .catch(() => setProgramas([]));
   }, [tela]);
 
   async function enviar(fn: () => Promise<void>, e: FormEvent) {
@@ -55,6 +66,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
 
   return (
     <main className="pagina" style={{ maxWidth: 560 }}>
+      {tela === 'login-colaborador' && veioInstalarRadio && <CartaoInstalarRadio />}
       <Cartao titulo={TITULOS[tela]}>
         {erro && <Aviso tipo="erro" texto={erro} />}
         {ok && <Aviso tipo="sucesso" texto={ok} />}
@@ -93,79 +105,45 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Ainda não tem senha?{' '}
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('primeiro-acesso'); }}>
-                Faça seu primeiro acesso
+              Ainda não tem cadastro?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>
+                Criar cadastro
               </a>
             </p>
           </form>
         )}
 
-        {tela === 'primeiro-acesso' && (
+        {tela === 'criar-cadastro' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.primeiroAcesso(
-                  String(fd.get('matricula')),
-                  String(fd.get('cpf')),
-                  String(fd.get('nascimento')),
-                  String(fd.get('senha')),
-                );
-                setOk('Senha criada com sucesso. Você já está logado.');
-              }, e)
-            }
-          >
-            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Informe os dados do seu cadastro para criar sua senha de acesso.
-            </p>
-            <Campo name="matricula" required rotulo="Número de matrícula" placeholder="0001" />
-            <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
-            <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
-            <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
-            <Botao disabled={carregando}>{carregando ? 'Validando…' : 'Criar minha senha'}</Botao>
-          </form>
-        )}
-
-        {tela === 'pre-cadastro' && (
-          <form
-            onSubmit={(e) =>
-              enviar(async () => {
-                const fd = new FormData(e.currentTarget);
-                await auth.preCadastrar({
+                await auth.criarCadastro({
                   nome: String(fd.get('nome')),
                   cpf: String(fd.get('cpf')),
                   telefone: String(fd.get('telefone')),
                   nascimento: String(fd.get('nascimento')),
-                  endereco: String(fd.get('endereco')),
-                  bairro: String(fd.get('bairro') || ''),
                   senha: String(fd.get('senha')),
-                  foto: fotoPreCadastro ?? undefined,
                 });
-                setOk('Pré-cadastro realizado com sucesso. Você já está logado na área do associado.');
+                setOk('Cadastro criado com sucesso. Você já está logado na área do associado.');
               }, e)
             }
           >
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Preencha os dados essenciais para se associar. Você poderá completar o restante do
-              cadastro depois, com a administração.
+              Preencha os dados essenciais e crie sua senha. O acesso é liberado na hora — vale
+              tanto para quem está se associando agora quanto para quem já é associado e ainda
+              não tem senha.
             </p>
             <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
-            <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(84) 99999-9999" />
+            <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
-            <Campo name="endereco" required rotulo="Endereço (rua e número)" />
-            <Campo name="bairro" rotulo="Bairro" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
-            <label className="campo">
-              <span>Fotografia</span>
-              <input type="file" accept="image/*" onChange={(e) => setFotoPreCadastro(e.target.files?.[0] ?? null)} />
-            </label>
-            <Botao disabled={carregando}>{carregando ? 'Cadastrando…' : 'Fazer meu pré-cadastro'}</Botao>
+            <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Já é associado e ainda não tem senha?{' '}
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('primeiro-acesso'); }}>
-                Faça seu primeiro acesso
+              Já tem cadastro e senha?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-associado'); }}>
+                Entrar na Área do Associado
               </a>
             </p>
           </form>
@@ -184,32 +162,35 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Acesso exclusivo dos colaboradores da Rádio Nordeste FM 104,9. Use o código informado
-              pela diretoria (ex.: R001) ou o seu CPF, e sua senha.
+              Acesso dos colaboradores da Rádio Nordeste FM 104,9. Use o seu código (ex.: R001)
+              ou o seu CPF, e sua senha.
             </p>
             <Campo name="codigoOuCpf" required rotulo="Código ou CPF" placeholder="R001 ou 000.000.000-00" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Ainda não tem senha?{' '}
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('primeiro-acesso-colaborador'); }}>
-                Faça seu primeiro acesso
+              Ainda não tem cadastro?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>
+                Criar cadastro
               </a>
             </p>
           </form>
         )}
 
-        {tela === 'primeiro-acesso-colaborador' && (
+        {tela === 'criar-cadastro-colaborador' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.primeiroAcessoColaborador(
-                  String(fd.get('codigo')),
-                  String(fd.get('cpf')),
-                  String(fd.get('senha')),
-                );
-                setOk('Senha criada com sucesso. Você já está logado.');
+                await auth.criarCadastroColaborador({
+                  nome: String(fd.get('nome')),
+                  cpf: String(fd.get('cpf')),
+                  telefone: String(fd.get('telefone')),
+                  programaId: String(fd.get('programa') || ''),
+                  cargo: String(fd.get('cargo') || ''),
+                  senha: String(fd.get('senha')),
+                });
+                setOk('Cadastro criado com sucesso. Você já está logado na área do colaborador.');
               }, e)
             }
           >
@@ -217,53 +198,57 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Informe seu código e CPF cadastrados para criar sua senha de acesso.
+              Preencha os dados essenciais, informe o programa do qual você participa e crie sua
+              senha. O acesso é liberado na hora.
             </p>
-            <Campo name="codigo" required rotulo="Código do colaborador" placeholder="R001" />
+            <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
+            <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
+            {programas.length > 0 ? (
+              <SelectCampo name="programa" required rotulo="Programa do qual participa">
+                <option value="">Selecione o programa…</option>
+                {programas.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nome}</option>
+                ))}
+              </SelectCampo>
+            ) : (
+              <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+                Nenhum programa cadastrado ainda — você pode informar o seu programa depois, com a diretoria.
+              </p>
+            )}
+            <Campo name="cargo" rotulo="Cargo (ex.: locutor, repórter, diretor)" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
-            <Botao disabled={carregando}>{carregando ? 'Validando…' : 'Criar minha senha'}</Botao>
+            <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
+            <p style={{ fontSize: '0.88rem' }}>
+              Já tem cadastro e senha?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-colaborador'); }}>
+                Entrar na Área do Colaborador
+              </a>
+            </p>
           </form>
         )}
 
-        {tela === 'esqueci-senha' && !etapaRecuperacao && (
+        {tela === 'esqueci-senha' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                const okValidacao = await auth.validarRecuperacao(
-                  String(fd.get('matricula')),
+                await auth.recuperarSenha(
                   String(fd.get('cpf')),
                   String(fd.get('nascimento')),
+                  String(fd.get('novaSenha')),
                 );
-                if (okValidacao) setEtapaRecuperacao(true);
+                setOk('Senha redefinida. Volte e faça login com a nova senha.');
               }, e)
             }
           >
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Para sua segurança, confirme sua identidade com os dados do cadastro.
+              Confirme seu CPF e sua data de nascimento e crie uma nova senha.
             </p>
-            <Campo name="matricula" required rotulo="Número de matrícula" placeholder="0001" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
-            <Botao disabled={carregando}>Validar meus dados</Botao>
-          </form>
-        )}
-
-        {tela === 'esqueci-senha' && etapaRecuperacao && (
-          <form
-            onSubmit={(e) =>
-              enviar(async () => {
-                const fd = new FormData(e.currentTarget);
-                await auth.redefinirSenhaAssociado(String(fd.get('matricula')), String(fd.get('novaSenha')));
-                setOk('Senha redefinida. Volte e faça login com a nova senha.');
-                setEtapaRecuperacao(false);
-              }, e)
-            }
-          >
-            <Campo name="matricula" required rotulo="Número de matrícula" placeholder="0001" />
             <Campo name="novaSenha" type="password" required minLength={6} rotulo="Nova senha (mín. 6 caracteres)" />
-            <Botao disabled={carregando}>Redefinir senha</Botao>
+            <Botao disabled={carregando}>{carregando ? 'Redefinindo…' : 'Redefinir senha'}</Botao>
           </form>
         )}
 

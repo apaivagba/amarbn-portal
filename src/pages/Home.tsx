@@ -3,6 +3,7 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { listNoticias, type Noticia } from '../lib/db';
 import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
+import { CartoesInstalarApps } from '../components/instalar';
 import type { TelaPublica } from '../App';
 
 /** Carrossel de notícias da página inicial: exibe as 10 últimas notícias
@@ -45,6 +46,7 @@ function CarrosselNoticias() {
             {atual.link && (
               <a href={atual.link} target="_blank" rel="noreferrer">Saiba mais</a>
             )}
+            {atual.autor && <p className="noticia-autor">Por {atual.autor}</p>}
           </div>
           {noticias.length > 1 && (
             <div className="carrossel-controles">
@@ -65,77 +67,6 @@ function CarrosselNoticias() {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-interface EventoInstalar extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
-/** Cartão "Instalar aplicativo" da página inicial. No Android (Chrome), um
- * toque no botão instala o aplicativo do portal no celular: ícone da AMARBN
- * na tela inicial, abertura em tela cheia e sempre atualizado com o site
- * (é o próprio site instalado, sem arquivo para baixar). No iPhone e em
- * navegadores sem o botão automático, o clique mostra o passo a passo
- * manual. O cartão some quando o portal já está aberto como aplicativo. */
-function InstalarApp() {
-  const [evento, setEvento] = useState<EventoInstalar | null>(null);
-  const [instalado, setInstalado] = useState(false);
-  const [mostrarPassos, setMostrarPassos] = useState(false);
-
-  const jaEhApp =
-    window.matchMedia('(display-mode: standalone)').matches ||
-    (window.navigator as { standalone?: boolean }).standalone === true;
-  const ehIPhone = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
-  useEffect(() => {
-    const aoPoderInstalar = (e: Event) => {
-      e.preventDefault();
-      setEvento(e as EventoInstalar);
-    };
-    const aoInstalar = () => setInstalado(true);
-    window.addEventListener('beforeinstallprompt', aoPoderInstalar);
-    window.addEventListener('appinstalled', aoInstalar);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', aoPoderInstalar);
-      window.removeEventListener('appinstalled', aoInstalar);
-    };
-  }, []);
-
-  if (jaEhApp) return null;
-
-  async function instalar() {
-    if (evento) {
-      await evento.prompt();
-      const escolha = await evento.userChoice;
-      if (escolha.outcome === 'accepted') setInstalado(true);
-      setEvento(null);
-    } else {
-      setMostrarPassos((v) => !v);
-    }
-  }
-
-  return (
-    <div className="cartao instalar-app">
-      <img src="/icons/icon-192.png" alt="Ícone do aplicativo AMARBN" className="instalar-app-icone" />
-      <div className="instalar-app-texto">
-        <h3>Aplicativo AMARBN</h3>
-        <p>
-          {instalado
-            ? 'Aplicativo instalado! Procure o ícone da AMARBN na tela inicial do seu celular.'
-            : 'Instale o aplicativo da associação no seu celular e acesse o portal direto da tela inicial, sem precisar abrir o navegador.'}
-        </p>
-        {mostrarPassos && !instalado && (
-          <p className="instalar-app-passos">
-            {ehIPhone
-              ? 'No iPhone: toque no botão Compartilhar do Safari e depois em “Adicionar à Tela de Início”.'
-              : 'No Android: toque no menu do navegador (três pontinhos) e depois em “Instalar app” ou “Adicionar à tela inicial”.'}
-          </p>
-        )}
-      </div>
-      {!instalado && <Botao onClick={instalar}>Instalar aplicativo</Botao>}
     </div>
   );
 }
@@ -169,7 +100,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <CarrosselNoticias />
       </section>
 
-      <InstalarApp />
+      <CartoesInstalarApps />
 
       {!isSupabaseConfigured && (
         <Aviso
@@ -189,11 +120,8 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao variante="secundario" onClick={() => irPara('login-associado')}>
               Área do Associado
             </Botao>
-            <Botao variante="secundario" onClick={() => irPara('pre-cadastro')}>
-              Quero me associar
-            </Botao>
-            <Botao variante="secundario" onClick={() => irPara('primeiro-acesso')}>
-              Primeiro Acesso
+            <Botao onClick={() => irPara('criar-cadastro')}>
+              Criar cadastro
             </Botao>
             <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha')}>
               Esqueci minha senha
@@ -216,8 +144,8 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao variante="secundario" onClick={() => irPara('login-colaborador')}>
               Acesso do Colaborador
             </Botao>
-            <Botao variante="secundario" onClick={() => irPara('primeiro-acesso-colaborador')}>
-              Primeiro Acesso do Colaborador
+            <Botao onClick={() => irPara('criar-cadastro-colaborador')}>
+              Criar cadastro
             </Botao>
             <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
           </div>

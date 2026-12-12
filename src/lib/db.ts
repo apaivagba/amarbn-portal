@@ -698,6 +698,10 @@ export interface Noticia {
   link?: string | null;
   data_publicacao: string;
   ativo: boolean;
+  /** Primeiro nome de quem publicou (exibido no carrossel). */
+  autor?: string | null;
+  /** Matrícula do associado ou código do colaborador que publicou. */
+  autor_ref?: string | null;
   created_at?: string;
 }
 
@@ -736,6 +740,21 @@ export async function deleteNoticia(id: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.from('noticias').delete().eq('id', id);
   if (error) throw error;
+}
+
+/** Notícias enviadas por uma pessoa (associado ou colaborador), para ela
+ * ver, editar e excluir as próprias publicações. */
+export async function listNoticiasDoAutor(autorRef: string): Promise<Noticia[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('noticias')
+    .select('*')
+    .eq('autor_ref', autorRef)
+    .order('data_publicacao', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (error) throw error;
+  return (data ?? []) as Noticia[];
 }
 
 /* ----------------------------- Documentos ---------------------------- */

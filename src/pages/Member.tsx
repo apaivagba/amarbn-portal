@@ -14,10 +14,11 @@ import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf, gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
+import { EnviarNoticia } from '../components/EnviarNoticia';
 
 type Aba =
   | 'painel' | 'cadastro' | 'mensalidades' | 'carne' | 'pagar' | 'historico'
-  | 'recibos' | 'carteirinha' | 'documentos' | 'comunicados' | 'senha';
+  | 'recibos' | 'carteirinha' | 'documentos' | 'comunicados' | 'noticias' | 'senha';
 
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -30,6 +31,7 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'carteirinha', rotulo: 'Minha carteirinha digital' },
   { id: 'documentos', rotulo: 'Documentos' },
   { id: 'comunicados', rotulo: 'Comunicados' },
+  { id: 'noticias', rotulo: 'Enviar notícia' },
   { id: 'senha', rotulo: 'Alterar senha' },
 ];
 
@@ -263,6 +265,13 @@ export default function MemberArea() {
             </Cartao>
           ))}
         </div>
+      )}
+
+      {aba === 'noticias' && (
+        <EnviarNoticia
+          nome={associado?.nome ?? sessao?.nome ?? ''}
+          autorRef={`associado:${sessao?.matricula ?? ''}`}
+        />
       )}
 
       {aba === 'senha' && (

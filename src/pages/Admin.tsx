@@ -1283,6 +1283,7 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                 link: String(fd.get('link') || '') || null,
                 data_publicacao: String(fd.get('data_publicacao') || hoje),
                 ativo: fd.get('ativo') === 'on',
+                ...(editando ? {} : { autor: 'Diretoria', autor_ref: 'diretoria' }),
               });
               form.reset();
               setEditando(null);
@@ -1333,6 +1334,7 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                   <tr key={n.id}>
                     <td>{formatarData(n.data_publicacao)}</td>
                     <td>{n.titulo}</td>
+                    <td>{n.autor || '—'}</td>
                     <td>{n.ativo ? 'publicada' : 'oculta'}</td>
                     <td>
                       <button className="btn btn-fantasma-escuro" onClick={() => setEditando(n)}>Editar</button>{' '}

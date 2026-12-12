@@ -12,6 +12,7 @@ import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
+import { EnviarNoticia } from '../components/EnviarNoticia';
 
 export default function RadioArea() {
   const { sessao, sair } = useAuth();
@@ -278,6 +279,10 @@ export default function RadioArea() {
             colaborador={colaborador}
             config={config}
           />
+
+          <div style={{ marginTop: 14 }}>
+            <EnviarNoticia nome={colaborador.nome} autorRef={`colaborador:${colaborador.codigo}`} />
+          </div>
 
           <Cartao titulo="Alterar senha">
             <AlterarSenhaColaborador />
