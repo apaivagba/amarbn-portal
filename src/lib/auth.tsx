@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { gerarMensalidadesDoCadastro, getTodasConfigs, proximaMatricula, saveAssociado, saveRadioColaborador } from './db';
+import { gerarMensalidadesDoCadastro, getTodasConfigs, proximaMatricula, responsavelDoPrograma, saveAssociado, saveRadioColaborador } from './db';
 import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
@@ -442,6 +442,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }[] | null) ?? []
     ).find((c) => somenteDigitos(c.cpf) === cpfDigitos);
 
+    // Valor do programa é um só: se já há responsável, não duplica.
+    let valorPrograma = dados.valorMensal || 0;
+    if (valorPrograma > 0 && dados.programaId) {
+      const responsavel = await responsavelDoPrograma(dados.programaId, existente?.id);
+      if (responsavel) valorPrograma = 0;
+    }
+
     let colaborador: { id: string; codigo: string; nome: string };
     if (existente) {
       const { data: usuarioExistente } = await sb
@@ -458,7 +465,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
         programa_id: dados.programaId || existente.programa_id || null,
-        valor_mensalidade: dados.valorMensal || undefined,
+        valor_mensalidade: valorPrograma || undefined,
         dia_vencimento: dados.diaVencimento || undefined,
         cargo: existente.cargo || dados.cargo.trim() || 'Radialista',
         situacao: 'ativo',
@@ -470,7 +477,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         telefone: dados.telefone.trim(),
         whatsapp: dados.telefone.trim(),
         programa_id: dados.programaId || null,
-        valor_mensalidade: dados.valorMensal || 0,
+        valor_mensalidade: valorPrograma,
         dia_vencimento: dados.diaVencimento || 10,
         cargo: dados.cargo.trim() || 'Radialista',
         situacao: 'ativo',

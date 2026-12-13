@@ -1037,6 +1037,93 @@ export async function proximaCodigoColaborador(): Promise<string> {
   return `R${String(numero + 1).padStart(3, '0')}`;
 }
 
+/** Responsável pelo pagamento de um programa: o colaborador com valor
+ * mensal maior que zero. O valor é UM SÓ por programa, independente de
+ * quantos colaboradores participam (regra de Alex, 13/12/2026). */
+export async function responsavelDoPrograma(
+  programaId: string,
+  excetoId?: string,
+): Promise<RadioColaborador | null> {
+  const sb = requireSupabase();
+  const { data } = await sb
+    .from('radio_colaboradores')
+    .select('*')
+    .eq('programa_id', programaId)
+    .gt('valor_mensalidade', 0);
+  const lista = ((data ?? []) as RadioColaborador[]).filter((c) => c.id !== excetoId);
+  return lista[0] ?? null;
+}
+
+/** Gera as mensalidades do responsável do mês atual até dezembro do ano
+ * corrente: a primeira vence no fim do mês atual e as demais no dia de
+ * vencimento. Sem duplicar competência. */
+export async function gerarMensalidadesProgramaRadio(colaborador: RadioColaborador): Promise<void> {
+  if (!colaborador.valor_mensalidade || colaborador.valor_mensalidade <= 0) return;
+  const sb = requireSupabase();
+  const hoje = new Date();
+  const ano = hoje.getFullYear();
+  const dia = Math.min(colaborador.dia_vencimento || 10, 28);
+  const linhas = [];
+  for (let mes = hoje.getMonth() + 1; mes <= 12; mes++) {
+    const competencia = `${ano}-${String(mes).padStart(2, '0')}`;
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    const vencimento = mes === hoje.getMonth() + 1
+      ? `${competencia}-${String(ultimoDia).padStart(2, '0')}`
+      : `${competencia}-${String(dia).padStart(2, '0')}`;
+    linhas.push({
+      colaborador_id: colaborador.id,
+      competencia,
+      vencimento,
+      valor: colaborador.valor_mensalidade,
+      situacao: 'pendente',
+    });
+  }
+  await sb.from('radio_mensalidades').upsert(linhas, {
+    onConflict: 'colaborador_id,competencia',
+    ignoreDuplicates: true,
+  });
+}
+
+/** Virou o ano: gera o ano inteiro (janeiro a dezembro) para cada
+ * responsável de programa que já vinha do ano anterior. Chamado ao abrir
+ * a área da rádio/diretoria; sem duplicar competência. */
+export async function garantirMensalidadesAnoRadio(): Promise<void> {
+  const sb = requireSupabase();
+  const ano = new Date().getFullYear();
+  const { data } = await sb
+    .from('radio_colaboradores')
+    .select('*')
+    .gt('valor_mensalidade', 0)
+    .eq('situacao', 'ativo');
+  for (const c of ((data ?? []) as RadioColaborador[])) {
+    const { data: anteriores } = await sb
+      .from('radio_mensalidades')
+      .select('id')
+      .eq('colaborador_id', c.id)
+      .like('competencia', `${ano - 1}-%`)
+      .limit(1);
+    const veioDoAnoAnterior =
+      (anteriores?.length ?? 0) > 0 ||
+      (c.data_inicio ? Number(c.data_inicio.slice(0, 4)) < ano : false);
+    if (!veioDoAnoAnterior) continue;
+    const dia = Math.min(c.dia_vencimento || 10, 28);
+    const linhas = Array.from({ length: 12 }, (_, i) => {
+      const competencia = `${ano}-${String(i + 1).padStart(2, '0')}`;
+      return {
+        colaborador_id: c.id,
+        competencia,
+        vencimento: `${competencia}-${String(dia).padStart(2, '0')}`,
+        valor: c.valor_mensalidade,
+        situacao: 'pendente',
+      };
+    });
+    await sb.from('radio_mensalidades').upsert(linhas, {
+      onConflict: 'colaborador_id,competencia',
+      ignoreDuplicates: true,
+    });
+  }
+}
+
 export async function saveRadioColaborador(
   dados: Partial<RadioColaborador> & { id?: string },
 ): Promise<RadioColaborador> {
@@ -1051,17 +1138,32 @@ export async function saveRadioColaborador(
     ));
     if (duplicado) throw new Error('Já existe um colaborador com este CPF.');
   }
+  // Um valor só por programa: se outro colaborador já é o responsável pelo
+  // pagamento deste programa, este cadastro não duplica o valor.
+  if (payload.programa_id && (payload.valor_mensalidade ?? 0) > 0) {
+    const responsavel = await responsavelDoPrograma(payload.programa_id, payload.id);
+    if (responsavel) {
+      throw new Error(
+        `Este programa já tem um responsável pelo pagamento (${responsavel.nome}). O valor é um só para o programa inteiro.`,
+      );
+    }
+  }
+  let salvo: RadioColaborador;
   if (!payload.id) {
     payload.codigo = payload.codigo || (await proximaCodigoColaborador());
     const { data, error } = await sb.from('radio_colaboradores').insert(payload).select().single();
     if (error) throw error;
-    return data as RadioColaborador;
+    salvo = data as RadioColaborador;
+  } else {
+    const id = payload.id;
+    delete payload.id;
+    const { data, error } = await sb.from('radio_colaboradores').update(payload).eq('id', id).select().single();
+    if (error) throw error;
+    salvo = data as RadioColaborador;
   }
-  const id = payload.id;
-  delete payload.id;
-  const { data, error } = await sb.from('radio_colaboradores').update(payload).eq('id', id).select().single();
-  if (error) throw error;
-  return data as RadioColaborador;
+  // Responsável com valor: gera do mês atual até dezembro (sem duplicar).
+  try { await gerarMensalidadesProgramaRadio(salvo); } catch { /* cadastro não falha por isso */ }
+  return salvo;
 }
 
 /** Exclui o colaborador da rádio e todo o seu histórico. O usuário de login
