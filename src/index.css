@@ -544,3 +544,37 @@ body { background: linear-gradient(180deg, #eef5ff 0%, #f7faf3 45%, #fff7ee 100%
 }
 @keyframes surgir { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .pagina > * { animation: surgir .45s ease both; }
+.portal-assinatura-materia { font-weight: 700; color: var(--azul); font-size: .85rem; margin: 8px 0 2px; }
+
+/* ---------- Responsivo smartphone (v38) ---------- */
+img { max-width: 100%; }
+html, body { overflow-x: hidden; }
+@media (max-width: 640px) {
+  .pagina { padding: 12px 10px 40px; }
+  .inicio-compacta.pagina { padding: 10px 10px 16px; }
+  .inicio-compacta .hero h2 { font-size: 1.35rem; }
+  .inicio-compacta .hero .logo-caixa img { max-width: 170px; }
+  .grade-2, .grade-3, .grade-4, .portal-grade { grid-template-columns: 1fr !important; }
+  .paineis-inicio .grade { grid-template-columns: 1fr !important; }
+  .painel { padding: 14px 12px; }
+  .painel .logo-painel { height: 48px; }
+  .noticia-imagem { height: 160px; }
+  .noticia-imagem.grande { height: 190px; }
+  .carrossel-noticias .noticia-imagem { height: 150px; }
+  .portal-slide-item h3 { font-size: 1.25rem; }
+  .portal-cabecalho img { max-width: 200px; }
+  .btn { min-height: 44px; }
+  .campo input, .campo select, .campo textarea { font-size: 16px; min-height: 44px; }
+  .menu-lateral .btn { flex: 1 1 auto; }
+  .cabecalho-radio img { height: 34px; }
+  .radio-tela strong { font-size: .78rem; }
+  .radio-tela small { font-size: .7rem; }
+  .mini-player-volume { display: none; }
+  .noticia-completa { margin: 10px; padding: 16px; max-height: 92dvh; overflow-y: auto; }
+  table.tabela { font-size: .82rem; }
+  .instalar-app-topo { flex-direction: column; text-align: center; }
+}
+@media (max-width: 380px) {
+  .radio-tela small { display: none; }
+  .inicio-compacta .hero h2 { font-size: 1.2rem; }
+}

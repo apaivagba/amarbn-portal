@@ -124,6 +124,27 @@ function ControlesRadio() {
     return () => clearInterval(t);
   }, []);
 
+  // Compatibilidade com o carro e a tela de bloqueio: nome do programa,
+  // logomarca e controles de play/pausa no painel do carro (Bluetooth),
+  // na tela de bloqueio e nos fones — via Media Session.
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: noAr.atual ? noAr.atual.programa : 'Rádio Nordeste FM 104,9 ao vivo',
+      artist: 'Rádio Nordeste FM 104,9 — Guarabira/PB',
+      album: 'AMARBN — Portal do Associado',
+      artwork: [
+        { src: '/logo-nordeste.png', sizes: '512x512', type: 'image/png' },
+        { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+      ],
+    });
+    navigator.mediaSession.playbackState = tocando ? 'playing' : 'paused';
+    navigator.mediaSession.setActionHandler('play', () => { tocar(); });
+    navigator.mediaSession.setActionHandler('pause', () => { pausar(); });
+    navigator.mediaSession.setActionHandler('stop', () => { pausar(); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noAr, tocando]);
+
   async function tocar() {
     const audio = audioRef.current;
     if (!audio) return;
