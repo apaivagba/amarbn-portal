@@ -8,7 +8,8 @@
 
 export const NIVEIS_ACESSO = [
   { valor: 'admin', rotulo: 'Diretoria — gestão geral, SEM financeiro e SEM relatórios' },
-  { valor: 'financeiro', rotulo: 'Só financeiro — mensalidades, pagamentos e recibos, com edição' },
+  { valor: 'financeiro', rotulo: 'Financeiro da AMARBN — mensalidades, pagamentos e recibos (sem acesso ao financeiro da rádio)' },
+  { valor: 'financeiro_radio', rotulo: 'Financeiro da Rádio — financeiro, pagamentos e prestação de contas da rádio (sem acesso ao financeiro da AMARBN)' },
   { valor: 'cadastro', rotulo: 'Só cadastro — associados, com edição' },
   { valor: 'relatorio_simples', rotulo: 'Só relatório simples — associados, mensalidades e inadimplência' },
   { valor: 'relatorio_completo', rotulo: 'Relatório completo — todos os relatórios e declarações' },
@@ -27,6 +28,13 @@ export function podeVerFinanceiro(nivel: string | null | undefined): boolean {
   return nivel === 'master' || nivel === 'financeiro';
 }
 
+/** Acesso ao financeiro da RÁDIO (separado do da AMARBN, regra de Alex em
+ * 13/12/2026): só master ou quem ele liberou com 'financeiro_radio'. Quem
+ * entra pela diretoria da AMARBN não vê o financeiro da rádio, e vice-versa. */
+export function podeVerFinanceiroRadio(nivel: string | null | undefined): boolean {
+  return nivel === 'master' || nivel === 'financeiro_radio';
+}
+
 /** Acesso aos relatórios e prestação de contas: só master ou quem Alex
  * liberou com nível de relatório. */
 export function podeVerRelatorios(nivel: string | null | undefined): boolean {
@@ -43,12 +51,16 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       // para ela, salvo liberação expressa de Alex mudando o nível.
       return ['painel', 'associados', 'comunicados', 'noticias', 'documentos', 'configuracoes', 'logs', 'radio'].includes(aba);
     case 'financeiro':
-      return ['painel', 'mensalidades', 'pagamentos', 'recibos', 'radio'].includes(aba);
+      // Financeiro da AMARBN apenas: sem aba da rádio.
+      return ['painel', 'mensalidades', 'pagamentos', 'recibos'].includes(aba);
+    case 'financeiro_radio':
+      // Financeiro da rádio apenas: entra direto na área da Rádio Nordeste.
+      return ['radio'].includes(aba);
     case 'cadastro':
       return ['painel', 'associados'].includes(aba);
     case 'relatorio_simples':
     case 'relatorio_completo':
-      return ['painel', 'relatorios', 'radio'].includes(aba);
+      return ['painel', 'relatorios'].includes(aba);
     case 'leitura':
       return ['painel', 'associados'].includes(aba);
     default:
@@ -60,7 +72,7 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
 /** Pode editar dados (cadastrar, alterar, excluir, registrar). Leitura,
  * relatórios e nível indefinido não editam. */
 export function podeEditarDados(nivel: string | null | undefined): boolean {
-  return nivel === 'master' || nivel === 'admin' || nivel === 'financeiro' || nivel === 'cadastro';
+  return nivel === 'master' || nivel === 'admin' || nivel === 'financeiro' || nivel === 'financeiro_radio' || nivel === 'cadastro';
 }
 
 /** Vê todos os tipos de relatório e a declaração de adimplência. */
