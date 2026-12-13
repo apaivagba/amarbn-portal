@@ -274,6 +274,20 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       </div>
 
       <AjudeAssociacao />
+
+      <footer className="redes-radio">
+        <p>Siga a Rádio Nordeste FM 104,9</p>
+        <div className="redes-radio-links">
+          <a href="https://www.instagram.com/radionordestefm104.9/" target="_blank" rel="noreferrer" aria-label="Instagram da Rádio Nordeste FM">
+            <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><defs><linearGradient id="ig-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#feda75"/><stop offset=".5" stopColor="#d62976"/><stop offset="1" stopColor="#4f5bd5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#ig-grad)"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="#fff" strokeWidth="1.8"/><circle cx="17.4" cy="6.6" r="1.3" fill="#fff"/></svg>
+            <span>@radionordestefm104.9</span>
+          </a>
+          <a href="https://www.youtube.com/@radionordestefm104.9" target="_blank" rel="noreferrer" aria-label="YouTube da Rádio Nordeste FM">
+            <svg viewBox="0 0 24 24" width="38" height="34" aria-hidden="true"><rect x="1.5" y="4.5" width="21" height="15" rx="4" fill="#ff0000"/><path d="M10 8.8v6.4L15.6 12z" fill="#fff"/></svg>
+            <span>Rádio Nordeste FM no YouTube</span>
+          </a>
+        </div>
+      </footer>
     </main>
   );
 }
