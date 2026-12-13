@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
 import { getTodasConfigs, proximaMatricula, saveAssociado, saveRadioColaborador } from './db';
+import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
 
@@ -104,6 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const usuario = await buscarUsuario(email.trim().toLowerCase(), 'admin');
     if (!usuario) throw new Error('Acesso da diretoria não encontrado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
+    if (!podeEntrarPor(usuario.nivel, origem)) {
+      throw new Error(
+        origem === 'radio'
+          ? 'Este cadastro é da diretoria da AMARBN e não tem acesso à área da rádio.'
+          : 'Este cadastro é da diretoria da rádio e não tem acesso à área da AMARBN.',
+      );
+    }
     guardar({
       usuarioId: usuario.id,
       nome: usuario.nome,
