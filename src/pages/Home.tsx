@@ -13,7 +13,7 @@ import { ImagemNoticia, textoSemImagem } from './Noticias';
  * compacto, exibindo as 10 últimas notícias publicadas e alternando
  * sozinha a cada 6 segundos. Dá para passar manualmente com as setas ou
  * com os pontos. */
-function CarrosselNoticias() {
+function CarrosselNoticias({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   const [noticias, setNoticias] = useState<Noticia[]>([]);
   const [indice, setIndice] = useState(0);
   const [carregando, setCarregando] = useState(true);
@@ -73,8 +73,8 @@ function CarrosselNoticias() {
           className="noticia-slide noticia-clicavel"
           role="button"
           tabIndex={0}
-          onClick={() => setAberta(indice)}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(indice); }}
+          onClick={() => irPara('noticias')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') irPara('noticias'); }}
           aria-label={`Ler notícia completa: ${atual.titulo}`}
         >
           <ImagemNoticia noticia={atual} />
@@ -211,7 +211,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       </section>
 
       {/* Notícias em faixa compacta, em toda a largura da página */}
-      <CarrosselNoticias />
+      <CarrosselNoticias irPara={irPara} />
 
       {/* Destaque: Portal de Notícias da Rádio Nordeste FM */}
       <section className="portal-destaque-inicio" aria-label="Portal de Notícias da Rádio Nordeste FM">
