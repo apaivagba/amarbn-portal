@@ -202,6 +202,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                 </p>
                 <h3>{destaque.titulo}</h3>
                 {textoSemImagem(destaque) && <p className="portal-slide-resumo">{textoSemImagem(destaque)}</p>}
+                <p className="portal-assinatura-materia">Alex Paiva — Rádio Nordeste FM 104,9</p>
                 <p className="noticia-ler">Ler notícia completa ›</p>
               </article>
               {slides.length > 1 && (
@@ -245,6 +246,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                     </p>
                     <h4>{n.titulo}</h4>
                     {textoSemImagem(n) && <p className="portal-resumo">{textoSemImagem(n)}</p>}
+                    <p className="portal-assinatura-materia">Alex Paiva — Rádio Nordeste FM 104,9</p>
                     <p className="noticia-ler">Ler notícia completa ›</p>
                   </article>
                 ))}
@@ -292,7 +294,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                 </a>
               </p>
             )}
-            <p className="portal-assinatura">Rádio Nordeste FM 104,9 — Portal de Notícias</p>
+            <p className="portal-assinatura">Alex Paiva — Rádio Nordeste FM 104,9<br />@eu_alexpaiva</p>
           </article>
         </div>
       )}
