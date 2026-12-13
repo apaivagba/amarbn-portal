@@ -199,7 +199,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <span className="logo-caixa">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" />
         </span>
-        <h2>AMARBN</h2>
         <p className="sub">
           Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB
         </p>
