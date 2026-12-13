@@ -5,6 +5,7 @@ import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
 import { CartaoInstalarApp } from '../components/instalar';
 import type { TelaPublica } from '../App';
+import { ImagemNoticia, textoSemImagem } from './Noticias';
 
 /** Faixa de notícias da página inicial: ocupa toda a largura, em tamanho
  * compacto, exibindo as 10 últimas notícias publicadas e alternando
@@ -74,11 +75,12 @@ function CarrosselNoticias() {
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(indice); }}
           aria-label={`Ler notícia completa: ${atual.titulo}`}
         >
+          <ImagemNoticia noticia={atual} />
           <p className="noticia-titulo">
             <span className="noticia-data">{formatarData(atual.data_publicacao)}</span>
             {atual.titulo}
           </p>
-          {atual.texto && <p className="noticia-texto">{atual.texto}</p>}
+          {textoSemImagem(atual) && <p className="noticia-texto">{textoSemImagem(atual)}</p>}
           <p className="noticia-rodape">
             {atual.autor && <span>Por {atual.autor}</span>}
             <span className="noticia-ler">Ler notícia completa ›</span>
@@ -107,8 +109,9 @@ function CarrosselNoticias() {
               {noticias[aberta].autor && <> • Por {noticias[aberta].autor}</>}
             </p>
             <h3>{noticias[aberta].titulo}</h3>
-            {noticias[aberta].texto && (
-              <div className="noticia-completa-texto">{noticias[aberta].texto}</div>
+            <ImagemNoticia noticia={noticias[aberta]} grande />
+            {textoSemImagem(noticias[aberta]) && (
+              <div className="noticia-completa-texto">{textoSemImagem(noticias[aberta])}</div>
             )}
             {noticias[aberta].link && (
               <p className="noticia-completa-fonte">

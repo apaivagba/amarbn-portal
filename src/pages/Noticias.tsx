@@ -36,6 +36,40 @@ const PALAVRAS: Record<string, string[]> = {
 
 /** Categoria da notícia: usa a gravada, se houver; senão, deduz do título
  * e do texto (as notícias antigas não têm categoria gravada). */
+/** Imagem da matéria: campo imagem_url (quando existir) ou marcador
+ * [img:URL] no início do texto, gravado pela publicação automática a
+ * partir da foto oficial da fonte. */
+export function imagemDaNoticia(n: Noticia): string | null {
+  const direta = (n as { imagem_url?: string | null }).imagem_url;
+  if (direta) return direta;
+  const m = (n.texto ?? '').match(/^\[img:(https?:\/\/[^\]]+)\]/);
+  return m ? m[1] : null;
+}
+export function textoSemImagem(n: Noticia): string {
+  return (n.texto ?? '').replace(/^\[img:https?:\/\/[^\]]+\]\s*/, '');
+}
+const ICONE_CATEGORIA: Record<string, string> = {
+  Cidade: '🏙️', Saúde: '🩺', Educação: '🎓', Social: '🤝', Agricultura: '🌱',
+  'Empregos e Concursos': '💼', Tecnologia: '💻', Esporte: '⚽', Cultura: '🎭',
+  Economia: '📈', Policial: '🚔', AMARBN: '🏠', Geral: '📰',
+};
+export function ImagemNoticia({ noticia, grande }: { noticia: Noticia; grande?: boolean }) {
+  const img = imagemDaNoticia(noticia);
+  const categoria = categoriaDaNoticia(noticia);
+  if (img) {
+    return (
+      <span className={`noticia-imagem ${grande ? 'grande' : ''}`}>
+        <img src={img} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+      </span>
+    );
+  }
+  return (
+    <span className={`noticia-imagem sem-foto ${grande ? 'grande' : ''}`} aria-hidden="true">
+      <span className="noticia-imagem-icone">{ICONE_CATEGORIA[categoria] ?? '📰'}</span>
+    </span>
+  );
+}
+
 export function categoriaDaNoticia(n: Noticia): string {
   if (n.categoria && (CATEGORIAS_NOTICIA as readonly string[]).includes(n.categoria)) {
     return n.categoria;
@@ -160,13 +194,14 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                 onClick={() => setAberta(destaque)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(destaque); }}
               >
+                <ImagemNoticia noticia={destaque} grande />
                 <p className="portal-etiquetas">
                   <span className="portal-selo">{categoriaDaNoticia(destaque)}</span>
                   <span>{formatarData(destaque.data_publicacao)}</span>
                   {destaque.autor && <span>Por {destaque.autor}</span>}
                 </p>
                 <h3>{destaque.titulo}</h3>
-                {destaque.texto && <p className="portal-slide-resumo">{destaque.texto}</p>}
+                {textoSemImagem(destaque) && <p className="portal-slide-resumo">{textoSemImagem(destaque)}</p>}
                 <p className="noticia-ler">Ler notícia completa ›</p>
               </article>
               {slides.length > 1 && (
@@ -203,12 +238,13 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                     onClick={() => setAberta(n)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(n); }}
                   >
+                    <ImagemNoticia noticia={n} />
                     <p className="portal-etiquetas">
                       <span>{formatarData(n.data_publicacao)}</span>
                       {n.autor && <span>Por {n.autor}</span>}
                     </p>
                     <h4>{n.titulo}</h4>
-                    {n.texto && <p className="portal-resumo">{n.texto}</p>}
+                    {textoSemImagem(n) && <p className="portal-resumo">{textoSemImagem(n)}</p>}
                     <p className="noticia-ler">Ler notícia completa ›</p>
                   </article>
                 ))}
@@ -247,7 +283,8 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
               {aberta.autor && <span>Por {aberta.autor}</span>}
             </p>
             <h3>{aberta.titulo}</h3>
-            {aberta.texto && <div className="noticia-completa-texto">{aberta.texto}</div>}
+            <ImagemNoticia noticia={aberta} grande />
+            {textoSemImagem(aberta) && <div className="noticia-completa-texto">{textoSemImagem(aberta)}</div>}
             {aberta.link && (
               <p className="noticia-completa-fonte">
                 <a href={aberta.link} target="_blank" rel="noreferrer">
