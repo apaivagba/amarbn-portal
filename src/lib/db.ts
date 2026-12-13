@@ -702,6 +702,9 @@ export interface Noticia {
   autor?: string | null;
   /** Matrícula do associado ou código do colaborador que publicou. */
   autor_ref?: string | null;
+  /** Categoria no Portal de Notícias da rádio (opcional; sem ela, o
+   * portal deduz a categoria do título e do texto). */
+  categoria?: string | null;
   created_at?: string;
 }
 
@@ -717,6 +720,21 @@ export async function listNoticias(soAtivas = false): Promise<Noticia[]> {
     .limit(10);
   if (soAtivas) q = q.eq('ativo', true);
   const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Noticia[];
+}
+
+/** Todas as notícias publicadas (até 200), para o Portal de Notícias
+ * da Rádio Nordeste FM, mais recentes primeiro. */
+export async function listTodasNoticias(): Promise<Noticia[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('noticias')
+    .select('*')
+    .eq('ativo', true)
+    .order('data_publicacao', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(200);
   if (error) throw error;
   return (data ?? []) as Noticia[];
 }
