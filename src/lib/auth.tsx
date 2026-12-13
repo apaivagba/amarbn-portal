@@ -38,6 +38,8 @@ interface AuthContexto {
     telefone: string;
     programaId: string;
     cargo: string;
+    valorMensal: number;
+    diaVencimento: number;
     senha: string;
   }) => Promise<void>;
   sair: () => void;
@@ -402,6 +404,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     telefone: string;
     programaId: string;
     cargo: string;
+    valorMensal: number;
+    diaVencimento: number;
     senha: string;
   }) {
     const sb = requireSupabase();
@@ -442,7 +446,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: existente.id,
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
-        programa_id: existente.programa_id || dados.programaId || null,
+        programa_id: dados.programaId || existente.programa_id || null,
+        valor_mensalidade: dados.valorMensal || undefined,
+        dia_vencimento: dados.diaVencimento || undefined,
         cargo: existente.cargo || dados.cargo.trim() || 'Radialista',
         situacao: 'ativo',
       });
@@ -453,6 +459,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         telefone: dados.telefone.trim(),
         whatsapp: dados.telefone.trim(),
         programa_id: dados.programaId || null,
+        valor_mensalidade: dados.valorMensal || 0,
+        dia_vencimento: dados.diaVencimento || 10,
         cargo: dados.cargo.trim() || 'Radialista',
         situacao: 'ativo',
         data_inicio: new Date().toISOString().slice(0, 10),
