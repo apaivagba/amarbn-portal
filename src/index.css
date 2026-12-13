@@ -371,3 +371,32 @@
   .mini-player-volume input[type='range'] { width: 48px; }
   .mini-player-botao { width: 34px; height: 34px; }
 }
+
+/* Cabeçalho mais fino e transparente, legenda em toda a extensão da faixa azul */
+.topo {
+  background: rgba(30, 90, 168, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding-top: 6px;
+  padding-bottom: 6px;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.topo .logo-caixa { padding: 2px 6px; flex-shrink: 0; }
+.topo .logo-caixa img { height: 34px; }
+.topo > div { flex: 1; min-width: 0; }
+.topo h1 { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topo p {
+  font-size: 0.74rem;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cabecalho-radio { top: 6px; }
+@media (max-width: 640px) {
+  .topo { padding-right: 150px; }
+  .topo .logo-caixa img { height: 28px; }
+  .topo h1 { font-size: 0.88rem; }
+  .topo p { font-size: 0.66rem; }
+}
