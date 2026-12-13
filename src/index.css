@@ -650,3 +650,12 @@ table.tabela { width: 100%; max-width: 100%; }
   table.tabela .acoes { gap: 4px; }
   .tabela-wrap { max-width: 100%; overflow-x: hidden; }
 }
+
+/* Tabelas enquadradas de verdade no celular (v58) */
+@media (max-width: 640px) {
+  table.tabela { table-layout: fixed; width: 100%; min-width: 0; font-size: .68rem; }
+  table.tabela th, table.tabela td { padding: 4px 3px; overflow-wrap: break-word; }
+  table.tabela .btn { padding: 4px 5px; font-size: .66rem; }
+  .cartao { padding: 10px 8px; }
+  .pagina { padding-left: 8px; padding-right: 8px; }
+}
