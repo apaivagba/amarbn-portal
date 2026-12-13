@@ -12,7 +12,7 @@ import {
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoAdimplenciaPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
-import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
+import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
@@ -66,7 +66,7 @@ export default function Admin() {
         <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
       ) : (
         <>
-          {aba === 'painel' && <Painel irPara={irParaSeguro} />}
+          {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
           {aba === 'associados' && <Associados somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -77,7 +77,7 @@ export default function Admin() {
           {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'logs' && <LogsAdmin />}
-          {aba === 'radio' && <RadioAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'radio' && <RadioAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} nivel={nivel} />}
         </>
       )}
     </main>
@@ -86,14 +86,19 @@ export default function Admin() {
 
 /* ------------------------------- Painel ------------------------------ */
 
-function Painel({ irPara }: { irPara: (aba: AbaAdmin) => void }) {
+function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: string | null }) {
+  const veFinanceiro = podeVerFinanceiro(nivel);
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [erro, setErro] = useState('');
 
   useEffect(() => {
-    Promise.all([listAssociados(), listMensalidades({}), listPagamentos({})])
+    Promise.all([
+      listAssociados(),
+      veFinanceiro ? listMensalidades({}) : Promise.resolve([] as Mensalidade[]),
+      veFinanceiro ? listPagamentos({}) : Promise.resolve([] as Pagamento[]),
+    ])
       .then(([a, m, p]) => { setAssociados(a); setMensalidades(m); setPagamentos(p); })
       .catch((e) => setErro(e instanceof Error ? e.message : 'Erro ao carregar o painel.'));
   }, []);
@@ -163,15 +168,16 @@ function Painel({ irPara }: { irPara: (aba: AbaAdmin) => void }) {
         <div className="cartao indicador destaque"><div className="valor">{ind.ativos}</div><div className="rotulo">Ativos</div></div>
         <div className="cartao indicador"><div className="valor">{ind.inativos}</div><div className="rotulo">Inativos</div></div>
         <div className="cartao indicador"><div className="valor">{ind.suspensos}</div><div className="rotulo">Suspensos</div></div>
-        <div className="cartao indicador erro"><div className="valor">{ind.inadimplentes}</div><div className="rotulo">Inadimplentes</div></div>
-        <div className="cartao indicador destaque"><div className="valor">{ind.emDia}</div><div className="rotulo">Em dia</div></div>
-        <div className="cartao indicador"><div className="valor">{brl(ind.arrecMes)}</div><div className="rotulo">Arrecadado no mês</div></div>
-        <div className="cartao indicador"><div className="valor">{brl(ind.arrecAno)}</div><div className="rotulo">Arrecadado no ano</div></div>
-        <div className="cartao indicador alerta"><div className="valor">{ind.pendentes}</div><div className="rotulo">Mensalidades pendentes</div></div>
-        <div className="cartao indicador erro"><div className="valor">{ind.vencidas}</div><div className="rotulo">Mensalidades vencidas</div></div>
+        {veFinanceiro && (<div className="cartao indicador erro"><div className="valor">{ind.inadimplentes}</div><div className="rotulo">Inadimplentes</div></div>)}
+        {veFinanceiro && (<div className="cartao indicador destaque"><div className="valor">{ind.emDia}</div><div className="rotulo">Em dia</div></div>)}
+        {veFinanceiro && (<div className="cartao indicador"><div className="valor">{brl(ind.arrecMes)}</div><div className="rotulo">Arrecadado no mês</div></div>)}
+        {veFinanceiro && (<div className="cartao indicador"><div className="valor">{brl(ind.arrecAno)}</div><div className="rotulo">Arrecadado no ano</div></div>)}
+        {veFinanceiro && (<div className="cartao indicador alerta"><div className="valor">{ind.pendentes}</div><div className="rotulo">Mensalidades pendentes</div></div>)}
+        {veFinanceiro && (<div className="cartao indicador erro"><div className="valor">{ind.vencidas}</div><div className="rotulo">Mensalidades vencidas</div></div>)}
         <div className="cartao indicador"><div className="valor">{ind.novos}</div><div className="rotulo">Novos associados</div></div>
       </div>
 
+      {veFinanceiro && (
       <div className="grade grade-2">
         <Cartao titulo="Arrecadação mensal (últimos 6 meses)">
           <div className="grafico">
@@ -200,14 +206,15 @@ function Painel({ irPara }: { irPara: (aba: AbaAdmin) => void }) {
           )}
         </Cartao>
       </div>
+      )}
 
       <Cartao titulo="Atalhos">
         <div className="acoes">
           <Botao onClick={() => irPara('associados')}>Cadastrar associado</Botao>
           <Botao onClick={() => irPara('associados')}>Consultar associados</Botao>
-          <Botao onClick={() => irPara('pagamentos')}>Registrar pagamento</Botao>
-          <Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>
-          <Botao onClick={() => irPara('recibos')}>Emitir recibos</Botao>
+          {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>Registrar pagamento</Botao>)}
+          {veFinanceiro && (<Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>)}
+          {veFinanceiro && (<Botao onClick={() => irPara('recibos')}>Emitir recibos</Botao>)}
           <Botao onClick={() => irPara('relatorios')}>Emitir relatórios</Botao>
           <Botao onClick={() => irPara('comunicados')}>Publicar comunicados</Botao>
           <Botao onClick={() => irPara('configuracoes')}>Configurar mensalidades</Botao>
@@ -1680,7 +1687,7 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             <Campo name="nome" required rotulo="Nome" />
             <Campo name="email" type="email" required rotulo="E-mail" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Senha" />
-            <SelectCampo name="nivel" rotulo="Nível de acesso" defaultValue="admin">
+            <SelectCampo name="nivel" rotulo="Nível de acesso (financeiro e relatórios só se você liberar aqui)" defaultValue="leitura">
               {NIVEIS_ACESSO.map((n) => (
                 <option key={n.valor} value={n.valor}>{n.rotulo}</option>
               ))}
