@@ -602,3 +602,45 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
   assinatura(doc, y, 'Direção da Rádio Nordeste FM 104,9', `${dados.amarbn.nome} — CNPJ ${dados.amarbn.cnpj}`);
   doc.save(`declaracao-voluntario-${dados.codigo}.pdf`);
 }
+
+
+/** Declaração solicitada pelo colaborador, em papel timbrado da Rádio
+ * Nordeste FM, assinada pelo Diretor Geral (dados informados por Alex
+ * em 13/12/2026). */
+export async function gerarDeclaracaoColaboradorPdf(dados: {
+  nome: string;
+  cpf?: string | null;
+  codigo: string;
+  cargo: string;
+  programa: string;
+  descricao: string;
+  dataEmissao: string;
+}): Promise<void> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo('/logo-nordeste.png');
+  const cpf = dados.cpf ? mascararCpf(dados.cpf) : 'não informado no cadastro';
+  let y = cabecalhoTimbrado(
+    doc,
+    'DECLARAÇÃO',
+    logo ? { ...logo, formato: 'PNG' } : null,
+    'Rádio Nordeste FM 104,9',
+    [
+      'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+      'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
+    ],
+  );
+  y = paragrafo(
+    doc,
+    `A Rádio Nordeste FM 104,9 DECLARA, para os devidos fins, que ${dados.nome}, CPF ${cpf}, código de colaborador ${dados.codigo}, atua nesta emissora${dados.programa ? ` no programa "${dados.programa}"` : ''}, na função de ${dados.cargo}, exercendo a seguinte atividade: ${dados.descricao}.`,
+    y,
+  );
+  y = paragrafo(doc, 'Por ser verdade, firmamos a presente declaração.', y);
+  y += 4;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
+  y += 26;
+  assinatura(doc, y, 'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9 • CPF 072.314.874-08');
+  doc.save(`declaracao-${dados.codigo}.pdf`);
+}

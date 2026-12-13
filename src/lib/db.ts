@@ -202,7 +202,9 @@ export const CONFIG_PADRAO: Record<string, string> = {
   radio_pix_cidade: 'Guarabira',
   radio_razao_social: 'Rádio Nordeste FM 104,9',
   radio_cnpj: '',
-  radio_endereco: '',
+  radio_endereco: 'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+  radio_telefone: '(83) 93300-5455',
+  radio_email: 'nordestefmgba1@gmail.com',
   valor_mensalidade: '5.00',
   dia_vencimento: '10',
   responsavel: '',
@@ -235,6 +237,69 @@ export async function saveConfig(chave: string, valor: string): Promise<void> {
     .from('configuracoes')
     .upsert({ chave, valor }, { onConflict: 'chave' });
   if (error) throw error;
+}
+
+/* ------------- Declarações solicitadas pelo colaborador ------------- */
+
+export interface SolicitacaoDeclaracao {
+  id: string;
+  colaborador_id: string;
+  nome: string;
+  codigo: string;
+  programa: string;
+  descricao: string;
+  status: 'aguardando' | 'aprovada' | 'recusada';
+  solicitado_em: string;
+  decidido_em?: string;
+}
+
+const CHAVE_DECLARACOES = 'declaracoes_radio_solicitadas';
+
+export async function listSolicitacoesDeclaracao(): Promise<SolicitacaoDeclaracao[]> {
+  const bruto = await getConfig(CHAVE_DECLARACOES);
+  try {
+    const lista = JSON.parse(bruto || '[]') as SolicitacaoDeclaracao[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+async function salvarSolicitacoes(lista: SolicitacaoDeclaracao[]): Promise<void> {
+  await saveConfig(CHAVE_DECLARACOES, JSON.stringify(lista));
+}
+
+export async function solicitarDeclaracao(dados: {
+  colaborador_id: string;
+  nome: string;
+  codigo: string;
+  programa: string;
+  descricao: string;
+}): Promise<SolicitacaoDeclaracao> {
+  const lista = await listSolicitacoesDeclaracao();
+  const nova: SolicitacaoDeclaracao = {
+    ...dados,
+    id: `dec-${Date.now()}`,
+    status: 'aguardando',
+    solicitado_em: new Date().toISOString(),
+  };
+  await salvarSolicitacoes([nova, ...lista]);
+  return nova;
+}
+
+export async function decidirSolicitacaoDeclaracao(
+  id: string,
+  status: 'aprovada' | 'recusada',
+): Promise<void> {
+  const lista = await listSolicitacoesDeclaracao();
+  await salvarSolicitacoes(
+    lista.map((s) => (s.id === id ? { ...s, status, decidido_em: new Date().toISOString() } : s)),
+  );
+}
+
+export async function excluirSolicitacaoDeclaracao(id: string): Promise<void> {
+  const lista = await listSolicitacoesDeclaracao();
+  await salvarSolicitacoes(lista.filter((s) => s.id !== id));
 }
 
 /* ------------------------------ Auditoria ---------------------------- */
