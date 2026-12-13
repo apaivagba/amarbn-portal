@@ -65,6 +65,15 @@ export function ImagemNoticia({ noticia, grande }: { noticia: Noticia; grande?: 
       </span>
     );
   }
+  // Matéria da associação sem foto real: mostra a logomarca da AMARBN
+  // (pedido de Alex, 13/12/2026), até ele pedir para trocar por foto real.
+  if (categoria === 'AMARBN') {
+    return (
+      <span className={`noticia-imagem sem-foto logo-amarbn ${grande ? 'grande' : ''}`}>
+        <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" loading="lazy" />
+      </span>
+    );
+  }
   return (
     <span className={`noticia-imagem sem-foto ${grande ? 'grande' : ''}`} aria-hidden="true">
       <span className="noticia-imagem-icone">{ICONE_CATEGORIA[categoria] ?? '📰'}</span>
