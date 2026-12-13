@@ -605,3 +605,22 @@ html, body { overflow-x: hidden; }
   .painel .logo-painel { height: 80px; }
   .portal-destaque-inicio img { height: 84px; }
 }
+
+/* Correção geral de corte no celular (v52): nada passa da largura da tela */
+html, body, #root { max-width: 100%; overflow-x: hidden; }
+.pagina, .cartao, .grade, .form-linha, .menu-lateral { max-width: 100%; }
+.grade > *, .form-linha > * { min-width: 0; }
+.indicador .valor { overflow-wrap: anywhere; }
+.topo h1 { white-space: normal; }
+@media (max-width: 640px) {
+  .grade, .grade-2, .grade-3, .grade-4, .form-linha { grid-template-columns: minmax(0, 1fr) !important; }
+  .cartao { padding: 12px; }
+  .indicador .valor { font-size: 1.25rem; }
+  .menu-lateral { gap: 6px; }
+  .menu-lateral .btn { padding: 8px 10px; font-size: .84rem; flex: 1 1 30%; }
+  .topo { gap: 8px; padding: 8px 10px; }
+  .topo h1 { font-size: .92rem; line-height: 1.2; }
+  .topo nav, .topo .acoes { margin-left: auto; }
+  .campo input, .campo select, .campo textarea { max-width: 100%; }
+  .tabela-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
