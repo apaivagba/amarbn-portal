@@ -639,3 +639,14 @@ html, body, #root { max-width: 100%; overflow-x: hidden; }
   table.tabela .btn, table.tabela .etiqueta { white-space: nowrap; }
   .tabela-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
+
+/* Geral tabelas: tudo enquadrado no smartphone e no computador (v57) */
+table.tabela { width: 100%; max-width: 100%; }
+@media (max-width: 640px) {
+  table.tabela { min-width: 0; font-size: .72rem; }
+  table.tabela th, table.tabela td { padding: 5px 4px; overflow-wrap: break-word; word-break: normal; vertical-align: top; }
+  table.tabela .btn { white-space: normal; padding: 5px 7px; font-size: .72rem; min-height: 32px; }
+  table.tabela .etiqueta { white-space: normal; font-size: .68rem; padding: 2px 6px; }
+  table.tabela .acoes { gap: 4px; }
+  .tabela-wrap { max-width: 100%; overflow-x: hidden; }
+}
