@@ -4,6 +4,7 @@ import { useAuth } from '../lib/auth';
 import {
   getAssociado, getOuCriarCarteirinha, getTodasConfigs, listComunicados, listDocumentos,
   listMensalidades, listPagamentos, listRecibos, saveAssociado, uploadFoto,
+  contribuicoesVencidasEmAberto, situacaoEfetivaAssociado,
   type Associado, type Carteirinha, type Comunicado, type Documento,
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
@@ -88,6 +89,9 @@ export default function MemberArea() {
     return ordenadas[0];
   }, [pendentes]);
   const ultimoPagamento = pagamentos[0];
+  const vencidasEmAberto = contribuicoesVencidasEmAberto(mensalidades);
+  const inativoPorContribuicao = vencidasEmAberto >= 2;
+  const situacaoEfetiva = associado ? situacaoEfetivaAssociado(associado.situacao, mensalidades) : '';
 
   if (!associado) {
     return (
@@ -112,6 +116,12 @@ export default function MemberArea() {
       </div>
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
+      {inativoPorContribuicao && (
+        <Aviso
+          tipo="erro"
+          texto={`⚠️ Seu cadastro e sua carteirinha estão INATIVOS: você tem ${vencidasEmAberto} contribuições vencidas em aberto. Regularize suas contribuições para reativar seu cadastro e sua carteirinha.`}
+        />
+      )}
 
       {aba === 'painel' && (
         <div className="grade">
@@ -122,7 +132,7 @@ export default function MemberArea() {
               )}
               <div>
                 <p><b>Matrícula:</b> {associado.matricula}</p>
-                <p><b>Situação cadastral:</b> <span className={`etiqueta etiqueta-${associado.situacao}`}>{associado.situacao}</span></p>
+                <p><b>Situação cadastral:</b> <span className={`etiqueta etiqueta-${situacaoEfetiva}`}>{situacaoEfetiva}</span>{inativoPorContribuicao ? ' (2+ contribuições vencidas em aberto)' : ''}</p>
                 <p><b>Situação financeira:</b> {pendentes.length === 0 ? 'em dia' : `${pendentes.length} mensalidade(s) pendente(s)`}</p>
                 <p><b>Valor da mensalidade:</b> {brl(associado.valor_mensalidade)}</p>
                 <p><b>Próximo vencimento:</b> {proximoVencimento ? `${competenciaLabel(proximoVencimento.competencia)} — ${formatarData(proximoVencimento.vencimento)}` : 'nenhum pendente'}</p>
@@ -219,7 +229,7 @@ export default function MemberArea() {
       )}
 
       {aba === 'carteirinha' && carteirinha && (
-        <CarteirinhaView associado={associado} carteirinha={carteirinha} aoRecarregar={carregar} />
+        <CarteirinhaView associado={associado} carteirinha={carteirinha} aoRecarregar={carregar} inativa={inativoPorContribuicao} />
       )}
 
       {aba === 'documentos' && (
@@ -629,11 +639,12 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
 }
 
 function CarteirinhaView({
-  associado, carteirinha, aoRecarregar,
+  associado, carteirinha, aoRecarregar, inativa,
 }: {
   associado: Associado;
   carteirinha: Carteirinha;
   aoRecarregar: () => Promise<void>;
+  inativa?: boolean;
 }) {
   const [qrValidacao, setQrValidacao] = useState('');
   const [enviandoFoto, setEnviandoFoto] = useState(false);
@@ -701,7 +712,7 @@ function CarteirinhaView({
             <div className="dados">
               <p>Matrícula: {associado.matricula}</p>
               <p>Filiação: {formatarData(associado.data_filiacao)}</p>
-              <p>Situação: {associado.situacao}</p>
+              <p>Situação: {inativa ? 'INATIVO' : associado.situacao}</p>
               <p>Emissão: {formatarData(carteirinha.data_emissao)}</p>
             </div>
             <div className="qr">
@@ -710,7 +721,9 @@ function CarteirinhaView({
             </div>
           </div>
         </div>
-        <div className="rodape-card">Carteirinha digital — AMARBN • Guarabira/PB</div>
+        <div className="rodape-card" style={inativa ? { background: '#c0392b' } : undefined}>
+          {inativa ? '⚠️ CARTEIRINHA INATIVA — regularize suas contribuições' : 'Carteirinha digital — AMARBN • Guarabira/PB'}
+        </div>
       </div>
       </div>
       <input
@@ -751,8 +764,9 @@ function CarteirinhaView({
           </Botao>
         </div>
         <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-          A carteirinha continua válida mesmo com mensalidades pendentes. A página de
-          validação exibe apenas nome, matrícula e situações.
+          Com 2 ou mais contribuições vencidas em aberto, o cadastro e a carteirinha
+          ficam inativos até a regularização. A página de validação exibe apenas nome,
+          matrícula e situações.
         </p>
       </Cartao>
     </div>
