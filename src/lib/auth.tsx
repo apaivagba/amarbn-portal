@@ -33,6 +33,7 @@ interface AuthContexto {
     senha: string;
   }) => Promise<void>;
   recuperarSenha: (cpf: string, nascimento: string, novaSenha: string) => Promise<void>;
+  recuperarSenhaColaborador: (cpf: string, telefone: string, novaSenha: string) => Promise<void>;
   entrarColaborador: (codigoOuCpf: string, senha: string) => Promise<void>;
   criarCadastroColaborador: (dados: {
     nome: string;
@@ -363,6 +364,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }
 
+  /** Esqueci minha senha do colaborador da rádio: confirma CPF + telefone
+   * cadastrado e cria uma nova senha. */
+  async function recuperarSenhaColaborador(cpf: string, telefone: string, novaSenha: string) {
+    const sb = requireSupabase();
+    const cpfDigitos = somenteDigitos(cpf);
+    if (cpfDigitos.length !== 11) throw new Error('Informe um CPF válido, com 11 dígitos.');
+    const telDigitos = somenteDigitos(telefone);
+    const { data } = await sb.from('radio_colaboradores').select('*').not('cpf', 'is', null);
+    const colaborador = ((data ?? []) as { id: string; cpf: string; telefone: string | null; whatsapp: string | null }[])
+      .find((c) => somenteDigitos(c.cpf) === cpfDigitos);
+    if (!colaborador) throw new Error('CPF não encontrado no cadastro de colaboradores.');
+    const tels = [colaborador.telefone, colaborador.whatsapp]
+      .map((t) => somenteDigitos(t ?? ''))
+      .filter(Boolean);
+    const confere = tels.some((t) => t.endsWith(telDigitos.slice(-9)) || telDigitos.endsWith(t.slice(-9)));
+    if (!confere) throw new Error('Telefone não confere com o cadastro. Use o telefone/WhatsApp informado no cadastro.');
+    const { data: usuario } = await sb
+      .from('usuarios')
+      .select('id')
+      .eq('colaborador_id', colaborador.id)
+      .eq('papel', 'colaborador_radio')
+      .maybeSingle();
+    if (!usuario) throw new Error('Você ainda não criou seu cadastro de acesso. Toque em "Criar cadastro" na página inicial.');
+    const { error } = await sb
+      .from('usuarios')
+      .update({ senha_hash: await hashSenha(novaSenha) })
+      .eq('id', (usuario as { id: string }).id);
+    if (error) throw error;
+  }
+
   async function entrarColaborador(codigoOuCpf: string, senha: string) {
     const valor = codigoOuCpf.trim();
     const codigoNorm = valor.toUpperCase();
@@ -523,6 +554,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         criarPrimeiroAdmin,
         criarCadastro,
         recuperarSenha,
+        recuperarSenhaColaborador,
         entrarColaborador,
         criarCadastroColaborador,
         sair,
