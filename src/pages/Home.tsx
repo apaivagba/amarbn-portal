@@ -202,14 +202,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </div>
 
         <div className="cartao painel">
-          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
-          <h3>Diretoria</h3>
-          <div className="painel-botoes">
-            <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
-          </div>
-        </div>
-
-        <div className="cartao painel">
           <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
           <h3>Rádio Nordeste FM 104,9 — Colaboradores</h3>
           <div className="painel-botoes">
@@ -221,6 +213,14 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             </Botao>
           </div>
         </div>
+        <div className="cartao painel">
+          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
+          <h3>Diretoria</h3>
+          <div className="painel-botoes">
+            <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
+          </div>
+        </div>
+
       </div>
 
     </main>
