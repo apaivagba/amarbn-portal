@@ -248,6 +248,9 @@ export interface SolicitacaoDeclaracao {
   codigo: string;
   programa: string;
   descricao: string;
+  rg?: string;
+  endereco?: string;
+  telefone?: string;
   status: 'aguardando' | 'aprovada' | 'recusada';
   solicitado_em: string;
   decidido_em?: string;
@@ -275,6 +278,9 @@ export async function solicitarDeclaracao(dados: {
   codigo: string;
   programa: string;
   descricao: string;
+  rg?: string;
+  endereco?: string;
+  telefone?: string;
 }): Promise<SolicitacaoDeclaracao> {
   const lista = await listSolicitacoesDeclaracao();
   const nova: SolicitacaoDeclaracao = {
