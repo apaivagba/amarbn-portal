@@ -592,3 +592,16 @@ html, body { overflow-x: hidden; }
 @media (max-width: 640px) { .ajude-associacao img { width: 92px; height: 92px; } }
 .noticia-imagem.logo-amarbn { background: #fff; }
 .noticia-imagem.logo-amarbn img { object-fit: contain; padding: 10px; }
+
+/* Página inicial: logomarcas maiores, botões menores (pedido de Alex, 13/12/2026) */
+.inicio-compacta .hero .logo-caixa img { max-width: 300px; }
+.painel .logo-painel { height: 92px; max-width: 260px; }
+.portal-destaque-inicio img { height: 104px; max-width: 320px; }
+.instalar-app-icone { width: 72px; height: 72px; }
+.inicio-compacta .btn { padding: 7px 12px; font-size: 0.88rem; min-height: 38px; }
+.painel-botoes { gap: 6px; padding-top: 10px; }
+@media (max-width: 640px) {
+  .inicio-compacta .hero .logo-caixa img { max-width: 230px; }
+  .painel .logo-painel { height: 80px; }
+  .portal-destaque-inicio img { height: 84px; }
+}
