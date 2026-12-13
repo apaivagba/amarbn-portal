@@ -172,3 +172,103 @@
 }
 .portal-logo-leitura { height: 56px; width: auto; max-width: 220px; object-fit: contain; margin-bottom: 8px; }
 .portal-assinatura { margin: 18px 0 0; color: var(--azul); font-weight: 700; font-size: 0.88rem; }
+
+/* ---------- Portal de Notícias: slide de destaque e seções ---------- */
+.portal-slide {
+  margin-top: 14px;
+  background: linear-gradient(135deg, #0d3a6e, var(--azul) 60%, #2a6db8);
+  color: #fff;
+  border-radius: 16px;
+  padding: 26px 22px 16px;
+  box-shadow: 0 10px 28px rgba(13, 58, 110, 0.28);
+}
+.portal-slide-item { cursor: pointer; min-height: 190px; }
+.portal-slide .portal-etiquetas { color: rgba(255,255,255,0.85); }
+.portal-slide h3 { margin: 6px 0 10px; font-size: 2rem; line-height: 1.18; }
+.portal-slide-resumo {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.55;
+  opacity: 0.95;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.portal-slide .noticia-ler { color: #ffd9b3; font-weight: 800; margin: 14px 0 0; }
+.portal-slide-controles {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+.portal-slide-controles > button {
+  background: rgba(255,255,255,0.16);
+  border: 1px solid rgba(255,255,255,0.5);
+  color: #fff;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+.portal-slide .carrossel-pontos button { background: rgba(255,255,255,0.45); }
+.portal-slide .carrossel-pontos button.ativo { background: var(--laranja); }
+.portal-secao { margin-top: 22px; }
+.portal-secao-titulo {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--azul);
+  font-size: 1.12rem;
+  margin: 0 0 4px;
+  padding-bottom: 6px;
+  border-bottom: 3px solid var(--laranja);
+}
+.portal-secao-titulo span { color: var(--muted); font-size: 0.82rem; font-weight: 600; }
+.portal-secao .portal-grade { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.portal-secao .portal-cartao { padding: 12px 14px; }
+.portal-secao .portal-cartao h4 { font-size: 0.98rem; }
+.portal-secao .portal-resumo { font-size: 0.87rem; -webkit-line-clamp: 2; }
+@media (max-width: 640px) {
+  .portal-slide h3 { font-size: 1.45rem; }
+  .portal-slide-item { min-height: 150px; }
+}
+
+/* ---------- Player ao vivo da Rádio Nordeste FM ---------- */
+.player-radio {
+  margin-top: 14px;
+  background: linear-gradient(135deg, #0d3a6e, var(--azul));
+  color: #fff;
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.player-radio img {
+  height: 66px;
+  width: auto;
+  max-width: 220px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+.player-radio-texto { flex: 1; min-width: 210px; }
+.player-radio-texto h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.player-radio-texto p { margin: 0; font-size: 0.92rem; opacity: 0.94; }
+.player-radio-botao {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: var(--laranja);
+  color: #fff;
+  font-size: 1.7rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.player-radio-botao:hover { filter: brightness(1.08); }
