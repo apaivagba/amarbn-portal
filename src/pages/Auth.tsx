@@ -75,7 +75,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 onSubmit={(e) =>
                   enviar(async () => {
                     const fd = new FormData(e.currentTarget);
-                    await auth.entrarAdmin(String(fd.get('email')), String(fd.get('senha')));
+                    await auth.entrarAdmin(String(fd.get('email')), String(fd.get('senha')), localStorage.getItem('amarbn_origem_login') === 'radio' ? 'radio' : 'amarbn');
                   }, e)
                 }
               >

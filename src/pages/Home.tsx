@@ -211,13 +211,16 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao onClick={() => irPara('criar-cadastro-colaborador')}>
               Criar cadastro
             </Botao>
+            <button className="btn btn-fantasma-escuro" onClick={() => { localStorage.setItem('amarbn_origem_login', 'radio'); irPara('login-admin'); }}>
+              Acesso da Diretoria da Rádio
+            </button>
           </div>
         </div>
         <div className="cartao painel">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
           <h3>Diretoria</h3>
           <div className="painel-botoes">
-            <Botao onClick={() => irPara('login-admin')}>Acesso da Diretoria</Botao>
+            <Botao onClick={() => { localStorage.setItem('amarbn_origem_login', 'amarbn'); irPara('login-admin'); }}>Acesso da Diretoria</Botao>
           </div>
         </div>
 

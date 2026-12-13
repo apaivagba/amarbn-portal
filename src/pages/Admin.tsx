@@ -30,7 +30,6 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'relatorios', rotulo: 'Relatórios' },
   { id: 'noticias', rotulo: 'Notícias' },
   { id: 'configuracoes', rotulo: 'Configurações' },
-  { id: 'radio', rotulo: 'Rádio Nordeste' },
 ];
 
 export default function Admin() {

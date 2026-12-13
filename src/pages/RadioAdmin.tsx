@@ -26,11 +26,12 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
 ];
 
 export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null }) {
-  const [sub, setSub] = useState<SubAba>('colaboradores');
+  const [sub, setSub] = useState<SubAba>(nivel === 'master' ? 'colaboradores' : 'financeiro');
   // Financeiro e prestação de contas da rádio só existem para quem Alex liberou.
   const subabasVisiveis = SUBABAS.filter((s) => {
+    if (nivel === 'master') return true;
     if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao') return podeVerFinanceiroRadio(nivel);
-    return true;
+    return false;
   });
   const subPermitida = subabasVisiveis.some((s) => s.id === sub);
 
@@ -48,6 +49,9 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
         ))}
       </div>
 
+      {subabasVisiveis.length === 0 && (
+        <Aviso tipo="erro" texto="Você não tem acesso liberado nesta área. Fale com a diretoria para liberar o seu acesso." />
+      )}
       {subPermitida && sub === 'programas' && <ProgramasAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'financeiro' && <FinanceiroRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
