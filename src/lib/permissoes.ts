@@ -43,6 +43,9 @@ export function podeVerRelatorios(nivel: string | null | undefined): boolean {
 
 /** Quais abas da Diretoria o nível pode ver. */
 export function podeVerAba(nivel: string | null | undefined, aba: string): boolean {
+  // A área/financeiro da Rádio Nordeste não aparece no login da AMARBN:
+  // só entrando pela Rádio Nordeste (regra de Alex, 13/12/2026).
+  if (aba === 'radio') return false;
   switch (nivel) {
     case 'master':
       return true;
@@ -54,8 +57,8 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       // Financeiro da AMARBN apenas: sem aba da rádio.
       return ['painel', 'mensalidades', 'pagamentos', 'recibos'].includes(aba);
     case 'financeiro_radio':
-      // Financeiro da rádio apenas: entra direto na área da Rádio Nordeste.
-      return ['radio'].includes(aba);
+      // Financeiro da rádio apenas, e só pelo login da Rádio Nordeste.
+      return false;
     case 'cadastro':
       // Regra de Alex (13/12/2026): os outros cadastros ficam só com
       // acesso aos associados até ele alterar o nível.

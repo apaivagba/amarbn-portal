@@ -15,12 +15,13 @@ export interface Sessao {
   matricula?: string | null;
   colaboradorId?: string | null;
   codigo?: string | null;
+  origem?: 'amarbn' | 'radio';
 }
 
 interface AuthContexto {
   sessao: Sessao | null;
   carregando: boolean;
-  entrarAdmin: (email: string, senha: string) => Promise<void>;
+  entrarAdmin: (email: string, senha: string, origem?: 'amarbn' | 'radio') => Promise<void>;
   entrarAssociado: (matriculaOuCpf: string, senha: string) => Promise<void>;
   criarPrimeiroAdmin: (nome: string, email: string, senha: string) => Promise<void>;
   criarCadastro: (dados: {
@@ -99,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
   }
 
-  async function entrarAdmin(email: string, senha: string) {
+  async function entrarAdmin(email: string, senha: string, origem: 'amarbn' | 'radio' = 'amarbn') {
     const usuario = await buscarUsuario(email.trim().toLowerCase(), 'admin');
     if (!usuario) throw new Error('Acesso da diretoria não encontrado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
@@ -109,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: usuario.login,
       papel: 'admin',
       nivel: usuario.nivel,
+      origem,
     });
   }
 
