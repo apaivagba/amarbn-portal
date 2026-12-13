@@ -19,7 +19,7 @@ export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado
  * Rádios Net): stm1.aovivodigital.com.br:11954/stream. */
 const STREAM_RADIO = 'https://stm1.aovivodigital.com.br:11954/stream';
 
-function MiniPlayerRadio() {
+function ControlesRadio() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [tocando, setTocando] = useState(false);
   const [volume, setVolume] = useState(0.8);
@@ -56,7 +56,7 @@ function MiniPlayerRadio() {
   }, []);
 
   return (
-    <div className="mini-player" role="region" aria-label="Rádio Nordeste FM 104,9 ao vivo">
+    <div className="cabecalho-radio" role="region" aria-label="Rádio Nordeste FM 104,9 ao vivo">
       <img src="/logo-nordeste.png" alt="Rádio Nordeste FM 104,9" />
       <span className="mini-player-nome">
         Nordeste FM 104,9
@@ -177,7 +177,6 @@ export default function App() {
 
   return (
     <div>
-      <MiniPlayerRadio />
       <Cabecalho aoClicarLogo={() => setTela('home')} />
       {tela === 'home' && <Home irPara={setTela} />}
       {tela === 'noticias' && <PortalNoticias aoVoltar={() => setTela('home')} />}
@@ -204,6 +203,7 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSai
         <p>Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB</p>
       </div>
       <span className="spacer" />
+      <ControlesRadio />
       {nome && (
         <nav>
           <span style={{ alignSelf: 'center' }}>Olá, {nome}</span>

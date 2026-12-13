@@ -320,3 +320,34 @@
   .mini-player-nome { display: none; }
   .mini-player-volume input[type='range'] { width: 58px; }
 }
+
+/* ---------- Cabeçalho deslizante com a rádio no canto direito ---------- */
+.topo {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  box-shadow: 0 4px 16px rgba(13, 58, 110, 0.25);
+}
+.cabecalho-radio {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.35);
+  border-radius: 999px;
+  padding: 4px 12px 4px 6px;
+}
+.cabecalho-radio img {
+  height: 28px;
+  width: auto;
+  max-width: 92px;
+  object-fit: contain;
+  background: rgba(255,255,255,0.94);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+@media (max-width: 640px) {
+  .cabecalho-radio .mini-player-nome { display: none; }
+  .cabecalho-radio img { max-width: 70px; height: 24px; }
+}
