@@ -302,7 +302,13 @@ export async function saveAssociado(
     payload.matricula = payload.matricula || (await proximaMatricula());
     const { data, error } = await sb.from('associados').insert(payload).select().single();
     if (error) throw error;
-    return data as Associado;
+    const novo = data as Associado;
+    try {
+      await gerarMensalidadesDoCadastro(novo.id, novo.valor_mensalidade);
+    } catch {
+      // cadastro não falha por causa das parcelas; a diretoria pode gerar depois
+    }
+    return novo;
   }
   const id = payload.id;
   delete payload.id;
@@ -362,6 +368,37 @@ export async function uploadFotoColaborador(colaboradorId: string, arquivo: File
 export function competenciaAtual(): string {
   const agora = new Date();
   return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Parcelas do associado recém-cadastrado (regra de Alex, 13/12/2026):
+ * lança do mês do cadastro até dezembro do ano corrente, contando o mês
+ * do cadastro. A PRIMEIRA parcela vence no fim do mês do cadastro; as
+ * demais vencem dia 10. Sem duplicar competências já lançadas. */
+export async function gerarMensalidadesDoCadastro(associadoId: string, valorMensalidade?: number | null): Promise<number> {
+  const sb = requireSupabase();
+  const config = await getTodasConfigs();
+  const valor = valorMensalidade || Number(config.valor_mensalidade || 5);
+  const hoje = new Date();
+  const ano = hoje.getFullYear();
+  const mesCadastro = hoje.getMonth() + 1;
+  const linhas = [];
+  for (let mes = mesCadastro; mes <= 12; mes++) {
+    const competencia = `${ano}-${String(mes).padStart(2, '0')}`;
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    const dia = mes === mesCadastro ? ultimoDia : 10;
+    linhas.push({
+      associado_id: associadoId,
+      competencia,
+      vencimento: `${competencia}-${String(dia).padStart(2, '0')}`,
+      valor,
+      situacao: 'pendente',
+    });
+  }
+  const { error } = await sb
+    .from('mensalidades')
+    .upsert(linhas, { onConflict: 'associado_id,competencia', ignoreDuplicates: true });
+  if (error) throw error;
+  return linhas.length;
 }
 
 export async function gerarMensalidades(ano: number, mes: number): Promise<number> {
@@ -440,7 +477,7 @@ export async function listMensalidades(filtros: {
   let q = sb
     .from('mensalidades')
     .select('*, associado:associados(*)')
-    .order('vencimento', { ascending: false });
+    .order('vencimento', { ascending: true });
   if (filtros.associadoId) q = q.eq('associado_id', filtros.associadoId);
   if (filtros.competencia) q = q.eq('competencia', filtros.competencia);
   if (filtros.situacao) q = q.eq('situacao', filtros.situacao);

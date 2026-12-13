@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { getTodasConfigs, proximaMatricula, saveAssociado, saveRadioColaborador } from './db';
+import { gerarMensalidadesDoCadastro, getTodasConfigs, proximaMatricula, saveAssociado, saveRadioColaborador } from './db';
 import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
@@ -266,6 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         nascimento: existente.nascimento || dados.nascimento || null,
         situacao: 'ativo',
       });
+      try { await gerarMensalidadesDoCadastro(existente.id); } catch { /* segue o cadastro */ }
       const { data: criado, error } = await sb
         .from('usuarios')
         .insert({
