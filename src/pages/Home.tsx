@@ -263,6 +263,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao onClick={() => irPara('criar-cadastro-colaborador')}>
               Criar cadastro
             </Botao>
+            <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha-colaborador')}>
+              Esqueci minha senha
+            </button>
             <button className="btn btn-fantasma-escuro" onClick={() => { localStorage.setItem('amarbn_origem_login', 'radio'); irPara('login-admin'); }}>
               Acesso da Diretoria da Rádio
             </button>

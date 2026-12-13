@@ -12,6 +12,7 @@ const TITULOS: Record<TelaPublica, string> = {
   'login-associado': 'Área do Associado',
   'criar-cadastro': 'Criar cadastro',
   'esqueci-senha': 'Esqueci Minha Senha',
+  'esqueci-senha-colaborador': 'Esqueci Minha Senha — Colaborador da Rádio',
   'login-colaborador': 'Rádio Nordeste FM 104,9 — Área do Colaborador',
   'criar-cadastro-colaborador': 'Criar cadastro — Colaborador da Rádio',
 };
@@ -258,6 +259,33 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </p>
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
+            <Campo name="novaSenha" type="password" required minLength={6} rotulo="Nova senha (mín. 6 caracteres)" />
+            <Botao disabled={carregando}>{carregando ? 'Redefinindo…' : 'Redefinir senha'}</Botao>
+          </form>
+        )}
+
+        {tela === 'esqueci-senha-colaborador' && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                const fd = new FormData(e.currentTarget);
+                await auth.recuperarSenhaColaborador(
+                  String(fd.get('cpf')),
+                  String(fd.get('telefone')),
+                  String(fd.get('novaSenha')),
+                );
+                setOk('Senha redefinida. Volte e faça login com a nova senha.');
+              }, e)
+            }
+          >
+            <div style={{ textAlign: 'center', marginBottom: 12 }}>
+              <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
+            </div>
+            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+              Confirme seu CPF e o telefone/WhatsApp do cadastro e crie uma nova senha.
+            </p>
+            <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
+            <Campo name="telefone" required rotulo="Telefone / WhatsApp do cadastro" placeholder="(83) 99999-9999" />
             <Campo name="novaSenha" type="password" required minLength={6} rotulo="Nova senha (mín. 6 caracteres)" />
             <Botao disabled={carregando}>{carregando ? 'Redefinindo…' : 'Redefinir senha'}</Botao>
           </form>
