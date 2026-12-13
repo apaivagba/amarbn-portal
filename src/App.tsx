@@ -264,7 +264,7 @@ export default function App() {
   if (sessao?.papel === 'admin') {
     return (
       <div>
-        <Cabecalho nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <Cabecalho interno nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
         <Admin key={chaveArea} />
         <Rodape />
       </div>
@@ -274,7 +274,7 @@ export default function App() {
   if (sessao?.papel === 'associado') {
     return (
       <div>
-        <Cabecalho nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <Cabecalho interno nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
         <MemberArea key={chaveArea} />
         <Rodape />
       </div>
@@ -296,7 +296,35 @@ export default function App() {
   );
 }
 
-export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair?: () => void; aoClicarLogo?: () => void }) {
+export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: string; aoSair?: () => void; aoClicarLogo?: () => void; interno?: boolean }) {
+  if (interno) {
+    // Páginas internas: sem o play da rádio, para não atrapalhar quem está logado.
+    return (
+      <header className="topo">
+        {aoClicarLogo ? (
+          <button type="button" className="logo-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
+            <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+          </button>
+        ) : (
+          <span className="logo-caixa">
+            <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+          </span>
+        )}
+        <div className="topo-titulo">
+          <h1>AMARBN — Portal do Associado</h1>
+        </div>
+        <span className="spacer" />
+        {nome && (
+          <nav>
+            <span style={{ alignSelf: 'center' }}>Olá, {nome}</span>
+            <button className="btn btn-fantasma" onClick={aoSair}>
+              Sair
+            </button>
+          </nav>
+        )}
+      </header>
+    );
+  }
   return (
     <header className="topo topo-radio">
       {aoClicarLogo ? (
