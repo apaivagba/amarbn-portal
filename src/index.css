@@ -494,3 +494,53 @@
   .radio-tela strong { font-size: 0.74rem; }
   .radio-tela small { font-size: 0.64rem; }
 }
+
+/* ---------- Visual atraente e interativo (v37) ---------- */
+body { background: linear-gradient(180deg, #eef5ff 0%, #f7faf3 45%, #fff7ee 100%); }
+.cartao, .painel, .portal-cartao, .portal-slide-item, .noticia-slide {
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+@media (hover: hover) {
+  .painel:hover, .portal-cartao:hover, .portal-slide-item:hover, .noticia-slide:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 32px rgba(13,58,110,.20);
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  .portal-categorias button:hover { transform: translateY(-2px); }
+}
+.btn, .portal-categorias button { transition: transform .18s ease, filter .18s ease, background .18s ease; }
+.hero {
+  background: linear-gradient(120deg, rgba(30,90,168,.10), rgba(122,199,79,.14), rgba(245,130,32,.12));
+  border-radius: 18px;
+  padding: 18px 14px 12px;
+}
+.noticia-imagem {
+  display: block;
+  overflow: hidden;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  height: 130px;
+  background: linear-gradient(120deg, var(--azul), #2f7fd0 55%, var(--verde));
+}
+.noticia-imagem.grande { height: 240px; }
+.noticia-imagem img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform .45s ease;
+}
+@media (hover: hover) {
+  .portal-cartao:hover .noticia-imagem img,
+  .portal-slide-item:hover .noticia-imagem img,
+  .noticia-slide:hover .noticia-imagem img { transform: scale(1.07); }
+}
+.noticia-imagem.sem-foto {
+  display: flex; align-items: center; justify-content: center;
+}
+.noticia-imagem-icone { font-size: 3rem; filter: drop-shadow(0 4px 10px rgba(0,0,0,.25)); }
+.noticia-imagem.grande .noticia-imagem-icone { font-size: 4.5rem; }
+.carrossel-noticias .noticia-imagem { height: 150px; }
+.portal-destaque-inicio { transition: transform .25s ease, box-shadow .25s ease; }
+@media (hover: hover) {
+  .portal-destaque-inicio:hover { transform: translateY(-3px); box-shadow: 0 14px 32px rgba(13,58,110,.25); }
+}
+@keyframes surgir { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.pagina > * { animation: surgir .45s ease both; }
