@@ -174,8 +174,8 @@ export default function RadioArea() {
         <div style={{ marginTop: 14 }}>
           <Cartao titulo="Meu programa e valor mensal">
             <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Você paga pelo seu programa na Rádio Nordeste FM. Informe o programa, o valor
-              mensal e o dia de vencimento — a diretoria também pode ajustar estes dados.
+              Você paga pelo seu programa na Rádio Nordeste FM. Informe o seu programa;
+              o valor mensal e o vencimento são definidos pela diretoria da rádio.
             </p>
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
@@ -186,10 +186,8 @@ export default function RadioArea() {
                   await saveRadioColaborador({
                     id: colaborador.id,
                     programa_id: String(fd.get('programa') || '') || null,
-                    valor_mensalidade: Number(fd.get('valor_mensal') || 0),
-                    dia_vencimento: Number(fd.get('dia_vencimento') || 10),
                   });
-                  setOkMsg('Programa e valor mensal salvos.');
+                  setOkMsg('Programa salvo.');
                   await carregar();
                 } catch (err) {
                   setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
@@ -202,8 +200,10 @@ export default function RadioArea() {
                   <option key={p.id} value={p.id}>{p.nome}</option>
                 ))}
               </SelectCampo>
-              <Campo name="valor_mensal" type="number" step="0.01" min="0" rotulo="Valor mensal que pago pelo programa (R$)" defaultValue={colaborador.valor_mensalidade ?? 0} />
-              <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={colaborador.dia_vencimento ?? 10} />
+              <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
+                <b>Valor mensal do programa:</b> {brl(colaborador.valor_mensalidade)} •{' '}
+                <b>Vencimento:</b> dia {colaborador.dia_vencimento} (definidos pela diretoria)
+              </p>
               <Botao>Salvar</Botao>
             </form>
           </Cartao>
