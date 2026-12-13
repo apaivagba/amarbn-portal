@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { listNoticias, type Noticia } from '../lib/db';
+import { getTodasConfigs, listNoticias, type Noticia } from '../lib/db';
+import QRCode from 'qrcode';
+import { gerarPayloadPix } from '../lib/pix';
 import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
 import { CartaoInstalarApp } from '../components/instalar';
@@ -145,6 +147,50 @@ function CarrosselNoticias() {
 }
 
 
+/** Cantinho discreto de colaboração: QR Code Pix da associação, valor livre. */
+function AjudeAssociacao() {
+  const [qr, setQr] = useState('');
+  const [payload, setPayload] = useState('');
+  const [copiado, setCopiado] = useState(false);
+  useEffect(() => {
+    getTodasConfigs()
+      .then((config) => {
+        if (!config.pix_chave) return;
+        const p = gerarPayloadPix({
+          chave: config.pix_chave,
+          beneficiario: config.pix_beneficiario || 'AMARBN',
+          cidade: config.pix_cidade || 'Guarabira',
+          valor: 0,
+          txid: 'DOACAOAMARBN',
+        });
+        setPayload(p);
+        QRCode.toDataURL(p, { width: 220, margin: 1 }).then(setQr).catch(() => setQr(''));
+      })
+      .catch(() => undefined);
+  }, []);
+  if (!qr) return null;
+  return (
+    <section className="ajude-associacao" aria-label="Ajude nossa associação">
+      <div>
+        <h3>💚 Ajude nossa associação</h3>
+        <p>Colabore com qualquer valor pelo Pix e fortaleça a AMARBN e o nosso bairro.</p>
+        <button
+          type="button"
+          className="btn btn-fantasma-escuro"
+          onClick={async () => {
+            await navigator.clipboard.writeText(payload);
+            setCopiado(true);
+            setTimeout(() => setCopiado(false), 2500);
+          }}
+        >
+          {copiado ? 'Código copiado!' : 'Copiar código Pix'}
+        </button>
+      </div>
+      <img src={qr} alt="QR Code Pix para colaborar com a AMARBN" />
+    </section>
+  );
+}
+
 export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   return (
     <main className="pagina inicio-compacta">
@@ -229,6 +275,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
 
       </div>
 
+      <AjudeAssociacao />
     </main>
   );
 }
