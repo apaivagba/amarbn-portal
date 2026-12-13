@@ -1212,6 +1212,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
   const [atividades, setAtividades] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [cargaHoraria, setCargaHoraria] = useState('');
+  const [funcao, setFuncao] = useState('Apresentador');
   const [dataEmissao, setDataEmissao] = useState(new Date().toISOString().slice(0, 10));
 
   useEffect(() => {
@@ -1229,6 +1230,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
       setDataInicio(c.data_inicio ?? new Date().toISOString().slice(0, 10));
       setAtividades('');
       setCargaHoraria('');
+      setFuncao(/operador/i.test(c.cargo ?? '') ? 'Operador de Áudio' : 'Apresentador');
     }
   }
 
@@ -1243,7 +1245,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
         nome: colaborador.nome,
         cpf: colaborador.cpf ?? null,
         codigo: colaborador.codigo,
-        cargo: colaborador.cargo ?? 'Radialista',
+        cargo: funcao,
         programa: programa.trim(),
         atividades: atividades.trim(),
         dataInicio,
@@ -1271,12 +1273,12 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
       <SolicitacoesDeclaracao aoAvisar={aoAvisar} aoErro={aoErro} />
       <Cartao titulo="Declaração de trabalho voluntário">
         <p>
-          Declara que o apresentador presta trabalho voluntário na Rádio Nordeste FM
-          104,9, nos termos da Lei nº 9.608/1998 (sem remuneração e sem vínculo
-          empregatício). Os dados do apresentador vêm do cadastro; o programa e as
-          atividades são preenchidos aqui.
+          Declara que o colaborador — apresentador ou operador de áudio — presta
+          trabalho voluntário na Rádio Nordeste FM 104,9, nos termos da Lei nº
+          9.608/1998 (sem remuneração e sem vínculo empregatício). Escolha a função
+          dele abaixo; os dados vêm do cadastro.
         </p>
-        <SelectCampo rotulo="Apresentador (colaborador)" value={selecionado} onChange={(e) => selecionar(e.target.value)}>
+        <SelectCampo rotulo="Colaborador" value={selecionado} onChange={(e) => selecionar(e.target.value)}>
           <option value="">Selecione…</option>
           {colaboradores.map((c) => (
             <option key={c.id} value={c.id}>{c.nome} — {c.codigo} ({c.situacao})</option>
@@ -1293,6 +1295,10 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
             {!ativo && (
               <Aviso tipo="erro" texto="Este colaborador não está ativo. A declaração só pode ser gerada para colaboradores ativos." />
             )}
+            <SelectCampo rotulo="Função na declaração" value={funcao} onChange={(e) => setFuncao(e.target.value)}>
+              <option value="Apresentador">Apresentador</option>
+              <option value="Operador de Áudio">Operador de Áudio</option>
+            </SelectCampo>
             <div className="form-linha">
               <Campo name="programa" required rotulo="Programa" value={programa} onChange={(e) => setPrograma(e.target.value)} placeholder="Ex.: Programa Tapete Rosa" />
               <Campo name="dataInicio" type="date" required rotulo="Voluntário desde" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
