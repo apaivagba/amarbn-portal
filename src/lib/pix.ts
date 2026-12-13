@@ -82,7 +82,8 @@ export function gerarPayloadPix(dados: PixDados): string {
   const chaveCampo = campo('01', chave);
   const descricao = dados.txid ? campo('02', dados.txid.slice(0, 25)) : '';
   const merchantAccount = campo('26', gui + chaveCampo + descricao);
-  const valor = campo('54', dados.valor.toFixed(2));
+  // Valor livre (doação): sem o campo 54, quem paga digita o valor.
+  const valor = dados.valor > 0 ? campo('54', dados.valor.toFixed(2)) : '';
   const semCrc =
     campo('00', '01') +
     merchantAccount +
