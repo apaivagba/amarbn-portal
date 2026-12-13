@@ -451,3 +451,46 @@
   .mini-player-botao { width: 28px; height: 28px; }
   .mini-player-volume input[type='range'] { width: 42px; }
 }
+
+/* Faixa exclusiva da rádio: logomarca + tela transparente da programação + play */
+.topo-radio { flex-wrap: nowrap; }
+.logo-radio-caixa { background: rgba(255,255,255,0.94); }
+.logo-radio-caixa img { height: 30px; width: auto; max-width: 110px; object-fit: contain; }
+.topo-radio .cabecalho-radio {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-left: 0;
+}
+.topo-radio .cabecalho-radio > img { display: none; }
+.radio-tela {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.35);
+  border-radius: 10px;
+  padding: 4px 10px;
+  line-height: 1.25;
+}
+.radio-tela strong {
+  display: block;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.radio-tela small {
+  display: block;
+  font-size: 0.7rem;
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .logo-radio-caixa img { height: 24px; max-width: 78px; }
+  .radio-tela strong { font-size: 0.74rem; }
+  .radio-tela small { font-size: 0.64rem; }
+}

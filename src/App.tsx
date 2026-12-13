@@ -19,11 +19,109 @@ export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado
  * Rádios Net): stm1.aovivodigital.com.br:11954/stream. */
 const STREAM_RADIO = 'https://stm1.aovivodigital.com.br:11954/stream';
 
+
+/** Grade oficial da Rádio Nordeste FM 104,9 (radionordestefm.com/programacao,
+ * consultada em 13/12/2026; o site informa só o horário de início).
+ * Índice: 0=domingo ... 6=sábado. */
+const GRADE_RADIO: { hora: string; programa: string }[][] = [
+  [ // domingo
+    { hora: '07:00', programa: 'Santa Missa — Comunidade Guadalupe' },
+    { hora: '08:30', programa: 'Programação Livre' },
+    { hora: '12:00', programa: 'Expressão Cultural — Camaleoa' },
+    { hora: '14:00', programa: 'Tapete Rosa — Claudiana Antunes' },
+    { hora: '18:00', programa: 'Conexão Jesus' },
+    { hora: '19:00', programa: 'Santa Missa — Paróquia Santo Antônio' },
+  ],
+  [ // segunda
+    { hora: '05:00', programa: 'Forró da Nossa Gente — Isac Melo' },
+    { hora: '07:00', programa: 'Jornal da Comunidade' },
+    { hora: '08:30', programa: 'Manhã da Gente — Germano Ferreira' },
+    { hora: '11:00', programa: 'Resenha Esportiva — Hilton Santos' },
+    { hora: '12:00', programa: 'Programação Livre' },
+    { hora: '16:00', programa: 'Na Fonte do Improviso — Cícero Felipe' },
+    { hora: '17:00', programa: 'Caminhando com Maria — Ivanildo Clementino' },
+    { hora: '19:00', programa: 'A Voz do Brasil' },
+  ],
+  [ // terça
+    { hora: '05:00', programa: 'Forró da Nossa Gente — Isac Melo' },
+    { hora: '07:00', programa: 'Jornal da Comunidade' },
+    { hora: '08:30', programa: 'Manhã da Gente — Germano Ferreira' },
+    { hora: '11:00', programa: 'Resenha Esportiva — Alberto Nascimento' },
+    { hora: '12:00', programa: 'Programação Livre' },
+    { hora: '15:00', programa: 'Raio de Luz — Cosme da Silva' },
+    { hora: '16:00', programa: 'Sessão da Câmara Municipal de Guarabira' },
+    { hora: '18:00', programa: 'Terço das Santas Chagas — Luciano Junior' },
+    { hora: '19:00', programa: 'A Voz do Brasil' },
+  ],
+  [ // quarta
+    { hora: '05:00', programa: 'Forró da Nossa Gente — Isac Melo' },
+    { hora: '07:00', programa: 'Jornal da Comunidade' },
+    { hora: '08:30', programa: 'Manhã da Gente — Germano Ferreira' },
+    { hora: '11:00', programa: 'Resenha Esportiva — Hilton Santos' },
+    { hora: '12:00', programa: 'Flash Back' },
+    { hora: '15:00', programa: 'Raio de Luz — Cosme da Silva' },
+    { hora: '16:00', programa: 'Na Fonte do Improviso — Cícero Felipe' },
+    { hora: '18:00', programa: 'Terço dos Homens — Josafá e Luciano' },
+    { hora: '19:00', programa: 'A Voz do Brasil' },
+  ],
+  [ // quinta
+    { hora: '05:00', programa: 'Forró da Nossa Gente — Isac Melo' },
+    { hora: '07:00', programa: 'Jornal da Comunidade' },
+    { hora: '08:30', programa: 'Manhã da Gente — Germano Ferreira' },
+    { hora: '11:00', programa: 'Resenha Esportiva — Hilton Santos' },
+    { hora: '15:00', programa: 'Raio de Luz — Cosme da Silva' },
+    { hora: '16:00', programa: 'Sessão da Câmara Municipal de Guarabira' },
+    { hora: '18:00', programa: 'Programação Musical' },
+    { hora: '19:00', programa: 'A Voz do Brasil' },
+  ],
+  [ // sexta
+    { hora: '05:00', programa: 'Forró da Nossa Gente — Isac Melo' },
+    { hora: '07:00', programa: 'Jornal da Comunidade' },
+    { hora: '08:30', programa: 'Manhã da Gente — Germano Ferreira' },
+    { hora: '11:00', programa: 'Resenha Esportiva — Hilton Santos' },
+    { hora: '12:00', programa: 'Programa Itinerante na Comunidade — Márcio Cuiabá' },
+    { hora: '16:00', programa: 'Na Fonte do Improviso — Cícero Felipe' },
+    { hora: '17:00', programa: 'Testemunhando a Fé — Adão Benício' },
+    { hora: '18:00', programa: 'AA na Comunidade' },
+    { hora: '19:00', programa: 'A Voz do Brasil' },
+  ],
+  [ // sábado
+    { hora: '07:00', programa: 'Na Construção da Cidadania — Sebastião Santos' },
+    { hora: '09:00', programa: 'Trabalhador Consciente' },
+    { hora: '10:00', programa: 'Democracia em Foco' },
+    { hora: '11:00', programa: 'Bregaiada do Boydhega — Mauricio Evaristo' },
+    { hora: '14:00', programa: 'Tapete Rosa — Claudiana Antunes' },
+    { hora: '16:00', programa: 'Túnel do Tempo' },
+  ],
+];
+
+function programaNoAr(agora: Date) {
+  const minutos = agora.getHours() * 60 + agora.getMinutes();
+  const hoje = GRADE_RADIO[agora.getDay()];
+  let atual: { hora: string; programa: string } | null = null;
+  let proximo: { hora: string; programa: string } | null = null;
+  for (const item of hoje) {
+    const [h, m] = item.hora.split(':').map(Number);
+    if (h * 60 + m <= minutos) atual = item;
+    else { proximo = item; break; }
+  }
+  if (!proximo) {
+    const amanha = GRADE_RADIO[(agora.getDay() + 1) % 7];
+    if (amanha.length) proximo = amanha[0];
+  }
+  return { atual, proximo };
+}
+
 function ControlesRadio() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [tocando, setTocando] = useState(false);
   const [volume, setVolume] = useState(0.8);
   const [erro, setErro] = useState(false);
+  const [noAr, setNoAr] = useState(() => programaNoAr(new Date()));
+  useEffect(() => {
+    const t = setInterval(() => setNoAr(programaNoAr(new Date())), 60000);
+    return () => clearInterval(t);
+  }, []);
 
   async function tocar() {
     const audio = audioRef.current;
@@ -58,9 +156,21 @@ function ControlesRadio() {
   return (
     <div className="cabecalho-radio" role="region" aria-label="Rádio Nordeste FM 104,9 ao vivo">
       <img src="/logo-nordeste.png" alt="Rádio Nordeste FM 104,9" />
-      <span className="mini-player-nome">
-        Nordeste FM 104,9
-        <small>{erro ? 'streaming fora do ar' : tocando ? 'ao vivo' : 'toque no play'}</small>
+      <span className="radio-tela" aria-live="polite">
+        <strong>
+          {erro
+            ? 'Streaming fora do ar no momento'
+            : noAr.atual
+              ? `No ar agora: ${noAr.atual.programa} (desde ${noAr.atual.hora})`
+              : 'Rádio Nordeste FM 104,9 — Guarabira/PB'}
+        </strong>
+        <small>
+          {noAr.proximo
+            ? `A seguir, às ${noAr.proximo.hora}: ${noAr.proximo.programa}`
+            : tocando
+              ? 'Você está ouvindo ao vivo'
+              : 'Toque no play para ouvir ao vivo'}
+        </small>
       </span>
       <button
         type="button"
@@ -188,20 +298,16 @@ export default function App() {
 
 export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair?: () => void; aoClicarLogo?: () => void }) {
   return (
-    <header className="topo">
+    <header className="topo topo-radio">
       {aoClicarLogo ? (
-        <button type="button" className="logo-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
-          <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+        <button type="button" className="logo-caixa logo-radio-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
+          <img src="/logo-nordeste.png" alt="Logomarca Rádio Nordeste FM 104,9" />
         </button>
       ) : (
-        <span className="logo-caixa">
-          <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+        <span className="logo-caixa logo-radio-caixa">
+          <img src="/logo-nordeste.png" alt="Logomarca Rádio Nordeste FM 104,9" />
         </span>
       )}
-      <div className="topo-titulo">
-        <h1>AMARBN — Portal do Associado</h1>
-      </div>
-      <span className="spacer" />
       <ControlesRadio />
       {nome && (
         <nav>
@@ -211,7 +317,6 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSai
           </button>
         </nav>
       )}
-      <p className="topo-legenda">Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB</p>
     </header>
   );
 }
