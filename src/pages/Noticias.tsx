@@ -15,6 +15,7 @@ export const CATEGORIAS_NOTICIA = [
   'Cultura',
   'Economia',
   'Policial',
+  'Política',
   'AMARBN',
   'Geral',
 ] as const;
@@ -29,6 +30,7 @@ const PALAVRAS: Record<string, string[]> = {
   Esporte: ['esporte', 'futebol', 'campeonato', 'jogo', 'torneio', 'atleta', 'corrida'],
   Cultura: ['cultura', 'festa', 'show', 'música', 'musica', 'teatro', 'festival', 'artista', 'cinema', 'exposição', 'exposicao'],
   Economia: ['economia', 'preço', 'preco', 'comércio', 'comercio', 'mercado', 'inflação', 'inflacao', 'salário', 'salario', 'feira'],
+  Política: ['prefeito', 'prefeita', 'vereador', 'vereadora', 'câmara municipal', 'governo federal', 'congresso', 'senado', 'deputado', 'governador', 'política', 'eleição', 'eleicao'],
   Policial: ['polícia', 'policia', 'policial', 'prisão', 'prisao', 'preso', 'operação policial', 'operacao policial', 'delegacia', 'bombeiros', 'acidente'],
   AMARBN: ['amarbn', 'associado', 'associação', 'associacao', 'carteirinha', 'crachá', 'cracha', 'rádio nordeste', 'radio nordeste'],
   Cidade: ['guarabira', 'prefeitura', 'bairro', 'rua', 'praça', 'praca', 'obra', 'trânsito', 'transito', 'câmara', 'camara'],
@@ -51,7 +53,7 @@ export function textoSemImagem(n: Noticia): string {
 const ICONE_CATEGORIA: Record<string, string> = {
   Cidade: '🏙️', Saúde: '🩺', Educação: '🎓', Social: '🤝', Agricultura: '🌱',
   'Empregos e Concursos': '💼', Tecnologia: '💻', Esporte: '⚽', Cultura: '🎭',
-  Economia: '📈', Policial: '🚔', AMARBN: '🏠', Geral: '📰',
+  Economia: '📈', Policial: '🚔', Política: '🏛️', AMARBN: '🏠', Geral: '📰',
 };
 export function ImagemNoticia({ noticia, grande }: { noticia: Noticia; grande?: boolean }) {
   const img = imagemDaNoticia(noticia);
