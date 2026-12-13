@@ -7,8 +7,9 @@ import Admin from './pages/Admin';
 import MemberArea from './pages/Member';
 import RadioArea from './pages/Radio';
 import Validate, { ValidateColaborador } from './pages/Validate';
+import PortalNoticias from './pages/Noticias';
 
-export type TelaPublica = 'home' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador';
+export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador';
 
 export default function App() {
   const { sessao, carregando, sair } = useAuth();
@@ -17,7 +18,9 @@ export default function App() {
   const [tela, setTela] = useState<TelaPublica>(() =>
     new URLSearchParams(window.location.search).get('area') === 'radio'
       ? 'login-colaborador'
-      : 'home',
+      : new URLSearchParams(window.location.search).get('area') === 'noticias'
+        ? 'noticias'
+        : 'home',
   );
   const [codigoValidacao, setCodigoValidacao] = useState<string | null>(null);
   const [codigoCracha, setCodigoCracha] = useState<string | null>(null);
@@ -93,7 +96,8 @@ export default function App() {
     <div>
       <Cabecalho aoClicarLogo={() => setTela('home')} />
       {tela === 'home' && <Home irPara={setTela} />}
-      {tela !== 'home' && <AuthPage tela={tela} irPara={setTela} />}
+      {tela === 'noticias' && <PortalNoticias aoVoltar={() => setTela('home')} />}
+      {tela !== 'home' && tela !== 'noticias' && <AuthPage tela={tela} irPara={setTela} />}
       <Rodape />
     </div>
   );
