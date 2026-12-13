@@ -26,10 +26,11 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
 ];
 
 export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null }) {
-  const [sub, setSub] = useState<SubAba>(nivel === 'master' ? 'colaboradores' : 'financeiro');
+  const [sub, setSub] = useState<SubAba>(nivel === 'financeiro_radio' ? 'financeiro' : 'colaboradores');
   // Financeiro e prestação de contas da rádio só existem para quem Alex liberou.
   const subabasVisiveis = SUBABAS.filter((s) => {
     if (nivel === 'master') return true;
+    if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes'].includes(s.id);
     if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao') return podeVerFinanceiroRadio(nivel);
     return false;
   });
