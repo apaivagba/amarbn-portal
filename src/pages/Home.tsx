@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { listNoticias, type Noticia } from '../lib/db';
 import { formatarData } from '../lib/format';
@@ -141,6 +141,66 @@ function CarrosselNoticias() {
   );
 }
 
+
+/** Player ao vivo da Rádio Nordeste FM 104,9, no final da página inicial.
+ * Streaming oficial do site da rádio (radionordestefm.com). */
+const STREAM_RADIO = 'https://stm1.aovivodigital.com.br:11954/stream';
+
+function PlayerRadio() {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [tocando, setTocando] = useState(false);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState(false);
+
+  async function alternar() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (tocando) {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      setTocando(false);
+      return;
+    }
+    setErro(false);
+    setCarregando(true);
+    audio.src = STREAM_RADIO;
+    try {
+      await audio.play();
+      setTocando(true);
+    } catch {
+      setErro(true);
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  return (
+    <section className="player-radio" aria-label="Ouça a Rádio Nordeste FM ao vivo">
+      <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
+      <div className="player-radio-texto">
+        <h3>Ouça a Rádio Nordeste FM 104,9 ao vivo</h3>
+        <p>
+          {erro
+            ? 'O streaming está fora do ar no momento. Tente novamente daqui a pouco.'
+            : tocando
+              ? 'Você está ouvindo a Rádio Nordeste FM 104,9 — sua rádio cidadã.'
+              : 'Aperte o play e escute a programação da nossa rádio de qualquer lugar.'}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="player-radio-botao"
+        onClick={alternar}
+        aria-label={tocando ? 'Pausar a Rádio Nordeste FM' : 'Ouvir a Rádio Nordeste FM ao vivo'}
+      >
+        {carregando ? '…' : tocando ? '❚❚' : '▶'}
+      </button>
+      <audio ref={audioRef} preload="none" />
+    </section>
+  );
+}
+
 export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   return (
     <main className="pagina inicio-compacta">
@@ -231,6 +291,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
           </div>
         </div>
       </div>
+
+      {/* Player ao vivo da rádio, no final da página */}
+      <PlayerRadio />
     </main>
   );
 }

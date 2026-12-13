@@ -78,8 +78,18 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
     });
   }, [noticias, categoria, busca]);
 
-  const destaque = filtradas[0];
-  const demais = filtradas.slice(1);
+  const slides = filtradas.slice(0, 5);
+  const [slide, setSlide] = useState(0);
+  useEffect(() => { setSlide(0); }, [categoria, busca]);
+  useEffect(() => {
+    if (slides.length <= 1 || aberta) return;
+    const t = setInterval(() => setSlide((i) => (i + 1) % slides.length), 6000);
+    return () => clearInterval(t);
+  }, [slides.length, aberta]);
+  const destaque = slides[Math.min(slide, Math.max(slides.length - 1, 0))];
+  const porCategoria = CATEGORIAS_NOTICIA
+    .map((c) => ({ categoria: c, itens: filtradas.filter((n) => categoriaDaNoticia(n) === c) }))
+    .filter((g) => g.itens.length > 0);
 
   return (
     <main className="pagina portal-noticias">
@@ -134,48 +144,71 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
         </p>
       ) : (
         <>
-          {/* Manchete em destaque */}
+          {/* Slide de destaque maior, com as últimas notícias */}
           {destaque && (
-            <article
-              className="portal-destaque"
-              role="button"
-              tabIndex={0}
-              onClick={() => setAberta(destaque)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(destaque); }}
-            >
-              <p className="portal-etiquetas">
-                <span className="portal-selo">{categoriaDaNoticia(destaque)}</span>
-                <span>{formatarData(destaque.data_publicacao)}</span>
-                {destaque.autor && <span>Por {destaque.autor}</span>}
-              </p>
-              <h3>{destaque.titulo}</h3>
-              {destaque.texto && <p className="portal-resumo">{destaque.texto}</p>}
-              <p className="noticia-ler">Ler notícia completa ›</p>
-            </article>
-          )}
-
-          {/* Demais notícias */}
-          <div className="portal-grade">
-            {demais.map((n) => (
+            <section className="portal-slide" aria-label="Notícias em destaque">
               <article
-                key={n.id}
-                className="portal-cartao"
+                className="portal-slide-item"
                 role="button"
                 tabIndex={0}
-                onClick={() => setAberta(n)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(n); }}
+                onClick={() => setAberta(destaque)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(destaque); }}
               >
                 <p className="portal-etiquetas">
-                  <span className="portal-selo">{categoriaDaNoticia(n)}</span>
-                  <span>{formatarData(n.data_publicacao)}</span>
-                  {n.autor && <span>Por {n.autor}</span>}
+                  <span className="portal-selo">{categoriaDaNoticia(destaque)}</span>
+                  <span>{formatarData(destaque.data_publicacao)}</span>
+                  {destaque.autor && <span>Por {destaque.autor}</span>}
                 </p>
-                <h4>{n.titulo}</h4>
-                {n.texto && <p className="portal-resumo">{n.texto}</p>}
+                <h3>{destaque.titulo}</h3>
+                {destaque.texto && <p className="portal-slide-resumo">{destaque.texto}</p>}
                 <p className="noticia-ler">Ler notícia completa ›</p>
               </article>
-            ))}
-          </div>
+              {slides.length > 1 && (
+                <div className="portal-slide-controles">
+                  <button type="button" aria-label="Destaque anterior"
+                    onClick={() => setSlide((slide - 1 + slides.length) % slides.length)}>‹</button>
+                  <div className="carrossel-pontos">
+                    {slides.map((n, i) => (
+                      <button key={n.id} type="button" className={i === slide ? 'ativo' : ''}
+                        onClick={() => setSlide(i)} aria-label={`Destaque ${i + 1}: ${n.titulo}`} />
+                    ))}
+                  </div>
+                  <button type="button" aria-label="Próximo destaque"
+                    onClick={() => setSlide((slide + 1) % slides.length)}>›</button>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Categorias menores, cada uma com suas publicações */}
+          {porCategoria.map((grupo) => (
+            <section key={grupo.categoria} className="portal-secao" aria-label={`Notícias de ${grupo.categoria}`}>
+              <h3 className="portal-secao-titulo">
+                {grupo.categoria}
+                <span>{grupo.itens.length} {grupo.itens.length === 1 ? 'notícia' : 'notícias'}</span>
+              </h3>
+              <div className="portal-grade">
+                {grupo.itens.map((n) => (
+                  <article
+                    key={n.id}
+                    className="portal-cartao"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setAberta(n)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(n); }}
+                  >
+                    <p className="portal-etiquetas">
+                      <span>{formatarData(n.data_publicacao)}</span>
+                      {n.autor && <span>Por {n.autor}</span>}
+                    </p>
+                    <h4>{n.titulo}</h4>
+                    {n.texto && <p className="portal-resumo">{n.texto}</p>}
+                    <p className="noticia-ler">Ler notícia completa ›</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ))}
         </>
       )}
 
