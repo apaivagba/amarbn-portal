@@ -1224,6 +1224,8 @@ export async function saveRadioColaborador(
     ));
     if (duplicado) throw new Error('Já existe um colaborador com este CPF.');
   }
+  // Operador de áudio não tem custo: nunca gera valor de pagamento.
+  if (payload.cargo && /operador/i.test(payload.cargo)) payload.valor_mensalidade = 0;
   // Um valor só por programa: se outro colaborador já é o responsável pelo
   // pagamento deste programa, este cadastro não duplica o valor.
   if (payload.programa_id && (payload.valor_mensalidade ?? 0) > 0) {

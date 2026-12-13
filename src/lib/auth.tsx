@@ -474,7 +474,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ).find((c) => somenteDigitos(c.cpf) === cpfDigitos);
 
     // Valor do programa é um só: se já há responsável, não duplica.
-    let valorPrograma = dados.valorMensal || 0;
+    let valorPrograma = /operador/i.test(dados.cargo) ? 0 : dados.valorMensal || 0;
     if (valorPrograma > 0 && dados.programaId) {
       const responsavel = await responsavelDoPrograma(dados.programaId, existente?.id);
       if (responsavel) valorPrograma = 0;
