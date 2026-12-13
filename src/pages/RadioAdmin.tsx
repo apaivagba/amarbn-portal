@@ -6,6 +6,8 @@ import {
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
+  listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao,
+  type SolicitacaoDeclaracao,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
@@ -1266,6 +1268,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
 
   return (
     <div className="grade">
+      <SolicitacoesDeclaracao aoAvisar={aoAvisar} aoErro={aoErro} />
       <Cartao titulo="Declaração de trabalho voluntário">
         <p>
           Declara que o apresentador presta trabalho voluntário na Rádio Nordeste FM
@@ -1315,5 +1318,55 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
         )}
       </Cartao>
     </div>
+  );
+}
+
+
+/** Declarações solicitadas pelos colaboradores: aprovar libera o PDF no
+ * painel do colaborador. */
+function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const [lista, setLista] = useState<SolicitacaoDeclaracao[]>([]);
+  async function carregar() {
+    try { setLista(await listSolicitacoesDeclaracao()); } catch { setLista([]); }
+  }
+  useEffect(() => { carregar(); }, []);
+  const aguardando = lista.filter((s) => s.status === 'aguardando');
+  const decididas = lista.filter((s) => s.status !== 'aguardando');
+  async function decidir(id: string, status: 'aprovada' | 'recusada') {
+    try {
+      await decidirSolicitacaoDeclaracao(id, status);
+      aoAvisar(status === 'aprovada' ? 'Declaração aprovada. O PDF já está disponível no painel do colaborador.' : 'Solicitação recusada.');
+      await carregar();
+    } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao decidir a solicitação.'); }
+  }
+  async function excluir(id: string) {
+    try { await excluirSolicitacaoDeclaracao(id); await carregar(); }
+    catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao excluir.'); }
+  }
+  return (
+    <Cartao titulo={`Declarações solicitadas pelos colaboradores${aguardando.length ? ` (${aguardando.length} aguardando)` : ''}`}>
+      {lista.length === 0 && <p>Nenhuma declaração solicitada ainda.</p>}
+      {[...aguardando, ...decididas].map((s) => (
+        <div key={s.id} style={{ borderTop: '1px solid var(--borda)', padding: '10px 0' }}>
+          <p style={{ margin: '0 0 4px' }}>
+            <b>{s.nome}</b> ({s.codigo}){s.programa ? ` — ${s.programa}` : ''}<br />
+            {s.descricao}<br />
+            <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+              Solicitada em {formatarData(s.solicitado_em.slice(0, 10))} —{' '}
+              {s.status === 'aguardando' ? '⏳ aguardando aprovação' : s.status === 'aprovada' ? '✅ aprovada' : '❌ recusada'}
+            </span>
+          </p>
+          <div className="acoes">
+            {s.status === 'aguardando' && (
+              <>
+                <Botao variante="secundario" onClick={() => decidir(s.id, 'aprovada')}>Aprovar</Botao>
+                <Botao variante="perigo" onClick={() => decidir(s.id, 'recusada')}>Recusar</Botao>
+              </>
+            )}
+            <Botao variante="perigo" onClick={() => excluir(s.id)}>Excluir</Botao>
+          </div>
+        </div>
+      ))}
+    </Cartao>
   );
 }

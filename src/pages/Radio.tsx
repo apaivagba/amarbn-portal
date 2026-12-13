@@ -3,13 +3,14 @@ import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
   garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioProgramas,
+  listSolicitacoesDeclaracao, solicitarDeclaracao, type SolicitacaoDeclaracao,
   saveRadioColaborador, uploadFotoColaborador,
   type RadioColaborador, type RadioMensalidade, type RadioPrograma,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
-import { gerarCarnePdf } from '../lib/pdf';
+import { gerarCarnePdf, gerarDeclaracaoColaboradorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
@@ -327,6 +328,8 @@ export default function RadioArea() {
           <div style={{ marginTop: 14 }}>
             <EnviarNoticia nome={colaborador.nome} autorRef={`colaborador:${colaborador.codigo}`} />
           </div>
+
+          <SolicitarDeclaracao colaborador={colaborador} />
 
           <Cartao titulo="Alterar senha">
             <AlterarSenhaColaborador />
@@ -655,5 +658,99 @@ function AlterarSenhaColaborador() {
       <Campo name="novaSenha" type="password" required rotulo="Nova senha (mín. 6 caracteres)" />
       <Botao disabled={salvando}>{salvando ? 'Alterando…' : 'Alterar senha'}</Botao>
     </form>
+  );
+}
+
+
+/** Solicitar declaração: o colaborador descreve a atividade, aguarda a
+ * aprovação do Diretor Geral e, aprovada, baixa o PDF timbrado aqui. */
+function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador }) {
+  const [descricao, setDescricao] = useState('');
+  const [solicitacoes, setSolicitacoes] = useState<SolicitacaoDeclaracao[]>([]);
+  const [msg, setMsg] = useState('');
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  async function carregar() {
+    try {
+      const todas = await listSolicitacoesDeclaracao();
+      setSolicitacoes(todas.filter((s) => s.colaborador_id === colaborador.id));
+    } catch { /* lista vazia */ }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [colaborador.id]);
+
+  async function solicitar() {
+    if (!descricao.trim()) { setErro('Descreva a atividade para solicitar a declaração.'); return; }
+    setEnviando(true); setErro(''); setMsg('');
+    try {
+      await solicitarDeclaracao({
+        colaborador_id: colaborador.id,
+        nome: colaborador.nome,
+        codigo: colaborador.codigo,
+        programa: colaborador.programa?.nome ?? '',
+        descricao: descricao.trim(),
+      });
+      setDescricao('');
+      setMsg('Declaração solicitada! Ela está aguardando a aprovação do Diretor Geral. Assim que for aprovada, o PDF fica disponível aqui para baixar.');
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível solicitar a declaração.');
+    } finally { setEnviando(false); }
+  }
+
+  return (
+    <Cartao titulo="Solicitar declaração">
+      <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+        Descreva a atividade que você exerce na rádio. A declaração sai em papel
+        timbrado da Rádio Nordeste FM, assinada pelo Diretor Geral, depois da aprovação.
+      </p>
+      {msg && <Aviso tipo="sucesso" texto={msg} />}
+      {erro && <Aviso tipo="erro" texto={erro} />}
+      <label className="campo">
+        <span>Descrição da atividade</span>
+        <textarea
+          value={descricao}
+          onChange={(e) => setDescricao(e.target.value)}
+          placeholder="Ex.: apresentação do programa, entrevistas com convidados e divulgação de comunicados da comunidade"
+        />
+      </label>
+      <Botao disabled={enviando} onClick={solicitar}>
+        {enviando ? 'Solicitando…' : 'Solicitar declaração'}
+      </Botao>
+      {solicitacoes.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <b>Minhas solicitações</b>
+          {solicitacoes.map((s) => (
+            <div key={s.id} style={{ borderTop: '1px solid var(--borda)', padding: '8px 0' }}>
+              <p style={{ margin: '0 0 4px' }}>
+                {s.descricao}<br />
+                <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+                  Solicitada em {formatarData(s.solicitado_em.slice(0, 10))} —{' '}
+                  {s.status === 'aguardando' && '⏳ aguardando aprovação do Diretor Geral'}
+                  {s.status === 'aprovada' && '✅ aprovada'}
+                  {s.status === 'recusada' && '❌ não aprovada — procure a direção da rádio'}
+                </span>
+              </p>
+              {s.status === 'aprovada' && (
+                <Botao
+                  variante="secundario"
+                  onClick={() => gerarDeclaracaoColaboradorPdf({
+                    nome: colaborador.nome,
+                    cpf: colaborador.cpf ?? null,
+                    codigo: colaborador.codigo,
+                    cargo: colaborador.cargo ?? 'Radialista',
+                    programa: s.programa,
+                    descricao: s.descricao,
+                    dataEmissao: (s.decidido_em ?? s.solicitado_em).slice(0, 10),
+                  })}
+                >
+                  Baixar declaração em PDF
+                </Botao>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Cartao>
   );
 }
