@@ -699,6 +699,23 @@ export async function getOuCriarCarteirinha(associadoId: string): Promise<Cartei
   return criado as Carteirinha;
 }
 
+/** Regra de Alex (13/12/2026): associado com 2 ou mais contribuições
+ * vencidas em aberto fica INATIVO (e a carteirinha também), até regularizar. */
+export function contribuicoesVencidasEmAberto(
+  mensalidades: { situacao: string; vencimento: string }[],
+): number {
+  const hoje = new Date().toISOString().slice(0, 10);
+  return mensalidades.filter((m) => m.situacao !== 'pago' && m.vencimento < hoje).length;
+}
+
+export function situacaoEfetivaAssociado(
+  situacao: string,
+  mensalidades: { situacao: string; vencimento: string }[],
+): string {
+  if (contribuicoesVencidasEmAberto(mensalidades) >= 2) return 'inativo';
+  return situacao;
+}
+
 export async function validarCarteirinha(
   codigo: string,
 ): Promise<{ nome: string; matricula: string; situacao: string; situacaoFinanceira: string } | null> {
@@ -710,16 +727,20 @@ export async function validarCarteirinha(
     .maybeSingle();
   if (!data) return null;
   const a = (data as { associado: { matricula: string; nome: string; situacao: string } }).associado;
-  const { count } = await sb
+  const { data: mensalidades } = await sb
     .from('mensalidades')
-    .select('id', { count: 'exact', head: true })
+    .select('situacao, vencimento')
     .eq('associado_id', (data as Carteirinha).associado_id)
     .neq('situacao', 'pago');
+  const lista = (mensalidades ?? []) as { situacao: string; vencimento: string }[];
+  const inativo = contribuicoesVencidasEmAberto(lista) >= 2;
   return {
     nome: a.nome,
     matricula: a.matricula,
-    situacao: a.situacao,
-    situacaoFinanceira: (count ?? 0) > 0 ? 'com pendências' : 'em dia',
+    situacao: inativo ? 'inativo' : a.situacao,
+    situacaoFinanceira: inativo
+      ? 'inativo — regularizar contribuições em aberto'
+      : lista.length > 0 ? 'com pendências' : 'em dia',
   };
 }
 
