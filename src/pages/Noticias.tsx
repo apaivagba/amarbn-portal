@@ -12,6 +12,9 @@ export const CATEGORIAS_NOTICIA = [
   'Empregos e Concursos',
   'Tecnologia',
   'Esporte',
+  'Cultura',
+  'Economia',
+  'Policial',
   'AMARBN',
   'Geral',
 ] as const;
@@ -24,6 +27,9 @@ const PALAVRAS: Record<string, string[]> = {
   'Empregos e Concursos': ['concurso', 'emprego', 'vaga', 'vagas', 'processo seletivo', 'contratação', 'contratacao', 'trabalho'],
   Tecnologia: ['tecnologia', 'internet', 'aplicativo', 'app', 'digital', 'computador', 'informática', 'informatica', 'portal', 'online'],
   Esporte: ['esporte', 'futebol', 'campeonato', 'jogo', 'torneio', 'atleta', 'corrida'],
+  Cultura: ['cultura', 'festa', 'show', 'música', 'musica', 'teatro', 'festival', 'artista', 'cinema', 'exposição', 'exposicao'],
+  Economia: ['economia', 'preço', 'preco', 'comércio', 'comercio', 'mercado', 'inflação', 'inflacao', 'salário', 'salario', 'feira'],
+  Policial: ['polícia', 'policia', 'policial', 'prisão', 'prisao', 'preso', 'operação policial', 'operacao policial', 'delegacia', 'bombeiros', 'acidente'],
   AMARBN: ['amarbn', 'associado', 'associação', 'associacao', 'carteirinha', 'crachá', 'cracha', 'rádio nordeste', 'radio nordeste'],
   Cidade: ['guarabira', 'prefeitura', 'bairro', 'rua', 'praça', 'praca', 'obra', 'trânsito', 'transito', 'câmara', 'camara'],
 };
