@@ -346,9 +346,6 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: stri
             <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
           </span>
         )}
-        <div className="topo-titulo">
-          <h1>AMARBN — Portal do Associado</h1>
-        </div>
         <span className="spacer" />
         {nome && (
           <nav>
