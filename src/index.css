@@ -590,3 +590,5 @@ html, body { overflow-x: hidden; }
 .ajude-associacao p { margin: 0 0 8px; color: var(--muted); font-size: .88rem; }
 .ajude-associacao img { width: 110px; height: 110px; border-radius: 10px; background: #fff; padding: 4px; flex-shrink: 0; }
 @media (max-width: 640px) { .ajude-associacao img { width: 92px; height: 92px; } }
+.noticia-imagem.logo-amarbn { background: #fff; }
+.noticia-imagem.logo-amarbn img { object-fit: contain; padding: 10px; }
