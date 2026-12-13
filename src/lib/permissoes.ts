@@ -11,6 +11,7 @@ export const NIVEIS_ACESSO = [
   { valor: 'financeiro', rotulo: 'Financeiro da AMARBN — mensalidades, pagamentos e recibos (sem acesso ao financeiro da rádio)' },
   { valor: 'diretoria_radio', rotulo: 'Diretoria da Rádio — programas e colaboradores da rádio, SEM financeiro e SEM acesso à AMARBN' },
   { valor: 'financeiro_radio', rotulo: 'Financeiro da Rádio — financeiro, pagamentos e prestação de contas da rádio (sem acesso à AMARBN)' },
+  { valor: 'apoiadores_radio', rotulo: 'Apoiadores culturais da Rádio — só a aba de apoiadores (liberado por Alex)' },
   { valor: 'cadastro', rotulo: 'Só cadastro — associados, com edição' },
   { valor: 'relatorio_simples', rotulo: 'Só relatório simples — associados, mensalidades e inadimplência' },
   { valor: 'relatorio_completo', rotulo: 'Relatório completo — todos os relatórios e declarações' },
@@ -20,7 +21,7 @@ export const NIVEIS_ACESSO = [
 /** Acessos totalmente separados (regra de Alex, 13/12/2026): diretoria da
  * rádio só entra pela rádio; diretoria da AMARBN só entra pela AMARBN.
  * Só o master (Alex) entra nos dois. */
-export const NIVEIS_RADIO = ['diretoria_radio', 'financeiro_radio'];
+export const NIVEIS_RADIO = ['diretoria_radio', 'financeiro_radio', 'apoiadores_radio'];
 export function podeEntrarPor(nivel: string | null | undefined, origem: 'amarbn' | 'radio'): boolean {
   if (nivel === 'master') return true;
   const ehRadio = NIVEIS_RADIO.includes(nivel ?? '');
@@ -48,6 +49,11 @@ export function podeVerFinanceiroRadio(nivel: string | null | undefined): boolea
 
 /** Acesso aos relatórios e prestação de contas: só master ou quem Alex
  * liberou com nível de relatório. */
+/** Apoiadores culturais: só Alex (master) ou quem ele liberar. */
+export function podeVerApoiadores(nivel: string | null | undefined): boolean {
+  return nivel === 'master' || nivel === 'apoiadores_radio';
+}
+
 export function podeVerRelatorios(nivel: string | null | undefined): boolean {
   return nivel === 'master' || nivel === 'relatorio_simples' || nivel === 'relatorio_completo';
 }

@@ -1535,3 +1535,36 @@ export async function resumoRadioFinanceiro(ano?: number): Promise<ResumoRadioFi
       .sort((a, b) => a.mes.localeCompare(b.mes)),
   };
 }
+
+
+/* ---------- Apoiadores culturais da Rádio Nordeste FM ---------- */
+export interface ApoiadorCultural {
+  id: string;
+  nome: string;
+  valorMensal: number;
+  vinculo: 'programa' | 'radio';
+  programaId?: string;
+  programaNome?: string;
+  contato?: string;
+  situacao: 'ativo' | 'inativo';
+  observacoes?: string;
+}
+const CHAVE_APOIADORES = 'apoiadores_culturais_radio';
+export async function listApoiadores(): Promise<ApoiadorCultural[]> {
+  const cfg = await getTodasConfigs();
+  try { return JSON.parse(cfg[CHAVE_APOIADORES] || '[]'); } catch { return []; }
+}
+export async function saveApoiador(dados: Omit<ApoiadorCultural, 'id'> & { id?: string }): Promise<void> {
+  const lista = await listApoiadores();
+  if (dados.id) {
+    const i = lista.findIndex((a) => a.id === dados.id);
+    if (i >= 0) lista[i] = { ...dados, id: dados.id };
+  } else {
+    lista.unshift({ ...dados, id: `ap-${Date.now()}` });
+  }
+  await saveConfig(CHAVE_APOIADORES, JSON.stringify(lista));
+}
+export async function deleteApoiador(id: string): Promise<void> {
+  const lista = (await listApoiadores()).filter((a) => a.id !== id);
+  await saveConfig(CHAVE_APOIADORES, JSON.stringify(lista));
+}
