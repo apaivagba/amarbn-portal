@@ -351,3 +351,23 @@
   .cabecalho-radio .mini-player-nome { display: none; }
   .cabecalho-radio img { max-width: 70px; height: 24px; }
 }
+
+/* Rádio fixa na parte superior direita do cabeçalho, sem atrapalhar a legenda da AMARBN */
+.topo { position: sticky; padding-right: 340px; }
+.cabecalho-radio {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  margin-left: 0;
+}
+@media (max-width: 900px) {
+  .topo { padding-right: 230px; }
+  .cabecalho-radio .mini-player-nome { display: none; }
+}
+@media (max-width: 640px) {
+  .topo { padding-right: 178px; }
+  .cabecalho-radio { top: 8px; right: 8px; padding: 3px 8px 3px 4px; gap: 6px; }
+  .cabecalho-radio img { display: none; }
+  .mini-player-volume input[type='range'] { width: 48px; }
+  .mini-player-botao { width: 34px; height: 34px; }
+}
