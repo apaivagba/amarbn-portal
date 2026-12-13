@@ -183,6 +183,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   telefone: String(fd.get('telefone')),
                   programaId: String(fd.get('programa') || ''),
                   cargo: String(fd.get('cargo') || ''),
+                  valorMensal: Number(fd.get('valor_mensal') || 0),
+                  diaVencimento: Number(fd.get('dia_vencimento') || 10),
                   senha: String(fd.get('senha')),
                 });
                 setOk('Cadastro criado com sucesso. Você já está logado na área do colaborador.');
@@ -193,8 +195,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Preencha os dados essenciais, informe o programa do qual você participa e crie sua
-              senha. O acesso é liberado na hora.
+              Área exclusiva da Rádio Nordeste FM: informe o seu programa e o valor mensal que
+              você paga por ele, e crie sua senha. O acesso é liberado na hora.
             </p>
             <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
@@ -212,6 +214,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </p>
             )}
             <Campo name="cargo" rotulo="Cargo (ex.: locutor, repórter, diretor)" />
+            <Campo name="valor_mensal" type="number" step="0.01" min="0" rotulo="Valor mensal que você paga pelo programa (R$)" />
+            <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={10} />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>

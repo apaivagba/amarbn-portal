@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  getRadioColaborador, getTodasConfigs, listRadioMensalidades,
+  getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioProgramas,
   saveRadioColaborador, uploadFotoColaborador,
-  type RadioColaborador, type RadioMensalidade,
+  type RadioColaborador, type RadioMensalidade, type RadioPrograma,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
@@ -21,6 +21,8 @@ export default function RadioArea() {
   const [erro, setErro] = useState('');
   const [mostrarCarne, setMostrarCarne] = useState(false);
   const [config, setConfig] = useState<Record<string, string>>({});
+  const [programas, setProgramas] = useState<RadioPrograma[]>([]);
+  const [okMsg, setOkMsg] = useState('');
 
   const colaboradorId = sessao?.colaboradorId ?? '';
 
@@ -33,14 +35,16 @@ export default function RadioArea() {
   async function carregar() {
     if (!colaboradorId) return;
     try {
-      const [c, m, cfg] = await Promise.all([
+      const [c, m, cfg, progs] = await Promise.all([
         getRadioColaborador(colaboradorId),
         listRadioMensalidades({ colaboradorId }),
         getTodasConfigs(),
+        listRadioProgramas(true),
       ]);
       setColaborador(c);
       setMensalidades(m);
       setConfig(cfg);
+      setProgramas(progs);
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível carregar seus dados.');
     }
@@ -156,7 +160,7 @@ export default function RadioArea() {
           </div>
           <div className="cartao indicador">
             <div className="valor">{brl(colaborador.valor_mensalidade)}</div>
-            <div className="rotulo">Valor mensal</div>
+            <div className="rotulo">Valor mensal do programa</div>
           </div>
           <div className={`cartao indicador ${situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
             <div className="valor">{situacao}</div>
@@ -164,6 +168,45 @@ export default function RadioArea() {
               {situacao === 'Em dia' ? 'Situação' : `Pendente: ${brl(totalPendente)}`}
             </div>
           </div>
+        </div>
+
+
+        <div style={{ marginTop: 14 }}>
+          <Cartao titulo="Meu programa e valor mensal">
+            <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+              Você paga pelo seu programa na Rádio Nordeste FM. Informe o programa, o valor
+              mensal e o dia de vencimento — a diretoria também pode ajustar estes dados.
+            </p>
+            {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                try {
+                  await saveRadioColaborador({
+                    id: colaborador.id,
+                    programa_id: String(fd.get('programa') || '') || null,
+                    valor_mensalidade: Number(fd.get('valor_mensal') || 0),
+                    dia_vencimento: Number(fd.get('dia_vencimento') || 10),
+                  });
+                  setOkMsg('Programa e valor mensal salvos.');
+                  await carregar();
+                } catch (err) {
+                  setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+                }
+              }}
+            >
+              <SelectCampo name="programa" rotulo="Meu programa" defaultValue={colaborador.programa_id ?? ''}>
+                <option value="">Selecione o programa…</option>
+                {programas.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nome}</option>
+                ))}
+              </SelectCampo>
+              <Campo name="valor_mensal" type="number" step="0.01" min="0" rotulo="Valor mensal que pago pelo programa (R$)" defaultValue={colaborador.valor_mensalidade ?? 0} />
+              <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={colaborador.dia_vencimento ?? 10} />
+              <Botao>Salvar</Botao>
+            </form>
+          </Cartao>
         </div>
 
         <div style={{ marginTop: 14 }}>
@@ -196,9 +239,9 @@ export default function RadioArea() {
               <b>Vencimento:</b> dia {colaborador.dia_vencimento}
             </p>
             {mensalidades.length === 0 ? (
-              <p>Nenhuma mensalidade gerada ainda. A administração gera o carnê do ano.</p>
+              <p>Nenhum pagamento do programa gerado ainda. A diretoria gera o carnê do ano com o valor mensal informado.</p>
             ) : pendentesCarne.length === 0 ? (
-              <p>Todas as mensalidades já foram pagas.</p>
+              <p>Todos os pagamentos do programa já foram quitados.</p>
             ) : (
               <div className="tabela-wrap">
                 <table className="tabela">

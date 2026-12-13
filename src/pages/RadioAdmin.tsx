@@ -532,7 +532,7 @@ function FormularioColaborador({
             <option key={p.id} value={p.id}>{p.nome}</option>
           ))}
         </SelectCampo>
-        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor mensal (R$)" defaultValue={c?.valor_mensalidade ?? 0} />
+        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor mensal que paga pelo programa (R$)" defaultValue={c?.valor_mensalidade ?? 0} />
         <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={c?.dia_vencimento ?? 10} />
         <Campo name="data_inicio" type="date" rotulo="Data de início" defaultValue={c?.data_inicio ?? hoje} />
         <SelectCampo name="situacao" rotulo="Situação" defaultValue={c?.situacao ?? 'ativo'}>
