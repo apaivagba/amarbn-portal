@@ -214,7 +214,17 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 Nenhum programa cadastrado ainda — você pode informar o seu programa depois, com a diretoria.
               </p>
             )}
-            <Campo name="cargo" rotulo="Cargo (ex.: locutor, repórter, diretor)" />
+            <SelectCampo name="cargo" rotulo="Categoria / cargo" defaultValue="Radialista">
+              <option value="Radialista">Radialista / apresentador</option>
+              <option value="Operador de Áudio">Operador de Áudio (sem custo)</option>
+              <option value="Locutor">Locutor</option>
+              <option value="Repórter">Repórter</option>
+              <option value="Diretor">Diretor</option>
+            </SelectCampo>
+            <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+              Operador de áudio não paga pelo programa: deixe o valor em branco. Ele tem
+              direito ao crachá digital de operador (com foto) e a solicitar declaração.
+            </p>
             <Campo
               name="valorPrograma"
               type="number"

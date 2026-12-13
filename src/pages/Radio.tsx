@@ -145,6 +145,8 @@ export default function RadioArea() {
     );
   }
 
+  const ehOperador = /operador/i.test(colaborador.cargo ?? '');
+
   return (
     <div>
       <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
@@ -161,23 +163,24 @@ export default function RadioArea() {
             <div className="rotulo">Programa</div>
           </div>
           <div className="cartao indicador">
-            <div className="valor">{brl(colaborador.valor_mensalidade)}</div>
-            <div className="rotulo">Valor mensal do programa</div>
+            <div className="valor">{ehOperador ? 'Sem custo' : brl(colaborador.valor_mensalidade)}</div>
+            <div className="rotulo">{ehOperador ? 'Operador de Áudio' : 'Valor mensal do programa'}</div>
           </div>
-          <div className={`cartao indicador ${situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
-            <div className="valor">{situacao}</div>
+          <div className={`cartao indicador ${ehOperador || situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
+            <div className="valor">{ehOperador ? 'Ativo' : situacao}</div>
             <div className="rotulo">
-              {situacao === 'Em dia' ? 'Situação' : `Pendente: ${brl(totalPendente)}`}
+              {ehOperador ? 'Situação' : situacao === 'Em dia' ? 'Situação' : `Pendente: ${brl(totalPendente)}`}
             </div>
           </div>
         </div>
 
 
         <div style={{ marginTop: 14 }}>
-          <Cartao titulo="Meu programa e valor mensal">
+          <Cartao titulo={ehOperador ? "Meu programa" : "Meu programa e valor mensal"}>
             <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Você paga pelo seu programa na Rádio Nordeste FM. Informe o seu programa;
-              o valor é um só para o programa inteiro: quem é o responsável pelo pagamento informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.
+{ehOperador
+                ? 'Você é operador de áudio da Rádio Nordeste FM: não há valor a pagar. Informe o programa em que você atua.'
+                : 'Você paga pelo seu programa na Rádio Nordeste FM. Informe o seu programa; o valor é um só para o programa inteiro: quem é o responsável pelo pagamento informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.'}
             </p>
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
@@ -202,17 +205,19 @@ export default function RadioArea() {
                   <option key={p.id} value={p.id}>{p.nome}</option>
                 ))}
               </SelectCampo>
-              <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
-                <b>Valor mensal do programa:</b> {brl(colaborador.valor_mensalidade)} •{' '}
-                <b>Vencimento:</b> dia {colaborador.dia_vencimento} (definidos pela diretoria)
-              </p>
+{!ehOperador && (
+                <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
+                  <b>Valor mensal do programa:</b> {brl(colaborador.valor_mensalidade)} •{' '}
+                  <b>Vencimento:</b> dia {colaborador.dia_vencimento} (definidos pela diretoria)
+                </p>
+              )}
               <Botao>Salvar</Botao>
             </form>
           </Cartao>
         </div>
 
         <div style={{ marginTop: 14 }}>
-          <Cartao titulo="Meu crachá digital">
+          <Cartao titulo={ehOperador ? "Minha carteirinha de operador" : "Meu crachá digital"}>
             <CrachaColaborador
               colaborador={colaborador}
               aoRecarregar={carregar}
@@ -222,6 +227,8 @@ export default function RadioArea() {
         </div>
 
         <div className="grade" style={{ marginTop: 14 }}>
+          {!ehOperador && (
+          <>
           <Cartao
             titulo="Meu carnê — Rádio Nordeste FM 104,9"
             acao={
@@ -318,12 +325,15 @@ export default function RadioArea() {
               </div>
             </div>
           )}
-
-          <PagarRadioPix
-            pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
-            colaborador={colaborador}
-            config={config}
-          />
+          </>
+          )}
+          {!ehOperador && (
+            <PagarRadioPix
+              pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
+              colaborador={colaborador}
+              config={config}
+            />
+          )}
 
           <div style={{ marginTop: 14 }}>
             <EnviarNoticia nome={colaborador.nome} autorRef={`colaborador:${colaborador.codigo}`} />
@@ -666,6 +676,8 @@ function AlterarSenhaColaborador() {
  * aprovação do Diretor Geral e, aprovada, baixa o PDF timbrado aqui. */
 function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador }) {
   const [descricao, setDescricao] = useState('');
+  const [rg, setRg] = useState('');
+  const [endereco, setEndereco] = useState('');
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoDeclaracao[]>([]);
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
@@ -681,6 +693,7 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
 
   async function solicitar() {
     if (!descricao.trim()) { setErro('Descreva a atividade para solicitar a declaração.'); return; }
+    if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo: são dados essenciais para a declaração ser válida.'); return; }
     setEnviando(true); setErro(''); setMsg('');
     try {
       await solicitarDeclaracao({
@@ -689,6 +702,9 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
         codigo: colaborador.codigo,
         programa: colaborador.programa?.nome ?? '',
         descricao: descricao.trim(),
+        rg: rg.trim(),
+        endereco: endereco.trim(),
+        telefone: colaborador.telefone ?? colaborador.whatsapp ?? '',
       });
       setDescricao('');
       setMsg('Declaração solicitada! Ela está aguardando a aprovação do Diretor Geral. Assim que for aprovada, o PDF fica disponível aqui para baixar.');
@@ -706,6 +722,14 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
       </p>
       {msg && <Aviso tipo="sucesso" texto={msg} />}
       {erro && <Aviso tipo="erro" texto={erro} />}
+      <div className="form-linha">
+        <Campo name="rg" required rotulo="RG (com órgão expedidor)" value={rg} onChange={(e) => setRg(e.target.value)} placeholder="Ex.: 1234567 SSP/PB" />
+        <Campo name="endereco" required rotulo="Endereço completo (rua, nº, bairro, cidade/UF, CEP)" value={endereco} onChange={(e) => setEndereco(e.target.value)} placeholder="Ex.: Rua X, 100, Centro, Guarabira/PB, CEP 58200-000" />
+      </div>
+      <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+        Na declaração constam: nome, CPF, RG, endereço, telefone, código, cargo, programa,
+        atividade e data de início — os dados essenciais para ela ser válida.
+      </p>
       <label className="campo">
         <span>Descrição da atividade</span>
         <textarea
@@ -741,6 +765,10 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
                     cargo: colaborador.cargo ?? 'Radialista',
                     programa: s.programa,
                     descricao: s.descricao,
+                    rg: s.rg,
+                    endereco: s.endereco,
+                    telefone: s.telefone,
+                    dataInicio: colaborador.data_inicio,
                     dataEmissao: (s.decidido_em ?? s.solicitado_em).slice(0, 10),
                   })}
                 >
