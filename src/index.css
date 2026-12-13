@@ -631,3 +631,11 @@ html, body, #root { max-width: 100%; overflow-x: hidden; }
   table.tabela th, table.tabela td { padding: 6px 5px; overflow-wrap: anywhere; }
   .tabela-wrap { max-width: 100%; overflow-x: auto; }
 }
+
+/* Tabelas no celular: rolar para o lado, sem espremer letras (v56) */
+@media (max-width: 640px) {
+  table.tabela { font-size: .82rem; min-width: 560px; }
+  table.tabela th, table.tabela td { padding: 7px 8px; overflow-wrap: normal; word-break: normal; }
+  table.tabela .btn, table.tabela .etiqueta { white-space: nowrap; }
+  .tabela-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
