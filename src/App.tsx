@@ -5,6 +5,7 @@ import Home from './pages/Home';
 import AuthPage from './pages/Auth';
 import Admin from './pages/Admin';
 import MemberArea from './pages/Member';
+import RadioAdmin from './pages/RadioAdmin';
 import RadioArea from './pages/Radio';
 import Validate, { ValidateColaborador } from './pages/Validate';
 import PortalNoticias from './pages/Noticias';
@@ -256,6 +257,20 @@ export default function App() {
       <div>
         <Cabecalho aoClicarLogo={() => setCodigoCracha(null)} />
         <ValidateColaborador codigo={codigoCracha} aoVoltar={() => setCodigoCracha(null)} />
+        <Rodape />
+      </div>
+    );
+  }
+
+  if (sessao?.papel === 'admin' && sessao.origem === 'radio') {
+    // Diretoria entrando pela Rádio Nordeste: só a área da rádio, com o
+    // financeiro visível apenas para master ou quem Alex liberou.
+    return (
+      <div>
+        <Cabecalho interno nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <main className="pagina">
+          <RadioAdmin key={chaveArea} aoAvisar={() => undefined} aoErro={() => undefined} nivel={sessao.nivel} />
+        </main>
         <Rodape />
       </div>
     );
