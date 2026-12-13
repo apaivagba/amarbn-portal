@@ -7,7 +7,7 @@
  * aparecem. Só o 'master' (Alex) tem acesso total. */
 
 export const NIVEIS_ACESSO = [
-  { valor: 'admin', rotulo: 'Diretoria — gestão geral, SEM financeiro e SEM relatórios' },
+  { valor: 'admin', rotulo: 'Diretoria — associados, comunicados e notícias (SEM financeiro e SEM relatórios)' },
   { valor: 'financeiro', rotulo: 'Financeiro da AMARBN — mensalidades, pagamentos e recibos (sem acesso ao financeiro da rádio)' },
   { valor: 'financeiro_radio', rotulo: 'Financeiro da Rádio — financeiro, pagamentos e prestação de contas da rádio (sem acesso ao financeiro da AMARBN)' },
   { valor: 'cadastro', rotulo: 'Só cadastro — associados, com edição' },
@@ -49,7 +49,7 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
     case 'admin':
       // Diretoria: gestão geral, mas financeiro e relatórios não existem
       // para ela, salvo liberação expressa de Alex mudando o nível.
-      return ['painel', 'associados', 'comunicados', 'noticias', 'documentos', 'configuracoes', 'logs', 'radio'].includes(aba);
+      return ['associados', 'comunicados', 'noticias'].includes(aba);
     case 'financeiro':
       // Financeiro da AMARBN apenas: sem aba da rádio.
       return ['painel', 'mensalidades', 'pagamentos', 'recibos'].includes(aba);
@@ -57,15 +57,17 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       // Financeiro da rádio apenas: entra direto na área da Rádio Nordeste.
       return ['radio'].includes(aba);
     case 'cadastro':
-      return ['painel', 'associados'].includes(aba);
+      // Regra de Alex (13/12/2026): os outros cadastros ficam só com
+      // acesso aos associados até ele alterar o nível.
+      return ['associados'].includes(aba);
     case 'relatorio_simples':
     case 'relatorio_completo':
       return ['painel', 'relatorios'].includes(aba);
     case 'leitura':
-      return ['painel', 'associados'].includes(aba);
+      return ['associados'].includes(aba);
     default:
       // Nível nulo/desconhecido: o mais restrito possível.
-      return ['painel', 'associados'].includes(aba);
+      return ['associados'].includes(aba);
   }
 }
 
