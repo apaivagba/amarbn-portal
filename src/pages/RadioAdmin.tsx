@@ -7,6 +7,7 @@ import {
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
   listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao,
+  listApoiadores, saveApoiador, deleteApoiador, type ApoiadorCultural,
   type SolicitacaoDeclaracao,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
@@ -14,9 +15,9 @@ import {
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoVoluntarioPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
-import { podeVerFinanceiroRadio } from '../lib/permissoes';
+import { podeVerFinanceiroRadio, podeVerApoiadores } from '../lib/permissoes';
 
-type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao' | 'declaracoes';
+type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao' | 'declaracoes' | 'apoiadores';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'programas', rotulo: 'Programas' },
@@ -25,13 +26,16 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'pagamentos', rotulo: 'Pagamentos' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'declaracoes', rotulo: 'Declarações' },
+  { id: 'apoiadores', rotulo: 'Apoiadores culturais' },
 ];
 
 export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null }) {
-  const [sub, setSub] = useState<SubAba>(nivel === 'financeiro_radio' ? 'financeiro' : 'colaboradores');
+  const [sub, setSub] = useState<SubAba>(nivel === 'financeiro_radio' ? 'financeiro' : nivel === 'apoiadores_radio' ? 'apoiadores' : 'colaboradores');
   // Financeiro e prestação de contas da rádio só existem para quem Alex liberou.
   const subabasVisiveis = SUBABAS.filter((s) => {
     if (nivel === 'master') return true;
+    if (s.id === 'apoiadores') return podeVerApoiadores(nivel);
+    if (nivel === 'apoiadores_radio') return false;
     if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes'].includes(s.id);
     if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao') return podeVerFinanceiroRadio(nivel);
     return false;
@@ -62,6 +66,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
       {subPermitida && sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
 
       {subPermitida && sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'apoiadores' && <ApoiadoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
     </div>
   );
 }
@@ -1374,5 +1379,122 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
         </div>
       ))}
     </Cartao>
+  );
+}
+
+
+/* --------------------- Apoiadores culturais ------------------- */
+/** Só Alex (master) ou quem ele liberar com o nível 'apoiadores_radio'.
+ * Cada apoiador é vinculado a um programa da grade ou à grade principal
+ * da Rádio Nordeste FM. */
+function ApoiadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const [lista, setLista] = useState<ApoiadorCultural[]>([]);
+  const [programas, setProgramas] = useState<RadioPrograma[]>([]);
+  const [editando, setEditando] = useState<ApoiadorCultural | null>(null);
+  const [vinculo, setVinculo] = useState<'programa' | 'radio'>('radio');
+
+  async function carregar() {
+    try {
+      const [a, p] = await Promise.all([listApoiadores(), listRadioProgramas()]);
+      setLista(a); setProgramas(p);
+    } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao carregar apoiadores.'); }
+  }
+  useEffect(() => { carregar(); }, []);
+
+  const ativos = lista.filter((a) => a.situacao === 'ativo');
+  const total = ativos.reduce((s, a) => s + a.valorMensal, 0);
+  const totalRadio = ativos.filter((a) => a.vinculo === 'radio').reduce((s, a) => s + a.valorMensal, 0);
+  const totalProgramas = ativos.filter((a) => a.vinculo === 'programa').reduce((s, a) => s + a.valorMensal, 0);
+
+  async function salvar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const programaId = String(fd.get('programa') || '');
+    const programa = programas.find((p) => p.id === programaId);
+    if (vinculo === 'programa' && !programa) { aoErro('Escolha o programa ao qual o apoio está vinculado.'); return; }
+    try {
+      await saveApoiador({
+        id: editando?.id,
+        nome: String(fd.get('nome') || '').trim(),
+        valorMensal: Number(String(fd.get('valor') || '0').replace(',', '.')) || 0,
+        vinculo,
+        programaId: vinculo === 'programa' ? programaId : undefined,
+        programaNome: vinculo === 'programa' ? programa?.nome : undefined,
+        contato: String(fd.get('contato') || '').trim() || undefined,
+        situacao: (String(fd.get('situacao') || 'ativo') as 'ativo' | 'inativo'),
+        observacoes: String(fd.get('observacoes') || '').trim() || undefined,
+      });
+      aoAvisar(editando ? 'Apoiador atualizado.' : 'Apoiador cultural cadastrado.');
+      setEditando(null); setVinculo('radio');
+      (e.target as HTMLFormElement).reset();
+      await carregar();
+    } catch (err) { aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.'); }
+  }
+
+  return (
+    <div className="grade">
+      <div className="grade grade-3">
+        <div className="cartao indicador destaque"><div className="valor">{brl(total)}</div><div className="rotulo">Total mensal dos apoiadores ativos</div></div>
+        <div className="cartao indicador"><div className="valor">{brl(totalRadio)}</div><div className="rotulo">Apoio à grade principal da rádio</div></div>
+        <div className="cartao indicador"><div className="valor">{brl(totalProgramas)}</div><div className="rotulo">Apoio vinculado a programas</div></div>
+      </div>
+      <Cartao titulo={editando ? 'Editar apoiador cultural' : 'Cadastrar apoiador cultural'}>
+        <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+          Empresas que apoiam a Rádio Nordeste FM. Escolha se o apoio é vinculado a um
+          programa da grade (roda naquele programa, do dono do programa) ou à grade
+          principal da rádio (apoio da rádio). Esta aba só aparece para você e para quem
+          você liberar.
+        </p>
+        <form key={editando?.id ?? 'novo'} onSubmit={salvar}>
+          <div className="form-linha">
+            <Campo name="nome" required rotulo="Nome da empresa / apoiador" defaultValue={editando?.nome ?? ''} />
+            <Campo name="valor" required rotulo="Valor mensal (R$)" inputMode="decimal" defaultValue={editando ? String(editando.valorMensal).replace('.', ',') : ''} placeholder="Ex.: 300,00" />
+          </div>
+          <SelectCampo rotulo="Vínculo do apoio" value={vinculo} onChange={(e) => setVinculo(e.target.value as 'programa' | 'radio')}>
+            <option value="radio">Apoio da rádio — grade principal da Rádio Nordeste FM</option>
+            <option value="programa">Apoio de um programa — vinculado a um programa da grade</option>
+          </SelectCampo>
+          {vinculo === 'programa' && (
+            <SelectCampo name="programa" rotulo="Programa vinculado" defaultValue={editando?.programaId ?? ''}>
+              <option value="">Selecione o programa…</option>
+              {programas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+            </SelectCampo>
+          )}
+          <div className="form-linha">
+            <Campo name="contato" rotulo="Contato (telefone/WhatsApp)" defaultValue={editando?.contato ?? ''} />
+            <SelectCampo name="situacao" rotulo="Situação" defaultValue={editando?.situacao ?? 'ativo'}>
+              <option value="ativo">Ativo</option>
+              <option value="inativo">Inativo</option>
+            </SelectCampo>
+          </div>
+          <Campo name="observacoes" rotulo="Observações" defaultValue={editando?.observacoes ?? ''} placeholder="Ex.: roda na abertura e no intervalo" />
+          <div className="acoes">
+            <Botao>{editando ? 'Salvar alterações' : 'Cadastrar apoiador'}</Botao>
+            {editando && <Botao variante="secundario" type="button" onClick={() => { setEditando(null); setVinculo('radio'); }}>Cancelar</Botao>}
+          </div>
+        </form>
+      </Cartao>
+      <Cartao titulo={`Apoiadores cadastrados (${lista.length})`}>
+        {lista.length === 0 ? <p>Nenhum apoiador cadastrado ainda.</p> : (
+          <div className="tabela-wrap"><table className="tabela">
+            <thead><tr><th>Empresa</th><th>Valor mensal</th><th>Vínculo</th><th>Situação</th><th>Ações</th></tr></thead>
+            <tbody>
+              {lista.map((a) => (
+                <tr key={a.id}>
+                  <td><b>{a.nome}</b>{a.contato ? <><br /><small>{a.contato}</small></> : null}{a.observacoes ? <><br /><small>{a.observacoes}</small></> : null}</td>
+                  <td>{brl(a.valorMensal)}</td>
+                  <td>{a.vinculo === 'programa' ? `Programa: ${a.programaNome ?? '—'}` : 'Grade principal da rádio'}</td>
+                  <td>{a.situacao === 'ativo' ? 'Ativo' : 'Inativo'}</td>
+                  <td><div className="acoes" style={{ marginTop: 0 }}>
+                    <Botao variante="secundario" onClick={() => { setEditando(a); setVinculo(a.vinculo); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Editar</Botao>
+                    <Botao variante="perigo" onClick={async () => { if (window.confirm(`Excluir o apoiador ${a.nome}?`)) { await deleteApoiador(a.id); aoAvisar('Apoiador excluído.'); await carregar(); } }}>Excluir</Botao>
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        )}
+      </Cartao>
+    </div>
   );
 }
