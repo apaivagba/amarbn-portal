@@ -67,7 +67,12 @@ export function ImagemNoticia({ noticia, grande }: { noticia: Noticia; grande?: 
   }
   // Matéria da associação sem foto real: mostra a logomarca da AMARBN
   // (pedido de Alex, 13/12/2026), até ele pedir para trocar por foto real.
-  if (categoria === 'AMARBN') {
+  // Vale mesmo quando a categoria deduzida é outra (ex.: curso da AMARBN
+  // cai em Educação pela palavra "curso", mas a imagem é a logo).
+  const textoAssociacao = `${noticia.titulo} ${textoSemImagem(noticia)}`.toLowerCase();
+  const ehDaAssociacao = ['amarbn', 'associação', 'associacao', 'associado', 'carteirinha']
+    .some((p) => textoAssociacao.includes(p));
+  if (categoria === 'AMARBN' || ehDaAssociacao) {
     return (
       <span className={`noticia-imagem sem-foto logo-amarbn ${grande ? 'grande' : ''}`}>
         <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" loading="lazy" />
