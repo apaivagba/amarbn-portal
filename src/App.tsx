@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from './lib/auth';
 import { isSupabaseConfigured } from './lib/supabase';
 import Home from './pages/Home';
@@ -10,6 +10,89 @@ import Validate, { ValidateColaborador } from './pages/Validate';
 import PortalNoticias from './pages/Noticias';
 
 export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador';
+
+
+/** Mini player flutuante da Rádio Nordeste FM 104,9: pequeno, transparente,
+ * desliza por cima do conteúdo no topo sem atrapalhar. Tenta começar já
+ * tocando (o navegador pode exigir um toque no play), com botão de
+ * pausar/tocar e controle de volume. Streaming oficial (site da rádio e
+ * Rádios Net): stm1.aovivodigital.com.br:11954/stream. */
+const STREAM_RADIO = 'https://stm1.aovivodigital.com.br:11954/stream';
+
+function MiniPlayerRadio() {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [tocando, setTocando] = useState(false);
+  const [volume, setVolume] = useState(0.8);
+  const [erro, setErro] = useState(false);
+
+  async function tocar() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setErro(false);
+    if (!audio.src) audio.src = STREAM_RADIO;
+    audio.volume = volume;
+    try {
+      await audio.play();
+      setTocando(true);
+    } catch {
+      setTocando(false);
+    }
+  }
+
+  function pausar() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    setTocando(false);
+  }
+
+  // Começa já executando a rádio ao abrir o aplicativo (se o navegador
+  // bloquear o som automático, basta tocar no play).
+  useEffect(() => {
+    tocar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="mini-player" role="region" aria-label="Rádio Nordeste FM 104,9 ao vivo">
+      <img src="/logo-nordeste.png" alt="Rádio Nordeste FM 104,9" />
+      <span className="mini-player-nome">
+        Nordeste FM 104,9
+        <small>{erro ? 'streaming fora do ar' : tocando ? 'ao vivo' : 'toque no play'}</small>
+      </span>
+      <button
+        type="button"
+        className="mini-player-botao"
+        onClick={() => (tocando ? pausar() : tocar())}
+        aria-label={tocando ? 'Pausar a rádio' : 'Ouvir a rádio ao vivo'}
+      >
+        {tocando ? '❚❚' : '▶'}
+      </button>
+      <label className="mini-player-volume" aria-label="Volume da rádio">
+        <span aria-hidden="true">🔊</span>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={volume}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setVolume(v);
+            if (audioRef.current) audioRef.current.volume = v;
+          }}
+        />
+      </label>
+      <audio
+        ref={audioRef}
+        preload="none"
+        onError={() => { if (tocando) setErro(true); }}
+      />
+    </div>
+  );
+}
 
 export default function App() {
   const { sessao, carregando, sair } = useAuth();
@@ -94,6 +177,7 @@ export default function App() {
 
   return (
     <div>
+      <MiniPlayerRadio />
       <Cabecalho aoClicarLogo={() => setTela('home')} />
       {tela === 'home' && <Home irPara={setTela} />}
       {tela === 'noticias' && <PortalNoticias aoVoltar={() => setTela('home')} />}

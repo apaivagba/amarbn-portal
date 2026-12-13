@@ -272,3 +272,51 @@
   flex-shrink: 0;
 }
 .player-radio-botao:hover { filter: brightness(1.08); }
+
+/* ---------- Mini player flutuante da rádio (topo, transparente) ---------- */
+.mini-player {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 12px 6px 8px;
+  border-radius: 999px;
+  background: rgba(13, 58, 110, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+.mini-player img {
+  height: 30px;
+  width: auto;
+  max-width: 96px;
+  object-fit: contain;
+  background: rgba(255,255,255,0.92);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+.mini-player-nome { font-weight: 800; font-size: 0.82rem; line-height: 1.1; white-space: nowrap; }
+.mini-player-nome small { display: block; font-weight: 600; font-size: 0.68rem; opacity: 0.85; }
+.mini-player-botao {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: var(--laranja);
+  color: #fff;
+  font-size: 0.95rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.mini-player-volume { display: flex; align-items: center; gap: 5px; font-size: 0.85rem; }
+.mini-player-volume input[type='range'] { width: 74px; accent-color: var(--laranja); cursor: pointer; }
+@media (max-width: 520px) {
+  .mini-player-nome { display: none; }
+  .mini-player-volume input[type='range'] { width: 58px; }
+}
