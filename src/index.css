@@ -400,3 +400,11 @@
   .topo h1 { font-size: 0.88rem; }
   .topo p { font-size: 0.66rem; }
 }
+
+/* Legenda completa no cabeçalho, sem abreviar */
+.topo h1, .topo p {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
