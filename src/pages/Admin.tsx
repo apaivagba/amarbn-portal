@@ -28,17 +28,15 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'pagamentos', rotulo: 'Pagamentos' },
   { id: 'recibos', rotulo: 'Recibos' },
   { id: 'relatorios', rotulo: 'Relatórios' },
-  { id: 'comunicados', rotulo: 'Comunicados' },
   { id: 'noticias', rotulo: 'Notícias' },
   { id: 'documentos', rotulo: 'Documentos' },
   { id: 'configuracoes', rotulo: 'Configurações' },
-  { id: 'logs', rotulo: 'Auditoria' },
   { id: 'radio', rotulo: 'Rádio Nordeste' },
 ];
 
 export default function Admin() {
   const { sessao } = useAuth();
-  const [aba, setAba] = useState<AbaAdmin>('painel');
+  const [aba, setAba] = useState<AbaAdmin>(() => (podeVerAba(sessao?.nivel ?? null, 'painel') ? 'painel' : 'associados'));
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
   const nivel = sessao?.nivel ?? null;
@@ -67,7 +65,7 @@ export default function Admin() {
       ) : (
         <>
           {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
-          {aba === 'associados' && <Associados somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'associados' && <Associados veFinanceiro={podeVerFinanceiro(nivel)} somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -166,20 +164,14 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
       <div className="grade grade-4">
         <div className="cartao indicador"><div className="valor">{ind.total}</div><div className="rotulo">Associados</div></div>
         <div className="cartao indicador destaque"><div className="valor">{ind.ativos}</div><div className="rotulo">Ativos</div></div>
-        <div className="cartao indicador"><div className="valor">{ind.inativos}</div><div className="rotulo">Inativos</div></div>
-        <div className="cartao indicador"><div className="valor">{ind.suspensos}</div><div className="rotulo">Suspensos</div></div>
         {veFinanceiro && (<div className="cartao indicador erro"><div className="valor">{ind.inadimplentes}</div><div className="rotulo">Inadimplentes</div></div>)}
-        {veFinanceiro && (<div className="cartao indicador destaque"><div className="valor">{ind.emDia}</div><div className="rotulo">Em dia</div></div>)}
         {veFinanceiro && (<div className="cartao indicador"><div className="valor">{brl(ind.arrecMes)}</div><div className="rotulo">Arrecadado no mês</div></div>)}
-        {veFinanceiro && (<div className="cartao indicador"><div className="valor">{brl(ind.arrecAno)}</div><div className="rotulo">Arrecadado no ano</div></div>)}
         {veFinanceiro && (<div className="cartao indicador alerta"><div className="valor">{ind.pendentes}</div><div className="rotulo">Mensalidades pendentes</div></div>)}
         {veFinanceiro && (<div className="cartao indicador erro"><div className="valor">{ind.vencidas}</div><div className="rotulo">Mensalidades vencidas</div></div>)}
-        <div className="cartao indicador"><div className="valor">{ind.novos}</div><div className="rotulo">Novos associados</div></div>
       </div>
 
       {veFinanceiro && (
-      <div className="grade grade-2">
-        <Cartao titulo="Arrecadação mensal (últimos 6 meses)">
+      <Cartao titulo="Arrecadação mensal (últimos 6 meses)">
           <div className="grafico">
             {mesesGrafico.map((m) => (
               <div className="barra-wrap" key={m.comp}>
@@ -189,35 +181,16 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
               </div>
             ))}
           </div>
-        </Cartao>
-        <Cartao titulo="Arrecadação anual">
-          {anosGrafico.length === 0 ? (
-            <p>Nenhum pagamento registrado ainda.</p>
-          ) : (
-            <div className="grafico">
-              {anosGrafico.map((a) => (
-                <div className="barra-wrap" key={a.ano}>
-                  <span className="val">{brl(a.valor)}</span>
-                  <div className="barra verde" style={{ height: `${Math.max(2, (a.valor / maxAno) * 100)}%` }} />
-                  <span className="rot">{a.ano}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Cartao>
-      </div>
+      </Cartao>
       )}
 
       <Cartao titulo="Atalhos">
         <div className="acoes">
           <Botao onClick={() => irPara('associados')}>Cadastrar associado</Botao>
-          <Botao onClick={() => irPara('associados')}>Consultar associados</Botao>
           {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>Registrar pagamento</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('recibos')}>Emitir recibos</Botao>)}
           <Botao onClick={() => irPara('relatorios')}>Emitir relatórios</Botao>
-          <Botao onClick={() => irPara('comunicados')}>Publicar comunicados</Botao>
-          <Botao onClick={() => irPara('configuracoes')}>Configurar mensalidades</Botao>
         </div>
       </Cartao>
     </div>
@@ -226,7 +199,7 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
 
 /* ---------------------------- Associados ----------------------------- */
 
-function Associados({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFinanceiro: boolean; somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const { sessao } = useAuth();
   const [lista, setLista] = useState<Associado[]>([]);
   const [busca, setBusca] = useState('');
@@ -257,7 +230,7 @@ function Associados({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bool
         <div className="tabela-wrap">
           <table className="tabela">
             <thead>
-              <tr><th>Matrícula</th><th>Nome</th><th>CPF</th><th>Situação</th><th>Mensalidade</th><th></th></tr>
+              <tr><th>Matrícula</th><th>Nome</th><th>CPF</th><th>Situação</th>{veFinanceiro && <th>Mensalidade</th>}<th></th></tr>
             </thead>
             <tbody>
               {lista.map((a) => (
@@ -266,7 +239,7 @@ function Associados({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bool
                   <td>{a.nome}</td>
                   <td>{a.cpf || '—'}</td>
                   <td><span className={`etiqueta etiqueta-${a.situacao}`}>{a.situacao}</span></td>
-                  <td>{brl(a.valor_mensalidade)}</td>
+                  {veFinanceiro && <td>{brl(a.valor_mensalidade)}</td>}
                   <td>
                     <button className="btn btn-fantasma-escuro" onClick={() => setVer(a)}>Ver</button>{' '}
                     {!somenteLeitura && (
@@ -330,6 +303,7 @@ function Associados({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bool
       {(novo || editando) && (
         <Modal titulo={novo ? 'Cadastrar associado' : `Editar ${editando?.nome}`} aoFechar={() => { setNovo(false); setEditando(null); }}>
           <FormularioAssociado
+            veFinanceiro={veFinanceiro}
             associado={editando ?? undefined}
             aoSalvar={async () => {
               setNovo(false);
@@ -347,8 +321,9 @@ function Associados({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bool
 }
 
 function FormularioAssociado({
-  associado, aoSalvar, aoErro,
+  veFinanceiro, associado, aoSalvar, aoErro,
 }: {
+  veFinanceiro: boolean;
   associado?: Associado;
   aoSalvar: () => Promise<void>;
   aoErro: (t: string) => void;
@@ -381,8 +356,8 @@ function FormularioAssociado({
         cep: String(fd.get('cep') || ''),
         data_filiacao: String(fd.get('data_filiacao') || new Date().toISOString().slice(0, 10)),
         categoria: String(fd.get('categoria') || 'associado'),
-        valor_mensalidade: Number(fd.get('valor_mensalidade') || config.valor_mensalidade || 5),
-        dia_vencimento: Number(fd.get('dia_vencimento') || config.dia_vencimento || 10),
+        valor_mensalidade: Number(fd.get('valor_mensalidade') || associado?.valor_mensalidade || config.valor_mensalidade || 5),
+        dia_vencimento: Number(fd.get('dia_vencimento') || associado?.dia_vencimento || config.dia_vencimento || 10),
         situacao: String(fd.get('situacao') || 'ativo') as Associado['situacao'],
         agricultor: fd.get('agricultor') === 'sim',
         tipo_producao: String(fd.get('tipo_producao') || ''),
@@ -423,8 +398,12 @@ function FormularioAssociado({
         <Campo name="estado" rotulo="Estado" defaultValue={a?.estado ?? 'PB'} />
         <Campo name="data_filiacao" type="date" rotulo="Data de filiação" defaultValue={a?.data_filiacao ?? new Date().toISOString().slice(0, 10)} />
         <Campo name="categoria" rotulo="Categoria" defaultValue={a?.categoria ?? 'associado'} />
-        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal (R$)" defaultValue={a?.valor_mensalidade ?? config.valor_mensalidade ?? ''} />
-        <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={a?.dia_vencimento ?? config.dia_vencimento ?? ''} />
+        {veFinanceiro && (
+          <>
+            <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal (R$)" defaultValue={a?.valor_mensalidade ?? config.valor_mensalidade ?? ''} />
+            <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={a?.dia_vencimento ?? config.dia_vencimento ?? ''} />
+          </>
+        )}
         <SelectCampo name="situacao" rotulo="Situação cadastral" defaultValue={a?.situacao ?? 'ativo'}>
           <option value="ativo">Ativo</option>
           <option value="inativo">Inativo</option>
