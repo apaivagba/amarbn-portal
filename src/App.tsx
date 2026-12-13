@@ -10,7 +10,7 @@ import RadioArea from './pages/Radio';
 import Validate, { ValidateColaborador } from './pages/Validate';
 import PortalNoticias from './pages/Noticias';
 
-export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador';
+export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador' | 'esqueci-senha-colaborador';
 
 
 /** Mini player flutuante da Rádio Nordeste FM 104,9: pequeno, transparente,
