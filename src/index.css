@@ -665,3 +665,37 @@ table.tabela { width: 100%; max-width: 100%; }
 .redes-radio p { margin: 0 0 8px; font-weight: 700; color: var(--azul); }
 .redes-radio-links { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 .redes-radio-links a { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 8px 14px; text-decoration: none; font-weight: 700; color: var(--texto); }
+
+/* Redes sociais: letra elaborada combinando com Instagram e YouTube (v60) */
+.redes-radio {
+  margin-top: 18px; padding: 18px 14px 20px; border-radius: 18px;
+  background: linear-gradient(120deg, #fdf0f5 0%, #fff5f5 55%, #f0f3ff 100%);
+  border: 1px solid #f3d9e4;
+}
+.redes-radio p {
+  font-family: 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive;
+  font-size: 1.55rem; line-height: 1.25; margin: 0 0 12px;
+  background: linear-gradient(90deg, #d62976, #ff0000 55%, #4f5bd5);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.redes-radio-links a {
+  border: none; border-radius: 999px; padding: 10px 18px; color: #fff;
+  font-family: 'Segoe Script', 'Bradley Hand', 'Brush Script MT', cursive;
+  font-size: 1.02rem; box-shadow: 0 6px 16px rgba(0,0,0,.18);
+  transition: transform .2s ease;
+}
+.redes-radio-links a:hover { transform: translateY(-2px); }
+.redes-radio-links a:first-child { background: linear-gradient(45deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5); }
+.redes-radio-links a:last-child { background: linear-gradient(45deg, #ff0000, #c40000); }
+.redes-radio-links svg { background: rgba(255,255,255,.92); border-radius: 10px; padding: 2px; }
+
+/* Redes sociais proporcionais ao espaço (v61) */
+.redes-radio { padding: 14px 12px 16px; }
+.redes-radio p { font-size: 1.25rem; margin-bottom: 10px; }
+.redes-radio-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 520px; margin: 0 auto; }
+.redes-radio-links a { justify-content: center; padding: 8px 10px; font-size: .92rem; min-width: 0; }
+.redes-radio-links a span { overflow-wrap: anywhere; }
+.redes-radio-links svg { width: 28px; height: 28px; flex-shrink: 0; }
+@media (max-width: 420px) {
+  .redes-radio-links { grid-template-columns: 1fr; max-width: 320px; }
+}
