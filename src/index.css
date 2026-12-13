@@ -430,3 +430,24 @@
   .topo { padding-right: 10px; }
   .topo-legenda { font-size: 0.72rem; }
 }
+
+/* Cabeçalho proporcional: play, texto e logo menores */
+.topo { padding-top: 4px; padding-bottom: 5px; gap: 8px; }
+.topo .logo-caixa { padding: 2px 5px; border-radius: 8px; }
+.topo .logo-caixa img { height: 26px; }
+.topo h1 { font-size: 0.92rem; }
+.topo-legenda { font-size: 0.7rem; margin-top: 1px; }
+.cabecalho-radio { padding: 3px 9px 3px 5px; gap: 7px; }
+.cabecalho-radio img { height: 22px; max-width: 72px; padding: 1px 5px; }
+.mini-player-botao { width: 30px; height: 30px; font-size: 0.8rem; border-width: 1.5px; }
+.mini-player-nome { font-size: 0.74rem; }
+.mini-player-nome small { font-size: 0.62rem; }
+.mini-player-volume { font-size: 0.75rem; gap: 4px; }
+.mini-player-volume input[type='range'] { width: 52px; }
+@media (max-width: 640px) {
+  .topo .logo-caixa img { height: 22px; }
+  .topo h1 { font-size: 0.82rem; }
+  .topo-legenda { font-size: 0.66rem; }
+  .mini-player-botao { width: 28px; height: 28px; }
+  .mini-player-volume input[type='range'] { width: 42px; }
+}
