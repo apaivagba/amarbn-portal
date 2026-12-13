@@ -233,7 +233,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       )}
 
       {/* Áreas de acesso */}
-      <div className="grade grade-3 paineis-inicio">
+      <div className="grade grade-2 paineis-inicio">
         <div className="cartao painel">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
           <h3>Área do Associado</h3>
@@ -246,6 +246,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             </Botao>
             <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha')}>
               Esqueci minha senha
+            </button>
+            <button className="btn btn-fantasma-escuro" onClick={() => { localStorage.setItem('amarbn_origem_login', 'amarbn'); irPara('login-admin'); }}>
+              Acesso da Diretoria da AMARBN
             </button>
           </div>
         </div>
@@ -265,14 +268,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             </button>
           </div>
         </div>
-        <div className="cartao painel">
-          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
-          <h3>Diretoria</h3>
-          <div className="painel-botoes">
-            <Botao onClick={() => { localStorage.setItem('amarbn_origem_login', 'amarbn'); irPara('login-admin'); }}>Acesso da Diretoria</Botao>
-          </div>
-        </div>
-
       </div>
 
       <AjudeAssociacao />
