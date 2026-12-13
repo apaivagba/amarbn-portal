@@ -198,9 +198,8 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSai
           <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
         </span>
       )}
-      <div>
+      <div className="topo-titulo">
         <h1>AMARBN — Portal do Associado</h1>
-        <p>Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB</p>
       </div>
       <span className="spacer" />
       <ControlesRadio />
@@ -212,6 +211,7 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSai
           </button>
         </nav>
       )}
+      <p className="topo-legenda">Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB</p>
     </header>
   );
 }
