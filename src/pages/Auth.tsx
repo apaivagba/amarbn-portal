@@ -7,6 +7,7 @@ import type { TelaPublica } from '../App';
 
 const TITULOS: Record<TelaPublica, string> = {
   home: '',
+  noticias: 'Portal de Notícias — Rádio Nordeste FM 104,9',
   'login-admin': 'Acesso da Diretoria',
   'login-associado': 'Área do Associado',
   'criar-cadastro': 'Criar cadastro',

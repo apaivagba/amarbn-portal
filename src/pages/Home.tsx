@@ -164,6 +164,19 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       {/* Notícias em faixa compacta, em toda a largura da página */}
       <CarrosselNoticias />
 
+      {/* Destaque: Portal de Notícias da Rádio Nordeste FM */}
+      <section className="portal-destaque-inicio" aria-label="Portal de Notícias da Rádio Nordeste FM">
+        <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
+        <div className="portal-destaque-texto">
+          <h3>Portal de Notícias da Rádio Nordeste FM 104,9</h3>
+          <p>
+            Todas as notícias da nossa região, separadas por categoria: cidade, saúde,
+            educação, social, agricultura, empregos e concursos e muito mais.
+          </p>
+        </div>
+        <Botao onClick={() => irPara('noticias')}>Acessar o portal de notícias</Botao>
+      </section>
+
       <CartaoInstalarApp />
 
       {!isSupabaseConfigured && (
