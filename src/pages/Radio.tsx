@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioProgramas,
+  garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioProgramas,
   saveRadioColaborador, uploadFotoColaborador,
   type RadioColaborador, type RadioMensalidade, type RadioPrograma,
 } from '../lib/db';
@@ -35,6 +35,7 @@ export default function RadioArea() {
   async function carregar() {
     if (!colaboradorId) return;
     try {
+      await garantirMensalidadesAnoRadio().catch(() => undefined);
       const [c, m, cfg, progs] = await Promise.all([
         getRadioColaborador(colaboradorId),
         listRadioMensalidades({ colaboradorId }),
@@ -175,7 +176,7 @@ export default function RadioArea() {
           <Cartao titulo="Meu programa e valor mensal">
             <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
               Você paga pelo seu programa na Rádio Nordeste FM. Informe o seu programa;
-              o valor mensal e o vencimento são definidos pela diretoria da rádio.
+              o valor é um só para o programa inteiro: quem é o responsável pelo pagamento informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.
             </p>
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form

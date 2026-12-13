@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import {
-  deleteRadioColaborador, deleteRadioLancamento, deleteRadioMensalidade, deleteRadioPagamento, deleteRadioPrograma,
+  deleteRadioColaborador, deleteRadioLancamento, deleteRadioMensalidade, deleteRadioPagamento, deleteRadioPrograma, garantirMensalidadesAnoRadio,
   gerarCarneRadio, getTodasConfigs, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
@@ -222,6 +222,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
 
   async function carregar() {
     try {
+      await garantirMensalidadesAnoRadio().catch(() => undefined);
       const [c, p] = await Promise.all([listRadioColaboradores(busca), listRadioProgramas()]);
       setLista(c);
       setProgramas(p);

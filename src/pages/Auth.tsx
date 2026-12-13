@@ -183,7 +183,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   telefone: String(fd.get('telefone')),
                   programaId: String(fd.get('programa') || ''),
                   cargo: String(fd.get('cargo') || ''),
-                  valorMensal: 0,
+                  valorMensal: Number(String(fd.get('valorPrograma') || '').replace(',', '.')) || 0,
                   diaVencimento: 10,
                   senha: String(fd.get('senha')),
                 });
@@ -214,8 +214,19 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </p>
             )}
             <Campo name="cargo" rotulo="Cargo (ex.: locutor, repórter, diretor)" />
+            <Campo
+              name="valorPrograma"
+              type="number"
+              step="0.01"
+              min="0"
+              rotulo="Valor mensal que você paga para ter o programa no ar (R$) — opcional"
+              placeholder="Ex.: 150,00"
+            />
             <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-              O valor mensal do programa é definido pela diretoria da rádio.
+              Se você é o responsável pelo pagamento do programa, informe o valor: as
+              mensalidades são geradas do mês atual até dezembro. Se não souber ou se outra
+              pessoa do programa é a responsável, deixe em branco — o valor é um só para o
+              programa inteiro e não é duplicado.
             </p>
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
