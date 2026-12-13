@@ -12,6 +12,7 @@ import {
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoVoluntarioPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
+import { podeVerFinanceiroRadio } from '../lib/permissoes';
 
 type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao' | 'declaracoes';
 
@@ -24,8 +25,14 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'declaracoes', rotulo: 'Declarações' },
 ];
 
-export default function RadioAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null }) {
   const [sub, setSub] = useState<SubAba>('colaboradores');
+  // Financeiro e prestação de contas da rádio só existem para quem Alex liberou.
+  const subabasVisiveis = SUBABAS.filter((s) => {
+    if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao') return podeVerFinanceiroRadio(nivel);
+    return true;
+  });
+  const subPermitida = subabasVisiveis.some((s) => s.id === sub);
 
   return (
     <div className="grade">
@@ -40,7 +47,7 @@ export default function RadioAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string)
       </div>
 
       <div className="menu-lateral">
-        {SUBABAS.map((s) => (
+        {subabasVisiveis.map((s) => (
           <button
             key={s.id}
             className={`btn ${sub === s.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
@@ -51,13 +58,13 @@ export default function RadioAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string)
         ))}
       </div>
 
-      {sub === 'programas' && <ProgramasAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
-      {sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
-      {sub === 'financeiro' && <FinanceiroRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
-      {sub === 'pagamentos' && <PagamentosRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
-      {sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
+      {subPermitida && sub === 'programas' && <ProgramasAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'financeiro' && <FinanceiroRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'pagamentos' && <PagamentosRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
 
-      {sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
     </div>
   );
 }
