@@ -170,10 +170,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
         <div className="portal-destaque-texto">
           <h3>Portal de Notícias da Rádio Nordeste FM 104,9</h3>
-          <p>
-            Todas as notícias da nossa região, separadas por categoria: cidade, saúde,
-            educação, social, agricultura, empregos e concursos e muito mais.
-          </p>
         </div>
         <Botao onClick={() => irPara('noticias')}>Acessar o portal de notícias</Botao>
       </section>
@@ -192,9 +188,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <div className="cartao painel">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
           <h3>Área do Associado</h3>
-          <p>
-            Consulte suas mensalidades, pague via Pix, baixe recibos e acesse sua carteirinha digital.
-          </p>
           <div className="painel-botoes">
             <Botao variante="secundario" onClick={() => irPara('login-associado')}>
               Área do Associado
@@ -225,9 +218,6 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             </Botao>
             <Botao onClick={() => irPara('criar-cadastro-colaborador')}>
               Criar cadastro
-            </Botao>
-            <Botao variante="secundario" onClick={() => irPara('login-admin')}>
-              Acesso da Diretoria
             </Botao>
           </div>
         </div>

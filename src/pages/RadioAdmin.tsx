@@ -19,8 +19,8 @@ type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'pre
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'programas', rotulo: 'Programas' },
   { id: 'colaboradores', rotulo: 'Colaboradores' },
-  { id: 'financeiro', rotulo: 'Financeiro da Rádio' },
-  { id: 'pagamentos', rotulo: 'Pagamentos de colaboradores' },
+  { id: 'financeiro', rotulo: 'Financeiro' },
+  { id: 'pagamentos', rotulo: 'Pagamentos' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'declaracoes', rotulo: 'Declarações' },
 ];
@@ -36,16 +36,6 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
 
   return (
     <div className="grade">
-      <div className="cartao" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-        <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 190, width: '100%' }} />
-        <div>
-          <h3 style={{ color: 'var(--azul)', margin: 0 }}>Rádio Nordeste FM 104,9</h3>
-          <p style={{ margin: '4px 0 0', color: 'var(--muted)' }}>
-            Caixa separado da AMARBN: programas, colaboradores, carnês e financeiro da rádio.
-          </p>
-        </div>
-      </div>
-
       <div className="menu-lateral">
         {subabasVisiveis.map((s) => (
           <button

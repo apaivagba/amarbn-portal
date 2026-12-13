@@ -26,11 +26,8 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'mensalidades', rotulo: 'Minhas mensalidades' },
   { id: 'carne', rotulo: 'Meu carnê' },
   { id: 'pagar', rotulo: 'Pagar contribuição' },
-  { id: 'historico', rotulo: 'Histórico de pagamentos' },
   { id: 'recibos', rotulo: 'Meus recibos' },
-  { id: 'carteirinha', rotulo: 'Minha carteirinha digital' },
-  { id: 'documentos', rotulo: 'Documentos' },
-  { id: 'comunicados', rotulo: 'Comunicados' },
+  { id: 'carteirinha', rotulo: 'Carteirinha digital' },
   { id: 'noticias', rotulo: 'Enviar notícia' },
   { id: 'senha', rotulo: 'Alterar senha' },
 ];

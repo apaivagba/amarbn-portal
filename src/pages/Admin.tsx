@@ -29,7 +29,6 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'recibos', rotulo: 'Recibos' },
   { id: 'relatorios', rotulo: 'Relatórios' },
   { id: 'noticias', rotulo: 'Notícias' },
-  { id: 'documentos', rotulo: 'Documentos' },
   { id: 'configuracoes', rotulo: 'Configurações' },
   { id: 'radio', rotulo: 'Rádio Nordeste' },
 ];
