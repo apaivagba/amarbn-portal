@@ -659,3 +659,9 @@ table.tabela { width: 100%; max-width: 100%; }
   .cartao { padding: 10px 8px; }
   .pagina { padding-left: 8px; padding-right: 8px; }
 }
+
+/* Redes sociais da rádio no final da página */
+.redes-radio { margin-top: 16px; text-align: center; }
+.redes-radio p { margin: 0 0 8px; font-weight: 700; color: var(--azul); }
+.redes-radio-links { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.redes-radio-links a { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 8px 14px; text-decoration: none; font-weight: 700; color: var(--texto); }
