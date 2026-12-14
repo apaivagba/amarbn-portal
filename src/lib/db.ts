@@ -321,6 +321,83 @@ export async function excluirSolicitacaoDeclaracao(id: string): Promise<void> {
   await salvarSolicitacoes(lista.filter((s) => s.id !== id));
 }
 
+/* --------- Contratos de trabalho voluntário do colaborador --------- */
+
+export interface SolicitacaoContrato {
+  id: string;
+  colaborador_id: string;
+  nome: string;
+  cpf?: string;
+  codigo: string;
+  cargo: string;
+  programa: string;
+  descricao: string;
+  rg?: string;
+  endereco?: string;
+  telefone?: string;
+  carga_horaria?: string;
+  data_inicio?: string;
+  /** Assinatura desenhada na tela (data URL PNG reduzida). */
+  assinatura_url?: string;
+  /** Selfie de identificação enviada pelo colaborador (data URL JPEG reduzida). */
+  selfie_url?: string;
+  status: 'aguardando' | 'validado' | 'recusado';
+  solicitado_em: string;
+  decidido_em?: string;
+}
+
+const CHAVE_CONTRATOS = 'contratos_radio_solicitados';
+
+export async function listSolicitacoesContrato(): Promise<SolicitacaoContrato[]> {
+  const bruto = await getConfig(CHAVE_CONTRATOS);
+  try {
+    const lista = JSON.parse(bruto || '[]') as SolicitacaoContrato[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+async function salvarContratos(lista: SolicitacaoContrato[]): Promise<void> {
+  await saveConfig(CHAVE_CONTRATOS, JSON.stringify(lista));
+}
+
+export async function solicitarContrato(dados: Omit<SolicitacaoContrato, 'id' | 'status' | 'solicitado_em' | 'decidido_em'>): Promise<SolicitacaoContrato> {
+  const lista = await listSolicitacoesContrato();
+  const nova: SolicitacaoContrato = {
+    ...dados,
+    id: `con-${Date.now()}`,
+    status: 'aguardando',
+    solicitado_em: new Date().toISOString(),
+  };
+  await salvarContratos([nova, ...lista]);
+  return nova;
+}
+
+export async function decidirSolicitacaoContrato(
+  id: string,
+  status: 'validado' | 'recusado',
+): Promise<void> {
+  const lista = await listSolicitacoesContrato();
+  await salvarContratos(
+    lista.map((s) => (s.id === id ? { ...s, status, decidido_em: new Date().toISOString() } : s)),
+  );
+}
+
+/** Editar o contrato solicitado antes de validar (Alex verifica como ficou). */
+export async function editarSolicitacaoContrato(
+  id: string,
+  dados: Partial<Pick<SolicitacaoContrato, 'nome' | 'cpf' | 'cargo' | 'programa' | 'descricao' | 'rg' | 'endereco' | 'telefone' | 'carga_horaria' | 'data_inicio'>>,
+): Promise<void> {
+  const lista = await listSolicitacoesContrato();
+  await salvarContratos(lista.map((s) => (s.id === id ? { ...s, ...dados } : s)));
+}
+
+export async function excluirSolicitacaoContrato(id: string): Promise<void> {
+  const lista = await listSolicitacoesContrato();
+  await salvarContratos(lista.filter((s) => s.id !== id));
+}
+
 /* ------------------------------ Auditoria ---------------------------- */
 
 export async function registrarLog(usuarioId: string | null, acao: string, detalhes?: string): Promise<void> {

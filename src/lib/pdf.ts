@@ -828,3 +828,107 @@ export async function gerarPrestacaoContasPdf(dados: {
     `${dados.mesRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo final ${brl(dados.saldoFinal)}`);
   return doc.output('blob');
 }
+
+/** Contrato de trabalho voluntário do colaborador da Rádio Nordeste FM,
+ * em papel timbrado, nos termos da Lei nº 9.608/1998 (serviço voluntário)
+ * e da Lei nº 9.612/1998 (radiodifusão comunitária): sem remuneração e sem
+ * vínculo empregatício. Só é gerado após a validação da diretoria.
+ * Assinado digitalmente pelo Diretor Geral (QR de verificação) e com linha
+ * de assinatura do colaborador. */
+export async function gerarContratoVoluntarioPdf(dados: {
+  nome: string;
+  cpf?: string | null;
+  codigo: string;
+  cargo: string;
+  programa: string;
+  descricao: string;
+  rg?: string;
+  endereco?: string;
+  telefone?: string;
+  dataInicio?: string | null;
+  cargaHoraria?: string;
+  dataEmissao: string;
+  assinaturaDataUrl?: string;
+  selfieDataUrl?: string;
+}, compartilhar = false): Promise<void> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo('/logo-nordeste.png');
+  const digitos = (dados.cpf ?? '').replace(/\D/g, '');
+  const cpf = digitos.length === 11
+    ? `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`
+    : (dados.cpf || 'não informado no cadastro');
+  let y = cabecalhoTimbrado(
+    doc,
+    'CONTRATO DE TRABALHO VOLUNTÁRIO',
+    logo ? { ...logo, formato: 'PNG' } : null,
+    'Rádio Nordeste FM 104,9',
+    [
+      'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+      'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
+      'Mantenedora e detentora da concessão: AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+      'CNPJ: 08.582.678/0001-31',
+    ],
+  );
+  const clausula = (titulo: string, texto: string) => {
+    if (y > 250) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(30, 90, 168);
+    doc.text(titulo, 14, y);
+    y += 6;
+    y = paragrafo(doc, texto, y);
+  };
+  y = paragrafo(doc,
+    `Pelo presente instrumento, a RÁDIO NORDESTE FM 104,9, emissora comunitária mantida pela AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I, CNPJ 08.582.678/0001-31, detentora da concessão do serviço de radiodifusão comunitária em Guarabira/PB, com sede na Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB, telefone (83) 93300-5455, e-mail nordestefmgba1@gmail.com, doravante denominada RÁDIO, e ${dados.nome}, CPF ${cpf}${dados.rg ? `, RG ${dados.rg}` : ''}${dados.endereco ? `, residente e domiciliado(a) em ${dados.endereco}` : ''}${dados.telefone ? `, telefone ${dados.telefone}` : ''}, código de colaborador ${dados.codigo}, doravante denominado(a) VOLUNTÁRIO(A), celebram o presente Contrato de Trabalho Voluntário, mediante as cláusulas seguintes:`,
+    y);
+  clausula('CLÁUSULA PRIMEIRA — DO OBJETO E DA FUNÇÃO',
+    `O(A) VOLUNTÁRIO(A) prestará serviços voluntários à RÁDIO na função de ${dados.cargo}, conforme sua categoria cadastrada na emissora${dados.programa ? `, vinculado(a) ao programa "${dados.programa}"` : ''}, exercendo as seguintes atividades: ${dados.descricao}.`);
+  clausula('CLÁUSULA SEGUNDA — DA CARGA HORÁRIA E DA VIGÊNCIA',
+    `As atividades serão exercidas${dados.cargaHoraria ? ` com carga horária de ${dados.cargaHoraria} horas semanais` : ''}${dados.dataInicio ? `, a partir de ${formatarData(dados.dataInicio)} (data de início)` : ''}, por prazo indeterminado, enquanto houver interesse de ambas as partes na continuidade da colaboração.`);
+  clausula('CLÁUSULA TERCEIRA — DA GRATUIDADE E DA AUSÊNCIA DE VÍNCULO',
+    'O serviço é prestado de forma espontânea e gratuita, sem qualquer remuneração, não gerando vínculo empregatício nem obrigação de natureza trabalhista, previdenciária ou afim, nos termos da Lei nº 9.608, de 18 de fevereiro de 1998, que dispõe sobre o serviço voluntário. A colaboração observa ainda a Lei nº 9.612, de 19 de fevereiro de 1998, que institui o serviço de radiodifusão comunitária, de caráter associativo e sem fins lucrativos, voltado à comunidade atendida pela emissora.');
+  clausula('CLÁUSULA QUARTA — DAS OBRIGAÇÕES DO(A) VOLUNTÁRIO(A)',
+    'O(A) VOLUNTÁRIO(A) obriga-se a: cumprir os horários e a grade de programação combinados com a direção da emissora; zelar pelo bom nome da RÁDIO e da AMARBN; respeitar a legislação de radiodifusão comunitária, não veiculando conteúdo partidário, comercial irregular ou contrário aos fins da emissora; cuidar dos equipamentos e das instalações utilizados; e comunicar previamente à direção qualquer impossibilidade de comparecimento.');
+  clausula('CLÁUSULA QUINTA — DAS OBRIGAÇÕES DA RÁDIO',
+    'A RÁDIO obriga-se a: oferecer as condições necessárias ao exercício das atividades voluntárias; orientar o(a) VOLUNTÁRIO(A) quanto à programação e às normas internas da emissora; e reconhecer publicamente a colaboração prestada, inclusive por meio de crachá digital de colaborador.');
+  clausula('CLÁUSULA SEXTA — DA RESCISÃO',
+    'O presente contrato poderá ser rescindido a qualquer tempo, por qualquer das partes, mediante comunicação prévia, sem ônus ou indenização, por se tratar de serviço voluntário e gratuito.');
+  clausula('CLÁUSULA SÉTIMA — DO FORO',
+    'Fica eleito o foro da Comarca de Guarabira/PB para dirimir quaisquer questões oriundas deste contrato.');
+  y = paragrafo(doc, 'E, por estarem de acordo, as partes firmam o presente contrato.', y);
+  y += 4;
+  if (y > 215) { doc.addPage(); y = 20; }
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
+  y += 22;
+  if (dados.assinaturaDataUrl) {
+    try { doc.addImage(dados.assinaturaDataUrl, 'PNG', 70, y - 18, 70, 17); } catch { /* mantém só a linha */ }
+  }
+  if (dados.selfieDataUrl) {
+    try {
+      doc.addImage(dados.selfieDataUrl, 'JPEG', 160, y - 24, 24, 30);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(100, 100, 100);
+      doc.text('Foto de identificação', 172, y + 9, { align: 'center' });
+    } catch { /* sem selfie no PDF */ }
+  }
+  assinatura(doc, y, dados.nome, `${dados.cargo} — Voluntário(a) • Código ${dados.codigo}`);
+  y += 26;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y, 'Contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`);
+  const arquivo = `contrato-voluntario-${dados.codigo}.pdf`;
+  if (compartilhar) {
+    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9' });
+      return;
+    }
+    doc.save(arquivo);
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9: ${dados.nome}, ${dados.cargo}, código ${dados.codigo}. O PDF foi baixado neste aparelho.`)}`, '_blank');
+    return;
+  }
+  doc.save(arquivo);
+}
