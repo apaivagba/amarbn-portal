@@ -714,3 +714,90 @@ table.tabela { width: 100%; max-width: 100%; }
   .modal { max-width: none; padding: 0; border-radius: 0; }
   .modal-topo, .nao-imprimir { display: none !important; }
 }
+
+/* ---------- Carnê em UMA folha A4 (Alex, 14/12/2026) ----------
+   Capa compacta + grade 2 colunas x 6 linhas com todas as parcelas do
+   ano. Tamanhos em cqw: proporcionais à largura da folha, então a prévia
+   na tela (largura da tela, altura A4) é igual à impressão/PDF. */
+.folha-a4 {
+  container-type: inline-size;
+  page: carne-a4;
+  width: 100%;
+  aspect-ratio: 210 / 297;
+  background: #fff;
+  color: #111;
+  border: 1px solid var(--borda);
+  box-shadow: 0 2px 10px rgba(10, 25, 45, 0.18);
+  padding: 3.8cqw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.capa-carne-a4 {
+  display: flex;
+  align-items: center;
+  gap: 3cqw;
+  border-bottom: 0.45cqw solid var(--laranja);
+  padding-bottom: 2cqw;
+}
+.capa-carne-logo { height: 11cqw; max-width: 27cqw; object-fit: contain; flex-shrink: 0; }
+.capa-carne-texto { flex: 1; min-width: 0; }
+.capa-carne-titulo { font-weight: 800; color: var(--azul); font-size: 3.1cqw; line-height: 1.15; }
+.capa-carne-linha { font-size: 1.9cqw; line-height: 1.35; }
+.capa-carne-total { text-align: right; flex-shrink: 0; }
+.capa-carne-total span { display: block; font-size: 1.6cqw; color: #444; }
+.capa-carne-total b { font-size: 3cqw; color: var(--azul); }
+.grade-carne-a4 {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(6, 1fr);
+  margin-top: 1.6cqw;
+  min-height: 0;
+}
+.ficha-carne-a4 {
+  border: 0.22cqw dashed #888;
+  padding: 1.1cqw 1.4cqw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.ficha-carne-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 1.6cqw;
+  font-size: 1.8cqw;
+  color: #333;
+}
+.ficha-carne-topo b:first-child { font-size: 2.25cqw; color: var(--azul); text-transform: capitalize; }
+.ficha-carne-valor { margin-left: auto; font-size: 2.5cqw; }
+.ficha-carne-quem {
+  font-size: 1.5cqw;
+  color: #444;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0.3cqw 0 0.8cqw;
+}
+.ficha-carne-pix { display: flex; gap: 1.6cqw; align-items: flex-start; flex: 1; min-height: 0; }
+.ficha-carne-qr { width: 11.5cqw; height: 11.5cqw; flex-shrink: 0; }
+.ficha-carne-sem-qr {
+  border: 0.22cqw solid #bbb; display: flex; align-items: center; justify-content: center;
+  font-weight: 800; color: #888; font-size: 2.4cqw;
+}
+.ficha-carne-codigo { flex: 1; min-width: 0; font-size: 1.5cqw; line-height: 1.3; }
+.ficha-carne-codigo code {
+  display: block;
+  font-size: 1.25cqw;
+  line-height: 1.25;
+  word-break: break-all;
+  margin-top: 0.4cqw;
+}
+.ficha-carne-sem-chave { font-size: 1.7cqw; margin: 1cqw 0 0; }
+.rodape-carne-a4 { font-size: 1.55cqw; color: #555; padding-top: 1.4cqw; }
+@page carne-a4 { size: A4; margin: 8mm; }
+@media print {
+  .impressao-folha-a4 { padding: 0; border: none; }
+  .folha-a4 { border: none; box-shadow: none; width: 100%; }
+}
