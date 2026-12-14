@@ -15,7 +15,7 @@ import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, num
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf, gerarContratoVoluntarioPdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf, gerarReciboDoacaoVoluntariaPdf, gerarReciboRemuneracaoOperadorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo, PopupContribuicao } from '../components/ui';
-import { FichaCarne, useQrsParcelas } from '../components/carne';
+import { PreviaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
 
@@ -285,19 +285,7 @@ export default function RadioArea() {
         <div className="grade" style={{ marginTop: 14 }}>
           {!ehOperador && (
           <>
-          <Cartao
-            titulo="Minhas contribuições — Rádio Nordeste FM 104,9"
-            acao={
-              <Botao
-                variante="secundario"
-                onClick={() => {
-                  setMostrarCarne((v) => !v);
-                }}
-              >
-                {mostrarCarne ? 'Ocultar carnê' : 'Ver carnê completo'}
-              </Botao>
-            }
-          >
+          <Cartao titulo="Minhas contribuições — Rádio Nordeste FM 104,9">
             <p>
               <b>Colaborador:</b> {colaborador.nome} • <b>Código:</b> {colaborador.codigo} •{' '}
               <b>Programa:</b> {colaborador.programa?.nome ?? '—'} •{' '}
@@ -358,49 +346,54 @@ export default function RadioArea() {
             )}
           </Cartao>
 
-          {mostrarCarne && (
+          {pendentesCarne.length > 0 && (
             <div>
-              <div className="impressao">
-                <div style={{ textAlign: 'center' }}>
-                  <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 260, width: '100%' }} />
-                  <h2 style={{ margin: '8px 0 2px' }}>Carnê do Colaborador — Rádio Nordeste FM 104,9</h2>
-                  <p style={{ margin: 0 }}>
-                    {colaborador.nome} — Código {colaborador.codigo} • Programa:{' '}
-                    {colaborador.programa?.nome ?? '—'} • Doação voluntária mensal: {brl(valorMensalCarne)} • Vencimento: dia {colaborador.dia_vencimento}
-                  </p>
-                </div>
-                <div style={{ marginTop: 16 }}>
-                  {pendentesCarne.map((m) => {
+              <Botao
+                style={{ width: '100%', padding: '16px', fontSize: '1.1rem' }}
+                onClick={() => setMostrarCarne(true)}
+              >
+                🖨️ Prévia do carnê — baixar / imprimir
+              </Botao>
+              <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '6px 0 0', textAlign: 'center' }}>
+                Veja como o carnê vai ficar antes de baixar o PDF ou imprimir.
+              </p>
+              {mostrarCarne && (
+                <PreviaCarne
+                  titulo="Prévia do carnê — Rádio Nordeste FM 104,9"
+                  totalPendente={totalPendente}
+                  aoBaixarPdf={baixarCarnePdf}
+                  aoFechar={() => setMostrarCarne(false)}
+                  capa={(
+                    <div style={{ textAlign: 'center' }}>
+                      <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 260, width: '100%' }} />
+                      <h2 style={{ margin: '8px 0 2px' }}>Carnê do Colaborador — Rádio Nordeste FM 104,9</h2>
+                      <p style={{ margin: 0 }}>
+                        {colaborador.nome} — Código {colaborador.codigo} • Programa:{' '}
+                        {colaborador.programa?.nome ?? '—'} • Doação voluntária mensal: {brl(valorMensalCarne)} • Vencimento: dia {colaborador.dia_vencimento}
+                      </p>
+                    </div>
+                  )}
+                  fichas={pendentesCarne.map((m) => {
                     const item = qrsCarne[m.competencia];
-                    return (
-                      <FichaCarne
-                        key={m.id}
-                        logoSrc="/logo-nordeste.png"
-                        logoAlt="Logomarca da Rádio Nordeste FM 104,9"
-                        titulo="Carnê de Pagamento — Rádio Nordeste FM 104,9"
-                        beneficiarioNome={config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9'}
-                        sacadoNome={colaborador.nome}
-                        sacadoId={`Código ${colaborador.codigo}`}
-                        sacadoCpf={mascararCpf(colaborador.cpf)}
-                        competencia={m.competencia}
-                        vencimento={m.vencimento}
-                        valor={m.valor}
-                        situacao={m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente'}
-                        qr={item?.qr ?? ''}
-                        payload={item?.payload ?? ''}
-                        chaveConfigurada={Boolean(config.radio_pix_chave)}
-                      />
-                    );
+                    return {
+                      logoSrc: '/logo-nordeste.png',
+                      logoAlt: 'Logomarca da Rádio Nordeste FM 104,9',
+                      titulo: 'Carnê de Pagamento — Rádio Nordeste FM 104,9',
+                      beneficiarioNome: config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9',
+                      sacadoNome: colaborador.nome,
+                      sacadoId: `Código ${colaborador.codigo}`,
+                      sacadoCpf: mascararCpf(colaborador.cpf),
+                      competencia: m.competencia,
+                      vencimento: m.vencimento,
+                      valor: m.valor,
+                      situacao: m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente',
+                      qr: item?.qr ?? '',
+                      payload: item?.payload ?? '',
+                      chaveConfigurada: Boolean(config.radio_pix_chave),
+                    };
                   })}
-                </div>
-                <p style={{ fontSize: '0.85rem' }}>
-                  Total pendente: {brl(totalPendente)} • Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
-                </p>
-              </div>
-              <div className="acoes">
-                <Botao onClick={() => window.print()}>Baixar / Imprimir carnê</Botao>
-                <Botao variante="secundario" onClick={baixarCarnePdf}>Baixar carnê em PDF</Botao>
-              </div>
+                />
+              )}
             </div>
           )}
           </>
@@ -664,6 +657,7 @@ function PagarRadioPix({
   const [confirmando, setConfirmando] = useState(false);
   const [msgConf, setMsgConf] = useState('');
   const [erroConf, setErroConf] = useState('');
+  const [titularConta, setTitularConta] = useState('');
 
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
   const hoje = new Date().toISOString().slice(0, 10);
@@ -758,10 +752,49 @@ function PagarRadioPix({
           {msgConf && <Aviso tipo="sucesso" texto={msgConf} />}
           {erroConf && <Aviso tipo="erro" texto={erroConf} />}
           {confirmacoes[mensalidade.id]?.status === 'aguardando' ? (
-            <Aviso
-              tipo="info"
-              texto={`⏳ Doação confirmada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo da doação voluntária será liberado após a diretoria verificar que o valor caiu.`}
-            />
+            <>
+              <Aviso
+                tipo="info"
+                texto={`⏳ Doação confirmada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo da doação voluntária será liberado após a diretoria verificar que o valor caiu.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
+              />
+              {!confirmacoes[mensalidade.id].titular_conta && (
+                <>
+                  <Campo
+                    name="titularContaPendente"
+                    rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+                    placeholder="Ex.: Maria da Silva (mãe, esposa, filho…)"
+                    value={titularConta}
+                    onChange={(e) => setTitularConta(e.target.value)}
+                  />
+                  <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
+                    Preencha se pagou usando a conta de outra pessoa, para identificarmos o comprovante.
+                  </p>
+                  <div className="acoes">
+                    <Botao
+                      variante="secundario"
+                      disabled={confirmando || !titularConta.trim()}
+                      onClick={async () => {
+                        setConfirmando(true); setErroConf(''); setMsgConf('');
+                        try {
+                          await confirmarPagamentoPeloPagador('radio', {
+                            mensalidade_id: mensalidade.id, pessoa_id: colaborador.id,
+                            nome: colaborador.nome, identificacao: colaborador.codigo,
+                            competencia: mensalidade.competencia, valor: mensalidade.valor,
+                            titular_conta: titularConta.trim(),
+                          });
+                          setMsgConf('Titular da conta informado. A diretoria já pode identificar o comprovante.');
+                          await aoConfirmar();
+                        } catch (e) {
+                          setErroConf(e instanceof Error ? e.message : 'Não foi possível informar o titular.');
+                        } finally { setConfirmando(false); }
+                      }}
+                    >
+                      {confirmando ? 'Enviando…' : 'Informar titular da conta'}
+                    </Botao>
+                  </div>
+                </>
+              )}
+            </>
           ) : (
             <>
               {confirmacoes[mensalidade.id]?.status === 'recusado' && (
@@ -770,6 +803,16 @@ function PagarRadioPix({
                   texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix e, depois de doar, confirme novamente abaixo."
                 />
               )}
+              <Campo
+                name="titularConta"
+                rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+                placeholder="Ex.: Maria da Silva (mãe, esposa, filho…)"
+                value={titularConta}
+                onChange={(e) => setTitularConta(e.target.value)}
+              />
+              <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
+                Preencha se pagou usando a conta de outra pessoa, para identificarmos o comprovante.
+              </p>
               <div className="acoes">
                 <Botao
                   variante="secundario"
@@ -788,6 +831,7 @@ function PagarRadioPix({
                         identificacao: colaborador.codigo,
                         competencia: mensalidade.competencia,
                         valor: mensalidade.valor,
+                        titular_conta: titularConta.trim() || undefined,
                       });
                       setMsgConf(jaExistia
                         ? 'Sua confirmação já estava registrada e aguarda a diretoria.'

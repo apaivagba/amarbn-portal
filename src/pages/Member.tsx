@@ -15,7 +15,7 @@ import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, num
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf, gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo, PopupContribuicao } from '../components/ui';
-import { FichaCarne, useQrsParcelas } from '../components/carne';
+import { PreviaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
 
@@ -486,6 +486,7 @@ function PagarContribuicao({
   const [confirmando, setConfirmando] = useState(false);
   const [msgConf, setMsgConf] = useState('');
   const [erroConf, setErroConf] = useState('');
+  const [titularConta, setTitularConta] = useState('');
 
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
   const numeroWhatsFinanceiro =
@@ -564,10 +565,49 @@ function PagarContribuicao({
           {msgConf && <Aviso tipo="sucesso" texto={msgConf} />}
           {erroConf && <Aviso tipo="erro" texto={erroConf} />}
           {confirmacoes[mensalidade.id]?.status === 'aguardando' ? (
-            <Aviso
-              tipo="info"
-              texto={`⏳ Pagamento confirmado por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo será liberado após a diretoria verificar que o valor caiu.`}
-            />
+            <>
+              <Aviso
+                tipo="info"
+                texto={`⏳ Pagamento confirmado por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo será liberado após a diretoria verificar que o valor caiu.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
+              />
+              {!confirmacoes[mensalidade.id].titular_conta && (
+                <>
+                  <Campo
+                    name="titularContaPendente"
+                    rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+                    placeholder="Ex.: Maria da Silva (mãe, esposa, filho…)"
+                    value={titularConta}
+                    onChange={(e) => setTitularConta(e.target.value)}
+                  />
+                  <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
+                    Preencha se pagou usando a conta de outra pessoa, para identificarmos o comprovante.
+                  </p>
+                  <div className="acoes">
+                    <Botao
+                      variante="secundario"
+                      disabled={confirmando || !titularConta.trim()}
+                      onClick={async () => {
+                        setConfirmando(true); setErroConf(''); setMsgConf('');
+                        try {
+                          await confirmarPagamentoPeloPagador('amarbn', {
+                            mensalidade_id: mensalidade.id, pessoa_id: associado.id,
+                            nome: associado.nome, identificacao: associado.matricula,
+                            competencia: mensalidade.competencia, valor: mensalidade.valor,
+                            titular_conta: titularConta.trim(),
+                          });
+                          setMsgConf('Titular da conta informado. A diretoria já pode identificar o comprovante.');
+                          await aoConfirmar();
+                        } catch (e) {
+                          setErroConf(e instanceof Error ? e.message : 'Não foi possível informar o titular.');
+                        } finally { setConfirmando(false); }
+                      }}
+                    >
+                      {confirmando ? 'Enviando…' : 'Informar titular da conta'}
+                    </Botao>
+                  </div>
+                </>
+              )}
+            </>
           ) : (
             <>
               {confirmacoes[mensalidade.id]?.status === 'recusado' && (
@@ -576,6 +616,16 @@ function PagarContribuicao({
                   texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix e, depois de pagar, confirme novamente abaixo."
                 />
               )}
+              <Campo
+                name="titularConta"
+                rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+                placeholder="Ex.: Maria da Silva (mãe, esposa, filho…)"
+                value={titularConta}
+                onChange={(e) => setTitularConta(e.target.value)}
+              />
+              <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
+                Preencha se pagou usando a conta de outra pessoa, para identificarmos o comprovante.
+              </p>
               <div className="acoes">
                 <Botao
                   variante="secundario"
@@ -594,6 +644,7 @@ function PagarContribuicao({
                         identificacao: associado.matricula,
                         competencia: mensalidade.competencia,
                         valor: mensalidade.valor,
+                        titular_conta: titularConta.trim() || undefined,
                       });
                       setMsgConf(jaExistia
                         ? 'Sua confirmação já estava registrada e aguarda a diretoria.'
@@ -647,6 +698,7 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
     return [...conjunto].sort((a, b) => b - a);
   }, [mensalidades, anoAtual]);
   const [ano, setAno] = useState<number>(anoAtual);
+  const [previaAberta, setPreviaAberta] = useState(false);
   const hoje = new Date().toISOString().slice(0, 10);
   const doAno = mensalidades.filter((m) => Number(m.competencia.slice(0, 4)) === ano);
   /** O carnê só traz as parcelas pendentes: as já pagas não entram na
@@ -754,48 +806,53 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
 
       {pendentes.length > 0 && (
         <div>
-          <div className="impressao">
-            <div style={{ textAlign: 'center' }}>
-              <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" style={{ maxWidth: 260, width: '100%' }} />
-              <h2 style={{ margin: '8px 0 2px' }}>Carnê do Associado — AMARBN</h2>
-              <p style={{ margin: 0 }}>
-                {associado.nome} — Matrícula {associado.matricula} • Valor mensal:{' '}
-                {brl(associado.valor_mensalidade)} • Vencimento: dia {associado.dia_vencimento}
-              </p>
-            </div>
-            <div style={{ marginTop: 16 }}>
-              {pendentes.map((m) => {
+          <Botao
+            style={{ width: '100%', padding: '16px', fontSize: '1.1rem' }}
+            onClick={() => setPreviaAberta(true)}
+          >
+            🖨️ Prévia do carnê — baixar / imprimir
+          </Botao>
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '6px 0 0', textAlign: 'center' }}>
+            Veja como o carnê vai ficar antes de baixar o PDF ou imprimir.
+          </p>
+          {previaAberta && (
+            <PreviaCarne
+              titulo="Prévia do carnê — AMARBN"
+              totalPendente={totalPendente}
+              aoBaixarPdf={baixarPdf}
+              aoFechar={() => setPreviaAberta(false)}
+              capa={(
+                <div style={{ textAlign: 'center' }}>
+                  <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" style={{ maxWidth: 260, width: '100%' }} />
+                  <h2 style={{ margin: '8px 0 2px' }}>Carnê do Associado — AMARBN</h2>
+                  <p style={{ margin: 0 }}>
+                    {associado.nome} — Matrícula {associado.matricula} • Valor mensal:{' '}
+                    {brl(associado.valor_mensalidade)} • Vencimento: dia {associado.dia_vencimento}
+                  </p>
+                </div>
+              )}
+              fichas={pendentes.map((m) => {
                 const item = qrs[m.competencia];
-                return (
-                  <FichaCarne
-                    key={m.id}
-                    logoSrc="/logo-amarbn.jpg"
-                    logoAlt="Logomarca AMARBN"
-                    titulo="Carnê de Pagamento — AMARBN"
-                    beneficiarioNome={config.pix_beneficiario || 'AMARBN'}
-                    beneficiarioDoc={config.cnpj ? `CNPJ ${config.cnpj}` : undefined}
-                    sacadoNome={associado.nome}
-                    sacadoId={`Matrícula ${associado.matricula}`}
-                    sacadoCpf={mascararCpf(associado.cpf)}
-                    competencia={m.competencia}
-                    vencimento={m.vencimento}
-                    valor={m.valor}
-                    situacao={m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente'}
-                    qr={item?.qr ?? ''}
-                    payload={item?.payload ?? ''}
-                    chaveConfigurada={Boolean(config.pix_chave)}
-                  />
-                );
+                return {
+                  logoSrc: '/logo-amarbn.jpg',
+                  logoAlt: 'Logomarca AMARBN',
+                  titulo: 'Carnê de Pagamento — AMARBN',
+                  beneficiarioNome: config.pix_beneficiario || 'AMARBN',
+                  beneficiarioDoc: config.cnpj ? `CNPJ ${config.cnpj}` : undefined,
+                  sacadoNome: associado.nome,
+                  sacadoId: `Matrícula ${associado.matricula}`,
+                  sacadoCpf: mascararCpf(associado.cpf),
+                  competencia: m.competencia,
+                  vencimento: m.vencimento,
+                  valor: m.valor,
+                  situacao: m.situacao === 'pago' ? 'pago' : m.vencimento < hoje ? 'atrasado' : 'pendente',
+                  qr: item?.qr ?? '',
+                  payload: item?.payload ?? '',
+                  chaveConfigurada: Boolean(config.pix_chave),
+                };
               })}
-            </div>
-            <p style={{ fontSize: '0.85rem' }}>
-              Total pendente: {brl(totalPendente)} • Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
-            </p>
-          </div>
-          <div className="acoes">
-            <Botao onClick={() => window.print()}>Baixar / Imprimir carnê</Botao>
-            <Botao variante="secundario" onClick={baixarPdf}>Baixar carnê em PDF</Botao>
-          </div>
+            />
+          )}
         </div>
       )}
     </div>
