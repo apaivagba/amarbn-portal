@@ -1493,6 +1493,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
         endereco: String(fd.get('endereco') || '').trim(),
         telefone: String(fd.get('telefone') || '').trim(),
 
+        carga_horaria: String(fd.get('carga_horaria') || '').trim(),
         data_inicio: String(fd.get('data_inicio') || ''),
       });
       if (validarDepois) {
@@ -1524,7 +1525,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
             {c.cpf ? `CPF ${c.cpf} • ` : ''}{c.rg ? `RG ${c.rg} • ` : ''}
             {c.endereco ? `${c.endereco} • ` : ''}{c.telefone ? `Tel. ${c.telefone} • ` : ''}
 
-            {c.data_inicio ? `Início: ${formatarData(c.data_inicio)} • ` : ''}
+            {c.carga_horaria ? `Carga horária: ${c.carga_horaria}h semanais • ` : ''}{c.data_inicio ? `Início: ${formatarData(c.data_inicio)} • ` : ''}
             Gerado em {formatarData(c.solicitado_em.slice(0, 10))} —{' '}
             {c.status === 'aguardando' ? '⏳ aguardando validação' : c.status === 'validado' ? '✅ validado e arquivado' : '❌ recusado'}
           </span>
@@ -1597,6 +1598,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
             <Campo name="endereco" rotulo="Endereço completo" defaultValue={editando.endereco ?? ''} />
             <div className="form-linha">
 
+              <Campo name="carga_horaria" required rotulo="Carga horária semanal (horas)" defaultValue={editando.carga_horaria ?? ''} />
               <Campo name="data_inicio" type="date" required rotulo="Data de início" defaultValue={editando.data_inicio ?? ''} />
             </div>
             <div className="botoes">
