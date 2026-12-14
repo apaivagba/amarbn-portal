@@ -887,13 +887,18 @@ export async function gerarContratoVoluntarioPdf(dados: {
     `As atividades serão exercidas${dados.cargaHoraria ? ` com carga horária de ${dados.cargaHoraria} horas semanais` : ''}${dados.dataInicio ? `, a partir de ${formatarData(dados.dataInicio)} (data de início)` : ''}, por prazo indeterminado, enquanto houver interesse de ambas as partes na continuidade da colaboração.`);
   clausula('CLÁUSULA TERCEIRA — DA GRATUIDADE E DA AUSÊNCIA DE VÍNCULO',
     'O serviço é prestado de forma espontânea e gratuita, sem qualquer remuneração, não gerando vínculo empregatício nem obrigação de natureza trabalhista, previdenciária ou afim, nos termos da Lei nº 9.608, de 18 de fevereiro de 1998, que dispõe sobre o serviço voluntário. A colaboração observa ainda a Lei nº 9.612, de 19 de fevereiro de 1998, que institui o serviço de radiodifusão comunitária, de caráter associativo e sem fins lucrativos, voltado à comunidade atendida pela emissora.');
-  clausula('CLÁUSULA QUARTA — DAS OBRIGAÇÕES DO(A) VOLUNTÁRIO(A)',
+  const ehOperador = /operador/i.test(dados.cargo);
+  if (!ehOperador) {
+    clausula('CLÁUSULA QUARTA — DA CONTRIBUIÇÃO VOLUNTÁRIA DE APOIO',
+      'O(A) VOLUNTÁRIO(A), na condição de apresentador(a) e membro da comunidade atendida, poderá fazer doação voluntária à AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I, entidade mantenedora e detentora da concessão da emissora —, destinada às finalidades associativas da AMARBN, incluindo a manutenção da infraestrutura, dos equipamentos e do espaço físico da RÁDIO e a continuidade do serviço de radiodifusão comunitária, sem fins lucrativos. A contribuição é ato de liberalidade e de apoio cultural à emissora comunitária, nos termos do art. 18 da Lei nº 9.612/1998: não constitui aluguel, locação, cessão ou compra de horário ou de espaço na grade de programação, não é contraprestação por serviço, não confere direito a horário, programa ou permanência na grade — cuja definição é prerrogativa exclusiva da direção da emissora, segundo o interesse da comunidade —, não gera vínculo de qualquer natureza entre as partes e os valores doados pertencem à associação e serão integralmente aplicados em suas finalidades estatutárias, com registro contábil e prestação de contas pela AMARBN.');
+  }
+  clausula(ehOperador ? 'CLÁUSULA QUARTA — DAS OBRIGAÇÕES DO(A) VOLUNTÁRIO(A)' : 'CLÁUSULA QUINTA — DAS OBRIGAÇÕES DO(A) VOLUNTÁRIO(A)',
     'O(A) VOLUNTÁRIO(A) obriga-se a: cumprir os horários e a grade de programação combinados com a direção da emissora; zelar pelo bom nome da RÁDIO e da AMARBN; respeitar a legislação de radiodifusão comunitária, não veiculando conteúdo partidário, comercial irregular ou contrário aos fins da emissora; cuidar dos equipamentos e das instalações utilizados; e comunicar previamente à direção qualquer impossibilidade de comparecimento.');
-  clausula('CLÁUSULA QUINTA — DAS OBRIGAÇÕES DA RÁDIO',
+  clausula(ehOperador ? 'CLÁUSULA QUINTA — DAS OBRIGAÇÕES DA RÁDIO' : 'CLÁUSULA SEXTA — DAS OBRIGAÇÕES DA RÁDIO',
     'A RÁDIO obriga-se a: oferecer as condições necessárias ao exercício das atividades voluntárias; orientar o(a) VOLUNTÁRIO(A) quanto à programação e às normas internas da emissora; e reconhecer publicamente a colaboração prestada, inclusive por meio de crachá digital de colaborador.');
-  clausula('CLÁUSULA SEXTA — DA RESCISÃO',
+  clausula(ehOperador ? 'CLÁUSULA SEXTA — DA RESCISÃO' : 'CLÁUSULA SÉTIMA — DA RESCISÃO',
     'O presente contrato poderá ser rescindido a qualquer tempo, por qualquer das partes, mediante comunicação prévia, sem ônus ou indenização, por se tratar de serviço voluntário e gratuito.');
-  clausula('CLÁUSULA SÉTIMA — DO FORO',
+  clausula(ehOperador ? 'CLÁUSULA SÉTIMA — DO FORO' : 'CLÁUSULA OITAVA — DO FORO',
     'Fica eleito o foro da Comarca de Guarabira/PB para dirimir quaisquer questões oriundas deste contrato.');
   y = paragrafo(doc, 'E, por estarem de acordo, as partes firmam o presente contrato.', y);
   y += 4;
