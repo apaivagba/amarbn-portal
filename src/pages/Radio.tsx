@@ -105,7 +105,7 @@ export default function RadioArea() {
         { rotulo: 'Nome:', valor: colaborador.nome },
         { rotulo: 'Código:', valor: colaborador.codigo },
         { rotulo: 'CPF:', valor: mascararCpf(colaborador.cpf) },
-        { rotulo: 'Cargo:', valor: colaborador.cargo ?? 'Radialista' },
+        { rotulo: 'Cargo:', valor: colaborador.cargo ?? 'Locutor / Apresentador / Repórter' },
         { rotulo: 'Programa:', valor: colaborador.programa?.nome ?? '—' },
         { rotulo: 'Valor mensal:', valor: brl(valorMensalCarne) },
         { rotulo: 'Vencimento:', valor: `dia ${colaborador.dia_vencimento}` },
@@ -370,7 +370,7 @@ function CrachaColaborador({
   const [imprimindo, setImprimindo] = useState(false);
   const inputFotoRef = useRef<HTMLInputElement>(null);
   const urlValidacao = `${window.location.origin}/?validar-colaborador=${colaborador.codigo}`;
-  const cargo = colaborador.cargo ?? 'Radialista';
+  const cargo = colaborador.cargo ?? 'Locutor / Apresentador / Repórter';
 
   useEffect(() => {
     QRCode.toDataURL(urlValidacao, { width: 300, margin: 1 }).then(setQrValidacao).catch(() => {});
@@ -771,7 +771,7 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
                     nome: colaborador.nome,
                     cpf: colaborador.cpf ?? null,
                     codigo: colaborador.codigo,
-                    cargo: colaborador.cargo ?? 'Radialista',
+                    cargo: colaborador.cargo ?? 'Locutor / Apresentador / Repórter',
                     programa: s.programa,
                     descricao: s.descricao,
                     rg: s.rg,
