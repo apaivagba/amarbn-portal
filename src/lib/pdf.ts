@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { registrarAssinaturaDigital } from './db';
-import { brl, competenciaLabel, formatarData, mascararCpf } from './format';
+import { brl, competenciaLabel, formatarData, mascararCpf, valorPorExtenso } from './format';
 import type { Associado, Recibo } from './db';
 
 const NOME_ASSOC = 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I';
@@ -415,8 +415,15 @@ function paragrafo(doc: jsPDF, texto: string, y: number, tamanho = 11): number {
 
 /** Assinatura digital verificável: registra o documento e desenha o
  * QR Code que leva à página de validação do portal. */
-async function assinaturaDigital(doc: jsPDF, y: number, documento: string, resumo: string): Promise<void> {
-  const a = await registrarAssinaturaDigital(documento, resumo);
+async function assinaturaDigital(
+  doc: jsPDF,
+  y: number,
+  documento: string,
+  resumo: string,
+  assinante = 'Alex da Silva Paiva',
+  cargo = 'Diretor Geral da Rádio Nordeste FM 104,9',
+): Promise<void> {
+  const a = await registrarAssinaturaDigital(documento, resumo, assinante, cargo);
   const url = `https://amarbn-portal.vercel.app/?validar-assinatura=${a.id}`;
   try {
     const qr = await QRCode.toDataURL(url, { width: 300, margin: 1 });
@@ -425,11 +432,11 @@ async function assinaturaDigital(doc: jsPDF, y: number, documento: string, resum
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(30, 90, 168);
-  doc.text('Assinado digitalmente por Alex da Silva Paiva', 14, y);
+  doc.text(`Assinado digitalmente por ${assinante}`, 14, y);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(40, 40, 40);
-  doc.text('Diretor Geral da Rádio Nordeste FM 104,9', 14, y + 5);
+  doc.text(cargo, 14, y + 5);
   doc.text(`Código de verificação: ${a.id}`, 14, y + 10);
   doc.text('Escaneie o QR Code para verificar a autenticidade:', 14, y + 15);
   doc.setTextColor(30, 90, 168);
@@ -933,6 +940,100 @@ export async function gerarContratoVoluntarioPdf(dados: {
     }
     doc.save(arquivo);
     window.open(`https://wa.me/?text=${encodeURIComponent(`Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9: ${dados.nome}, ${dados.cargo}, código ${dados.codigo}. O PDF foi baixado neste aparelho.`)}`, '_blank');
+    return;
+  }
+  doc.save(arquivo);
+}
+
+/** Recibo da doação voluntária do apresentador à AMARBN: os valores que o
+ * apresentador entrega são doação voluntária à associação mantenedora, em
+ * forma de apoio cultural (art. 18 da Lei nº 9.612/1998), destinados às
+ * finalidades associativas e à manutenção da infraestrutura, dos
+ * equipamentos e do espaço físico da Rádio Nordeste FM 104,9 — não são
+ * aluguel, locação, cessão ou compra de horário. Papel timbrado da
+ * AMARBN (associação) e assinatura digital autenticada com QR Code do
+ * presidente da associação, José Maurício Evaristo da Silva. */
+export async function gerarReciboDoacaoVoluntariaPdf(dados: {
+  nome: string;
+  cpf?: string | null;
+  codigo: string;
+  cargo?: string | null;
+  programa?: string | null;
+  valor: number;
+  competencia: string;
+  dataPagamento: string;
+  forma?: string | null;
+}, compartilhar = false): Promise<void> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo('/logo-amarbn.jpg');
+  const digitos = (dados.cpf ?? '').replace(/\D/g, '');
+  const cpf = digitos.length === 11
+    ? `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`
+    : (dados.cpf || 'não informado no cadastro');
+  const referencia = /^\d{4}-\d{2}$/.test(dados.competencia)
+    ? competenciaLabel(dados.competencia)
+    : dados.competencia;
+  const formaRotulo = dados.forma
+    ? ({ pix: 'Pix', dinheiro: 'Dinheiro', transferencia: 'Transferência' } as Record<string, string>)[dados.forma.toLowerCase()]
+      ?? dados.forma.toUpperCase()
+    : null;
+  let y = cabecalhoTimbrado(
+    doc,
+    'RECIBO DE DOAÇÃO VOLUNTÁRIA',
+    logo ? { ...logo, formato: 'JPEG' } : null,
+    'AMARBN',
+    [
+      'Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+      `CNPJ: ${CNPJ}`,
+      'Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB, CEP 58203-490',
+    ],
+  );
+  const linha = (rotulo: string, valor: string) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    doc.text(rotulo, 14, y);
+    doc.setFont('helvetica', 'normal');
+    const partes = doc.splitTextToSize(valor, 128);
+    doc.text(partes, 68, y);
+    y += Math.max(7, partes.length * 5 + 2);
+  };
+  linha('Doador(a):', dados.nome);
+  linha('CPF:', cpf);
+  linha('Código de colaborador:', dados.codigo);
+  if (dados.cargo) linha('Categoria:', dados.cargo);
+  if (dados.programa) linha('Programa:', dados.programa);
+  linha('Valor da doação:', `${brl(dados.valor)} (${valorPorExtenso(dados.valor)})`);
+  linha('Referência:', referencia);
+  linha('Data da doação:', formatarData(dados.dataPagamento));
+  if (formaRotulo) linha('Forma:', formaRotulo);
+  y += 4;
+  y = paragrafo(doc,
+    `A AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I, CNPJ ${CNPJ}, entidade mantenedora e detentora da concessão da Rádio Nordeste FM 104,9, declara que recebeu de ${dados.nome}, CPF ${cpf}, código de colaborador ${dados.codigo}, a doação voluntária de ${brl(dados.valor)} (${valorPorExtenso(dados.valor)}), referente a ${referencia}, destinada às finalidades associativas da AMARBN, incluindo a manutenção da infraestrutura, dos equipamentos e do espaço físico da Rádio Nordeste FM 104,9 e a continuidade do serviço de radiodifusão comunitária, sem fins lucrativos.`,
+    y);
+  y = paragrafo(doc,
+    'A doação é ato de liberalidade e de apoio cultural à emissora comunitária, nos termos do art. 18 da Lei nº 9.612/1998: não constitui aluguel, locação, cessão ou compra de horário ou de espaço na grade de programação, não é contraprestação por serviço, não confere direito a horário, programa ou permanência na grade — cuja definição é prerrogativa exclusiva da direção da emissora, segundo o interesse da comunidade — e não gera vínculo de qualquer natureza entre as partes. O valor doado pertence à associação e será integralmente aplicado em suas finalidades estatutárias, com registro contábil e prestação de contas pela AMARBN.',
+    y);
+  y += 2;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Guarabira/PB, ${formatarData(dados.dataPagamento)}.`, 14, y);
+  y += 14;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y, 'Recibo de doação voluntária — AMARBN',
+    `${dados.nome} (${dados.codigo})${dados.cargo ? `, ${dados.cargo}` : ''}${dados.programa ? `, programa ${dados.programa}` : ''}, doação voluntária de ${brl(dados.valor)} referente a ${referencia}, em ${formatarData(dados.dataPagamento)}`,
+    'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
+  const arquivo = `recibo-doacao-voluntaria-${dados.codigo}-${dados.competencia.replace(/[^\w-]/g, '')}.pdf`;
+  if (compartilhar) {
+    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Recibo de doação voluntária — AMARBN' });
+      return;
+    }
+    doc.save(arquivo);
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Recibo de doação voluntária — AMARBN: ${dados.nome}, código ${dados.codigo}, ${brl(dados.valor)} referente a ${referencia}. O PDF foi baixado neste aparelho.`)}`, '_blank');
     return;
   }
   doc.save(arquivo);

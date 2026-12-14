@@ -1675,16 +1675,21 @@ export interface AssinaturaDigital {
 
 const CHAVE_ASSINATURAS = 'assinaturas_digitais';
 
-export async function registrarAssinaturaDigital(documento: string, resumo: string): Promise<AssinaturaDigital> {
+export async function registrarAssinaturaDigital(
+  documento: string,
+  resumo: string,
+  assinante = 'Alex da Silva Paiva',
+  cargo = 'Diretor Geral da Rádio Nordeste FM 104,9',
+): Promise<AssinaturaDigital> {
   const assinado_em = new Date().toISOString();
-  const base = `${documento}|${resumo}|Alex da Silva Paiva|${assinado_em}`;
+  const base = `${documento}|${resumo}|${assinante}|${assinado_em}`;
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base));
   const hash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   const assinatura: AssinaturaDigital = {
     id: hash.slice(0, 16).toUpperCase(),
     documento, resumo,
-    assinante: 'Alex da Silva Paiva',
-    cargo: 'Diretor Geral da Rádio Nordeste FM 104,9',
+    assinante,
+    cargo,
     hash, assinado_em,
   };
   try {
