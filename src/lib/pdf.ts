@@ -676,3 +676,79 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
     `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`);
   doc.save(`declaracao-${dados.codigo}.pdf`);
 }
+
+/** Prestação de contas mensal da Rádio Nordeste FM: detalhada (todos os
+ * lançamentos) ou global (só entradas, saídas e saldo do mês), assinada
+ * digitalmente com QR de verificação. Devolve o PDF como Blob para
+ * baixar ou compartilhar (WhatsApp). */
+export async function gerarPrestacaoContasPdf(dados: {
+  mesRotulo: string;
+  detalhado: boolean;
+  saldoInicial: number;
+  entradas: number;
+  saidas: number;
+  saldoFinal: number;
+  lancamentos: { data: string; descricao: string; categoria?: string | null; tipo: string; valor: number }[];
+}): Promise<Blob> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo('/logo-nordeste.png');
+  let y = cabecalhoTimbrado(
+    doc,
+    dados.detalhado ? 'PRESTAÇÃO DE CONTAS DETALHADA' : 'PRESTAÇÃO DE CONTAS — VALORES GLOBAIS',
+    logo ? { ...logo, formato: 'PNG' } : null,
+    'Rádio Nordeste FM 104,9',
+    [
+      'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+      'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
+      `Mês de referência: ${dados.mesRotulo}`,
+    ],
+  );
+  const linha = (rotulo: string, valor: number, negrito = false) => {
+    doc.setFont('helvetica', negrito ? 'bold' : 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(40, 40, 40);
+    doc.text(rotulo, 14, y);
+    doc.text(brl(valor), 196, y, { align: 'right' });
+    y += 7;
+  };
+  if (dados.detalhado) {
+    if (dados.lancamentos.length === 0) {
+      y = paragrafo(doc, 'Sem lançamentos neste mês.', y);
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(30, 90, 168);
+      doc.text('Data', 14, y); doc.text('Descrição', 36, y); doc.text('Tipo', 140, y);
+      doc.text('Valor', 196, y, { align: 'right' });
+      y += 3;
+      doc.setDrawColor(30, 90, 168); doc.line(14, y, 196, y); y += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(40, 40, 40);
+      for (const l of dados.lancamentos) {
+        if (y > 255) { doc.addPage(); y = 20; }
+        const desc = doc.splitTextToSize(`${l.descricao}${l.categoria ? ` (${l.categoria})` : ''}`, 100);
+        doc.text(formatarData(l.data), 14, y);
+        doc.text(desc, 36, y);
+        doc.text(l.tipo === 'entrada' ? 'Entrada' : 'Saída', 140, y);
+        doc.text(brl(l.valor), 196, y, { align: 'right' });
+        y += Math.max(6, desc.length * 5);
+      }
+      y += 4;
+    }
+  }
+  linha('Saldo inicial do mês', dados.saldoInicial);
+  linha('Total de entradas', dados.entradas);
+  linha('Total de saídas', dados.saidas);
+  linha('Saldo final do mês', dados.saldoFinal, true);
+  y += 8;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
+  y += 16;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y,
+    dados.detalhado ? 'Prestação de contas detalhada — Rádio Nordeste FM 104,9' : 'Prestação de contas (valores globais) — Rádio Nordeste FM 104,9',
+    `${dados.mesRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo final ${brl(dados.saldoFinal)}`);
+  return doc.output('blob');
+}
