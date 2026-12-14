@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Aviso, Botao, Modal } from './ui';
 import QRCode from 'qrcode';
 import { gerarPayloadPix } from '../lib/pix';
@@ -74,81 +74,52 @@ export interface FichaCarneProps {
   chaveConfigurada: boolean;
 }
 
+/** Capa compacta da folha A4 do carnê (Alex, 14/12/2026). */
+export interface CapaCarne {
+  logoSrc: string;
+  logoAlt: string;
+  titulo: string;
+  /** Nome + matrícula/código, ano, valor mensal, vencimento etc. */
+  linhas: string[];
+}
+
+/** Máximo de parcelas numa folha A4: grade 2 colunas x 6 linhas. */
+export const MAX_PARCELAS_FOLHA = 12;
+
 /**
- * Uma ficha/talão de pagamento do carnê, no estilo dos carnês de bancos
- * brasileiros: cabeçalho com logo e beneficiário, sacado, cedente,
- * referência, vencimento, valor e QR Code Pix da parcela com o copia e cola.
- * Usada só na versão impressa do carnê (bloco `.impressao`).
+ * Uma ficha compacta do carnê na folha A4 (grade 2x6): competência,
+ * vencimento, valor, QR Pix e código copia e cola em fonte pequena.
+ * Tamanhos em cqw (proporcionais à largura da folha) — ver .folha-a4
+ * em src/index.css. Linhas tracejadas = corte.
  */
 export function FichaCarne(props: FichaCarneProps) {
   const {
-    logoSrc, logoAlt, titulo, beneficiarioNome, beneficiarioDoc,
-    sacadoNome, sacadoId, sacadoCpf, competencia, vencimento,
-    valor, situacao, qr, payload, chaveConfigurada,
+    beneficiarioNome, beneficiarioDoc, sacadoNome, sacadoId,
+    competencia, vencimento, valor, situacao, qr, payload, chaveConfigurada,
   } = props;
   return (
-    <div
-      style={{
-        border: '1.5px solid #222', borderRadius: 8, padding: 12, marginBottom: 12,
-        pageBreakInside: 'avoid', background: '#fff', color: '#111', fontSize: 13,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, borderBottom: '1px solid #999', paddingBottom: 8 }}>
-        <img src={logoSrc} alt={logoAlt} style={{ maxHeight: 44, maxWidth: 130 }} />
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 14 }}>{titulo}</div>
-          <div style={{ fontSize: 12 }}>
-            {beneficiarioNome}
-            {beneficiarioDoc ? ` — ${beneficiarioDoc}` : ''}
-          </div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 11, color: '#444' }}>Valor</div>
-          <div style={{ fontWeight: 800, fontSize: 18 }}>{brl(valor)}</div>
-        </div>
+    <div className="ficha-carne-a4">
+      <div className="ficha-carne-topo">
+        <b>{competenciaLabel(competencia)}</b>
+        <span>Venc. {formatarData(vencimento)}{situacao === 'atrasado' ? ' • atrasado' : ''}</span>
+        <b className="ficha-carne-valor">{brl(valor)}</b>
       </div>
-
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 8 }}>
-        <div style={{ flex: '1 1 200px' }}>
-          <div style={{ fontSize: 11, color: '#444' }}>Cedente / Beneficiário</div>
-          <div style={{ fontWeight: 700 }}>
-            {beneficiarioNome}
-            {beneficiarioDoc ? ` — ${beneficiarioDoc}` : ''}
-          </div>
-        </div>
-        <div style={{ flex: '1 1 200px' }}>
-          <div style={{ fontSize: 11, color: '#444' }}>Sacado</div>
-          <div style={{ fontWeight: 700 }}>{sacadoNome}</div>
-          <div style={{ fontSize: 12 }}>
-            {sacadoId}
-            {sacadoCpf ? ` • CPF ${sacadoCpf}` : ''}
-          </div>
-        </div>
-        <div>
-          <div style={{ fontSize: 11, color: '#444' }}>Referência / Competência</div>
-          <div style={{ fontWeight: 700 }}>{competenciaLabel(competencia)}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: 11, color: '#444' }}>Vencimento</div>
-          <div style={{ fontWeight: 700 }}>{formatarData(vencimento)}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: 11, color: '#444' }}>Situação</div>
-          <div style={{ fontWeight: 700 }}>{situacao}</div>
-        </div>
+      <div className="ficha-carne-quem">
+        {sacadoNome} — {sacadoId} • {beneficiarioNome}
+        {beneficiarioDoc ? ` — ${beneficiarioDoc}` : ''}
       </div>
-
       {chaveConfigurada ? (
-        <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginTop: 10, borderTop: '1px dashed #999', paddingTop: 10 }}>
-          {qr && <img src={qr} alt="QR Code Pix" style={{ width: 120, height: 120, flexShrink: 0 }} />}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>Pague com Pix — escaneie o QR Code</div>
-            <div style={{ fontSize: 11, color: '#444', marginBottom: 4 }}>Ou copie o código Pix:</div>
-            <code style={{ fontSize: 10, wordBreak: 'break-all', display: 'block' }}>{payload}</code>
+        <div className="ficha-carne-pix">
+          {qr
+            ? <img src={qr} alt="QR Code Pix" className="ficha-carne-qr" />
+            : <div className="ficha-carne-qr ficha-carne-sem-qr">Pix</div>}
+          <div className="ficha-carne-codigo">
+            <b>Pague com Pix — escaneie o QR Code ou copie o código:</b>
+            <code>{payload}</code>
           </div>
         </div>
       ) : (
-        <p style={{ margin: '10px 0 0', borderTop: '1px dashed #999', paddingTop: 10, fontSize: 12 }}>
+        <p className="ficha-carne-sem-chave">
           Chave Pix não configurada — pague na sede ou procure a administração.
         </p>
       )}
@@ -157,11 +128,13 @@ export function FichaCarne(props: FichaCarneProps) {
 }
 
 /**
- * Prévia do carnê (Alex, 14/12/2026): antes de baixar ou imprimir, a pessoa
- * vê exatamente como sai — capa + fichas das parcelas pendentes — rolando
- * no celular. Dentro da prévia: "Baixar carnê em PDF" (caminho principal,
- * funciona no celular/PWA) e "Imprimir" (imprime só a área `.impressao` da
- * prévia). Fechar volta sem baixar nada. Erros mostram mensagem clara.
+ * Prévia do carnê em UMA folha A4 (Alex, 14/12/2026): capa compacta no
+ * topo + grade 2x6 com todas as parcelas pendentes do ano (até 12).
+ * Na tela a folha é proporcional (largura da tela, altura A4); imprimir
+ * sai só a folha (@page A4, margens pequenas) e o PDF tem o mesmo layout
+ * numa página só. Com mais de 12 pendentes, entram as 12 mais antigas
+ * (ano selecionado) e a pessoa é avisada — nunca quebra em 2 folhas
+ * sem avisar.
  */
 export function PreviaCarne({
   titulo,
@@ -172,7 +145,7 @@ export function PreviaCarne({
   aoFechar,
 }: {
   titulo: string;
-  capa: ReactNode;
+  capa: CapaCarne;
   fichas: FichaCarneProps[];
   totalPendente: number;
   aoBaixarPdf: () => Promise<void>;
@@ -182,13 +155,18 @@ export function PreviaCarne({
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
 
+  const ordenadas = [...fichas].sort((a, b) => a.competencia.localeCompare(b.competencia));
+  const naFolha = ordenadas.slice(0, MAX_PARCELAS_FOLHA);
+  const foraDaFolha = ordenadas.length - naFolha.length;
+  const totalFolha = naFolha.reduce((s, f) => s + f.valor, 0);
+
   async function baixarPdf() {
     setGerando(true);
     setErro('');
     setOk('');
     try {
       await aoBaixarPdf();
-      setOk('PDF do carnê gerado! Confira nos downloads do seu aparelho.');
+      setOk('PDF do carnê gerado (uma folha A4)! Confira nos downloads do seu aparelho.');
     } catch (e) {
       setErro(
         e instanceof Error && e.message
@@ -240,22 +218,49 @@ export function PreviaCarne({
   return (
     <Modal titulo={titulo} aoFechar={aoFechar}>
       <p className="nao-imprimir" style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-        Confira abaixo como o carnê vai sair. Role para ver todas as fichas e,
-        quando estiver tudo certo, baixe o PDF ou imprima.
+        Confira abaixo a folha A4 como ela vai sair: capa + todas as parcelas
+        do ano numa folha só. Recorte nas linhas tracejadas. Quando estiver
+        tudo certo, baixe o PDF ou imprima.
       </p>
+      {foraDaFolha > 0 && (
+        <div className="nao-imprimir">
+          <Aviso
+            tipo="info"
+            texto={`⚠️ Você tem ${ordenadas.length} parcelas pendentes. Nesta folha A4 entram as ${naFolha.length} mais antigas; as outras ${foraDaFolha} ficam para a próxima folha (gere novamente depois de pagar estas ou procure a administração).`}
+          />
+        </div>
+      )}
       {erro && <div className="nao-imprimir"><Aviso tipo="erro" texto={erro} /></div>}
       {ok && <div className="nao-imprimir"><Aviso tipo="sucesso" texto={ok} /></div>}
       {botoes}
-      <div className="impressao" style={{ marginTop: 12 }}>
-        {capa}
-        <div style={{ marginTop: 16 }}>
-          {fichas.map((f) => (
-            <FichaCarne key={f.competencia} {...f} />
-          ))}
+      <div className="impressao impressao-folha-a4" style={{ marginTop: 12 }}>
+        <div className="folha-a4">
+          <div className="capa-carne-a4">
+            <img src={capa.logoSrc} alt={capa.logoAlt} className="capa-carne-logo" />
+            <div className="capa-carne-texto">
+              <div className="capa-carne-titulo">{capa.titulo}</div>
+              {capa.linhas.map((l) => (
+                <div key={l} className="capa-carne-linha">{l}</div>
+              ))}
+            </div>
+            <div className="capa-carne-total">
+              <span>Total pendente{foraDaFolha > 0 ? ' nesta folha' : ''}</span>
+              <b>{brl(foraDaFolha > 0 ? totalFolha : totalPendente)}</b>
+            </div>
+          </div>
+          <div className="grade-carne-a4">
+            {naFolha.map((f) => (
+              <FichaCarne key={f.competencia} {...f} />
+            ))}
+          </div>
+          <div className="rodape-carne-a4">
+            Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
+            {foraDaFolha > 0
+              ? ` • Mostrando ${naFolha.length} de ${ordenadas.length} parcelas pendentes (as mais antigas)`
+              : ` • ${naFolha.length} parcela(s) pendente(s)`}
+            {' '}• Pague com Pix pelo QR Code de cada ficha e confirme o pagamento no aplicativo.
+          </div>
         </div>
-        <p style={{ fontSize: '0.85rem' }}>
-          Total pendente: {brl(totalPendente)} • Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
-        </p>
       </div>
       {botoes}
     </Modal>
