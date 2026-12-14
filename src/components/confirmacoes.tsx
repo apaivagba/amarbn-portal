@@ -110,6 +110,7 @@ export function ConfirmacoesPendentesAdmin({
         competencia: String(fd.get('competencia') || '').trim(),
         valor: Number(String(fd.get('valor') || '0').replace(',', '.')),
         observacao: String(fd.get('observacao') || '').trim() || undefined,
+        titular_conta: String(fd.get('titular_conta') || '').trim() || undefined,
       });
       setEditando(null);
       aoAvisar('Confirmação atualizada.');
@@ -138,7 +139,7 @@ export function ConfirmacoesPendentesAdmin({
             <tbody>
               {aguardando.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.nome} ({c.identificacao}){c.observacao ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{c.observacao}</div> : null}</td>
+                  <td>{c.nome} ({c.identificacao}){c.titular_conta ? <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>Pix de conta de terceiro: {c.titular_conta}</div> : null}{c.observacao ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{c.observacao}</div> : null}</td>
                   <td>{competenciaLabel(c.competencia)}</td>
                   <td>{brl(c.valor)}</td>
                   <td>{formatarDataHora(c.confirmado_pagador_em)}</td>
@@ -174,7 +175,7 @@ export function ConfirmacoesPendentesAdmin({
               <tbody>
                 {decididas.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.nome} ({c.identificacao})</td>
+                    <td>{c.nome} ({c.identificacao}){c.titular_conta ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>Pix de conta de terceiro: {c.titular_conta}</div> : null}</td>
                     <td>{competenciaLabel(c.competencia)}</td>
                     <td>{brl(c.valor)}</td>
                     <td>
@@ -208,6 +209,7 @@ export function ConfirmacoesPendentesAdmin({
               <Campo name="competencia" required rotulo="Competência (AAAA-MM)" defaultValue={editando.competencia} />
               <Campo name="valor" required rotulo="Valor (R$)" defaultValue={String(editando.valor)} />
             </div>
+            <Campo name="titular_conta" rotulo="Nome do titular da conta (Pix de terceiro)" defaultValue={editando.titular_conta ?? ''} />
             <Campo name="observacao" rotulo="Observação" defaultValue={editando.observacao ?? ''} />
             <div className="botoes">
               <Botao variante="secundario" type="button" onClick={() => setEditando(null)}>Cancelar</Botao>
