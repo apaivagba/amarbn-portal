@@ -4,7 +4,7 @@ import {
   deleteRadioColaborador, deleteRadioLancamento, deleteRadioMensalidade, deleteRadioPagamento, deleteRadioPrograma, garantirMensalidadesAnoRadio,
   gerarCarneRadio, getTodasConfigs, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
-  resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
+  resumoRadioFinanceiro, saveConfig, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
   listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao, editarSolicitacaoDeclaracao,
   listSolicitacoesContrato, decidirSolicitacaoContrato, excluirSolicitacaoContrato, editarSolicitacaoContrato,
@@ -116,10 +116,14 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
   const [excluindo, setExcluindo] = useState<RadioPrograma | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [apagando, setApagando] = useState(false);
+  const [horarios, setHorarios] = useState<Record<string, { inicio?: string; fim?: string; dias?: string[] }>>({});
+  const [diasEditando, setDiasEditando] = useState<string[]>([]);
 
   async function carregar() {
     try {
-      setLista(await listRadioProgramas());
+      const [progs, cfg] = await Promise.all([listRadioProgramas(), getTodasConfigs().catch(() => ({} as Record<string, string>))]);
+      setLista(progs);
+      try { setHorarios(JSON.parse(cfg.programas_horarios_radio || '{}')); } catch { setHorarios({}); }
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao listar programas.');
     }
@@ -128,23 +132,25 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
 
   return (
     <div className="grade">
-      <Cartao titulo="Programas da rádio" acao={<Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar programa</Botao>}>
+      <Cartao titulo="Programas da rádio" acao={<Botao onClick={() => { setEditando(null); setNovo(true); setDiasEditando([]); }}>+ Cadastrar programa</Botao>}>
         {lista.length === 0 ? (
           <p>Nenhum programa cadastrado. Cadastre o primeiro programa da rádio.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Nome</th><th>Descrição</th><th>Ativo</th><th></th></tr>
+                <tr><th>Nome</th><th>Horário</th><th>Dias</th><th>Descrição</th><th>Ativo</th><th></th></tr>
               </thead>
               <tbody>
                 {lista.map((p) => (
                   <tr key={p.id}>
                     <td>{p.nome}</td>
+                    <td>{horarios[p.id]?.inicio && horarios[p.id]?.fim ? `${horarios[p.id].inicio} às ${horarios[p.id].fim}` : '—'}</td>
+                    <td>{(horarios[p.id]?.dias ?? []).map((d) => ({ seg: 'Seg', ter: 'Ter', qua: 'Qua', qui: 'Qui', sex: 'Sex', sab: 'Sáb', dom: 'Dom' } as Record<string, string>)[d] ?? d).join(', ') || '—'}</td>
                     <td>{p.descricao || '—'}</td>
                     <td>{p.ativo ? 'Sim' : 'Não'}</td>
                     <td>
-                      <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(p); setNovo(false); }}>Editar</button>{' '}
+                      <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(p); setNovo(false); setDiasEditando(horarios[p.id]?.dias ?? []); }}>Editar</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
                     </td>
                   </tr>
@@ -163,12 +169,21 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
               setSalvando(true);
               try {
                 const fd = new FormData(e.currentTarget);
-                await saveRadioPrograma({
+                const salvo = await saveRadioPrograma({
                   id: editando?.id,
                   nome: String(fd.get('nome')),
                   descricao: String(fd.get('descricao') || ''),
                   ativo: fd.get('ativo') === 'sim',
                 });
+                const novosHorarios = { ...horarios };
+                const inicio = String(fd.get('hora_inicio') || '');
+                const fim = String(fd.get('hora_fim') || '');
+                if (inicio || fim || diasEditando.length > 0) {
+                  novosHorarios[salvo.id] = { inicio, fim, dias: diasEditando, atualizado_por: 'Diretoria', atualizado_em: new Date().toISOString() } as { inicio?: string; fim?: string; dias?: string[] };
+                } else {
+                  delete novosHorarios[salvo.id];
+                }
+                await saveConfig('programas_horarios_radio', JSON.stringify(novosHorarios));
                 setNovo(false);
                 setEditando(null);
                 await carregar();
@@ -182,6 +197,25 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
           >
             <Campo name="nome" required rotulo="Nome do programa" defaultValue={editando?.nome ?? ''} />
             <Campo name="descricao" rotulo="Descrição" defaultValue={editando?.descricao ?? ''} />
+            <div className="form-linha">
+              <Campo name="hora_inicio" type="time" rotulo="Horário de início" defaultValue={editando ? (horarios[editando.id]?.inicio ?? '') : ''} />
+              <Campo name="hora_fim" type="time" rotulo="Horário de término" defaultValue={editando ? (horarios[editando.id]?.fim ?? '') : ''} />
+            </div>
+            <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
+              <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>Dias em que o programa vai ao ar</legend>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                {([['seg', 'Segunda'], ['ter', 'Terça'], ['qua', 'Quarta'], ['qui', 'Quinta'], ['sex', 'Sexta'], ['sab', 'Sábado'], ['dom', 'Domingo']] as const).map(([valorDia, rotuloDia]) => (
+                  <label key={valorDia} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 0' }}>
+                    <input
+                      type="checkbox"
+                      checked={diasEditando.includes(valorDia)}
+                      onChange={(e) => setDiasEditando((atual) => e.target.checked ? [...atual, valorDia] : atual.filter((d) => d !== valorDia))}
+                    />
+                    {rotuloDia}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <SelectCampo name="ativo" rotulo="Ativo?" defaultValue={editando?.ativo === false ? 'nao' : 'sim'}>
               <option value="sim">Sim</option>
               <option value="nao">Não</option>
@@ -206,6 +240,9 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
                 setApagando(true);
                 try {
                   await deleteRadioPrograma(excluindo.id);
+                  const restantes = { ...horarios };
+                  delete restantes[excluindo.id];
+                  await saveConfig('programas_horarios_radio', JSON.stringify(restantes)).catch(() => undefined);
                   setExcluindo(null);
                   await carregar();
                   aoAvisar('Programa excluído com sucesso.');

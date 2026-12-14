@@ -7,7 +7,7 @@ import {
   listSolicitacoesContrato, solicitarContrato, type SolicitacaoContrato,
   confirmarPagamentoPeloPagador, listConfirmacoesPagamento, type ConfirmacaoPagamento,
   confirmarRecebimentoRemuneracao, listRemuneracoesOperadores, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS, type RemuneracaoOperador,
-  saveRadioColaborador, uploadFotoColaborador,
+  saveRadioColaborador, saveRadioPrograma, saveConfig, uploadFotoColaborador,
   type RadioColaborador, type RadioMensalidade, type RadioPagamento, type RadioPrograma,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
@@ -35,6 +35,11 @@ export default function RadioArea() {
   const [contribuicaoParaPagar, setContribuicaoParaPagar] = useState('');
   const [aba, setAba] = useState<'painel' | 'contribuicoes'>('painel');
   const [anoContribuicoes, setAnoContribuicoes] = useState(new Date().getFullYear());
+  const [souResponsavel, setSouResponsavel] = useState(false);
+  const [programaSel, setProgramaSel] = useState('');
+  const [diasPrograma, setDiasPrograma] = useState<string[]>([]);
+  const [horaInicio, setHoraInicio] = useState('');
+  const [horaFim, setHoraFim] = useState('');
 
   const colaboradorId = sessao?.colaboradorId ?? '';
 
@@ -59,6 +64,15 @@ export default function RadioArea() {
         listRemuneracoesOperadores().catch(() => [] as RemuneracaoOperador[]),
       ]);
       setColaborador(c);
+      setSouResponsavel(Boolean(c && c.valor_mensalidade > 0));
+      setProgramaSel(c?.programa_id ?? '');
+      try {
+        const horarios = JSON.parse(cfg.programas_horarios_radio || '{}') as Record<string, { inicio?: string; fim?: string; dias?: string[] }>;
+        const h = c?.programa_id ? horarios[c.programa_id] : undefined;
+        setHoraInicio(h?.inicio ?? '');
+        setHoraFim(h?.fim ?? '');
+        setDiasPrograma(h?.dias ?? []);
+      } catch { /* sem horário guardado ainda */ }
       setMensalidades(m);
       setPagamentos(pags);
       setConfig(cfg);
@@ -253,35 +267,201 @@ export default function RadioArea() {
 
 
         <div style={{ marginTop: 14 }}>
-          <Cartao titulo={ehOperador ? "Meu programa" : "Meu programa e doação voluntária"}>
+          <Cartao titulo="Escolha o nome do seu programa para finalizar o seu cadastro completo">
+            {!ehOperador && (
+              <p style={{ marginTop: 0 }}>
+                Escolha o programa que você participa e marque se você é o <b>responsável</b> por ele. Se for o responsável, informe o valor da sua contribuição mensal para finalizar o <b>cadastro completo</b>.
+              </p>
+            )}
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.currentTarget);
+                let programaId = String(fd.get('programa') || '') || null;
+                const nomeNovoPrograma = String(fd.get('novo_programa') || '').trim();
+                const responsavel = !ehOperador && souResponsavel;
+                const valor = responsavel
+                  ? Number(String(fd.get('valor_contribuicao') || '').replace(',', '.'))
+                  : 0;
+                if (responsavel && !programaId) {
+                  setErro('Escolha o programa do qual você é o responsável.');
+                  return;
+                }
+                if (responsavel && !(valor > 0)) {
+                  setErro('Informe o valor da sua contribuição mensal.');
+                  return;
+                }
+                if (programaId === '__novo__' && !nomeNovoPrograma) {
+                  setErro('Digite o nome do seu programa.');
+                  return;
+                }
+                if ((programaId || nomeNovoPrograma) && (!horaInicio || !horaFim)) {
+                  setErro('Informe o horário de início e de término do programa.');
+                  return;
+                }
+                if ((programaId || nomeNovoPrograma) && diasPrograma.length === 0) {
+                  setErro('Escolha os dias da semana em que o programa vai ao ar.');
+                  return;
+                }
                 try {
+                  if (programaId === '__novo__') {
+                    const existente = programas.find(
+                      (p) => p.nome.trim().toLowerCase() === nomeNovoPrograma.toLowerCase(),
+                    );
+                    programaId = existente
+                      ? existente.id
+                      : (await saveRadioPrograma({ nome: nomeNovoPrograma, ativo: true })).id;
+                  }
                   await saveRadioColaborador({
                     id: colaborador.id,
-                    programa_id: String(fd.get('programa') || '') || null,
+                    programa_id: programaId,
+                    valor_mensalidade: ehOperador ? 0 : valor,
                   });
-                  setOkMsg('Programa salvo.');
+                  if (programaId) {
+                    let horarios: Record<string, unknown> = {};
+                    try { horarios = JSON.parse(config.programas_horarios_radio || '{}'); } catch { horarios = {}; }
+                    horarios[programaId] = {
+                      inicio: horaInicio,
+                      fim: horaFim,
+                      dias: diasPrograma,
+                      atualizado_por: colaborador.nome,
+                      atualizado_em: new Date().toISOString(),
+                    };
+                    await saveConfig('programas_horarios_radio', JSON.stringify(horarios));
+                  }
+                  setOkMsg(responsavel
+                    ? 'Cadastro completo salvo: programa e valor da contribuição mensal registrados.'
+                    : 'Programa salvo.');
                   await carregar();
                 } catch (err) {
                   setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
                 }
               }}
             >
-              <SelectCampo name="programa" rotulo="Meu programa" defaultValue={colaborador.programa_id ?? ''}>
+              <SelectCampo
+                name="programa"
+                rotulo="Qual programa você participa?"
+                value={programaSel}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setProgramaSel(v);
+                  try {
+                    const horarios = JSON.parse(config.programas_horarios_radio || '{}') as Record<string, { inicio?: string; fim?: string; dias?: string[] }>;
+                    const h = horarios[v];
+                    setHoraInicio(h?.inicio ?? '');
+                    setHoraFim(h?.fim ?? '');
+                    setDiasPrograma(h?.dias ?? []);
+                  } catch { /* sem horário guardado ainda */ }
+                }}
+              >
                 <option value="">Selecione o programa…</option>
                 {programas.map((p) => (
                   <option key={p.id} value={p.id}>{p.nome}</option>
                 ))}
+                <option value="__novo__">Meu programa não está na lista — adicionar</option>
               </SelectCampo>
-{!ehOperador && (
-                <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
-                  <b>Doação voluntária mensal:</b> {brl(colaborador.valor_mensalidade)} •{' '}
-                  <b>Vencimento:</b> dia {colaborador.dia_vencimento} (definidos pela diretoria)
-                </p>
+              {programaSel === '__novo__' && (
+                <Campo
+                  name="novo_programa"
+                  rotulo="Nome do seu programa"
+                  required
+                  placeholder="Digite o nome do programa"
+                />
+              )}
+              {programaSel && (
+                <>
+                  <div className="form-linha">
+                    <Campo
+                      rotulo="Horário de início"
+                      type="time"
+                      required
+                      value={horaInicio}
+                      onChange={(e) => setHoraInicio(e.target.value)}
+                    />
+                    <Campo
+                      rotulo="Horário de término"
+                      type="time"
+                      required
+                      value={horaFim}
+                      onChange={(e) => setHoraFim(e.target.value)}
+                    />
+                  </div>
+                  <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
+                    <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
+                      Dias em que o programa vai ao ar
+                    </legend>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                      <button type="button" className="btn btn-fantasma-escuro" onClick={() => setDiasPrograma(['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'])}>
+                        Todos os dias
+                      </button>
+                      <button type="button" className="btn btn-fantasma-escuro" onClick={() => setDiasPrograma(['seg', 'ter', 'qua', 'qui', 'sex'])}>
+                        Segunda a sexta
+                      </button>
+                      <button type="button" className="btn btn-fantasma-escuro" onClick={() => setDiasPrograma(['sab', 'dom'])}>
+                        Sábado e domingo
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      {([['seg', 'Segunda'], ['ter', 'Terça'], ['qua', 'Quarta'], ['qui', 'Quinta'], ['sex', 'Sexta'], ['sab', 'Sábado'], ['dom', 'Domingo']] as const).map(([valorDia, rotuloDia]) => (
+                        <label key={valorDia} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 0' }}>
+                          <input
+                            type="checkbox"
+                            checked={diasPrograma.includes(valorDia)}
+                            onChange={(e) => setDiasPrograma((atual) => e.target.checked ? [...atual, valorDia] : atual.filter((d) => d !== valorDia))}
+                          />
+                          {rotuloDia}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                </>
+              )}
+              {!ehOperador && (
+                <>
+                  <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
+                    <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
+                      Você é o responsável pelo programa?
+                    </legend>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
+                      <input
+                        type="radio"
+                        name="responsavel"
+                        checked={souResponsavel}
+                        onChange={() => setSouResponsavel(true)}
+                      />
+                      Sim, sou o responsável pelo programa
+                    </label>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
+                      <input
+                        type="radio"
+                        name="responsavel"
+                        checked={!souResponsavel}
+                        onChange={() => setSouResponsavel(false)}
+                      />
+                      Não, só participo do programa
+                    </label>
+                  </fieldset>
+                  {souResponsavel && (
+                    <>
+                      <Campo
+                        name="valor_contribuicao"
+                        rotulo="Valor da sua contribuição mensal (R$)"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        inputMode="decimal"
+                        required
+                        defaultValue={colaborador.valor_mensalidade > 0 ? colaborador.valor_mensalidade : ''}
+                        placeholder="Ex.: 100,00"
+                      />
+                      <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
+                        <b>Vencimento:</b> dia {colaborador.dia_vencimento}. Ao salvar, o cadastro fica completo
+                        e as contribuições do ano são geradas neste valor.
+                      </p>
+                    </>
+                  )}
+                </>
               )}
               <Botao>Salvar</Botao>
             </form>
@@ -918,7 +1098,7 @@ function PagarRadioPix({
 
 function CabecalhoRadio({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair: () => void; aoClicarLogo?: () => void }) {
   return (
-    <header className="topo">
+    <header className="topo topo-colaborador">
       {aoClicarLogo ? (
         <button type="button" className="logo-caixa logo-nordeste" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
           <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
@@ -928,7 +1108,7 @@ function CabecalhoRadio({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair:
           <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
         </span>
       )}
-      <div>
+      <div className="topo-titulo-colab">
         <h1>Rádio Nordeste FM 104,9 — Área do Colaborador</h1>
         <p>Carnê, doações voluntárias e situação do colaborador</p>
       </div>
