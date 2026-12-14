@@ -155,7 +155,7 @@ export default function MemberArea() {
               Bairro do Nordeste I e de Guarabira.
             </p>
             <p>
-              Contribua regularmente, todo mês, e mantenha suas credenciais ativas:
+              Contribua regularmente e mantenha suas credenciais ativas:
               carteirinha digital válida, cadastro em dia e acesso aos documentos e
               benefícios da associação. Assim, a AMARBN e a rádio continuam de portas
               abertas para todos. Obrigado por fazer parte! 💚

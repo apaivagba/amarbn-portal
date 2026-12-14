@@ -218,8 +218,7 @@ export default function RadioArea() {
                 infraestrutura da Rádio Nordeste FM 104,9, nossa rádio comunitária, e
                 para trabalharmos para melhorar a infraestrutura da AMARBN — sede,
                 equipamentos e espaço físico —, mantendo a associação e a emissora no
-                ar e prestando serviços à comunidade. Contribua todo mês, com
-                regularidade, e mantenha suas credenciais ativas: crachá digital
+                ar e prestando serviços à comunidade. Contribua regularmente e mantenha suas credenciais ativas: crachá digital
                 válido e acesso aos documentos da rádio. Obrigado pelo apoio!
               </p>
             )}
