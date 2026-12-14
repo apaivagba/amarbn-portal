@@ -6,7 +6,7 @@ import {
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
-  listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao,
+  listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao, editarSolicitacaoDeclaracao,
   listApoiadores, saveApoiador, deleteApoiador, type ApoiadorCultural,
   type SolicitacaoDeclaracao,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
@@ -1339,6 +1339,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
  * painel do colaborador. */
 function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<SolicitacaoDeclaracao[]>([]);
+  const [editando, setEditando] = useState<SolicitacaoDeclaracao | null>(null);
   async function carregar() {
     try { setLista(await listSolicitacoesDeclaracao()); } catch { setLista([]); }
   }
@@ -1356,6 +1357,31 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
     try { await excluirSolicitacaoDeclaracao(id); await carregar(); }
     catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao excluir.'); }
   }
+  async function salvarEdicao(e: FormEvent<HTMLFormElement>, aprovarDepois: boolean) {
+    e.preventDefault();
+    if (!editando) return;
+    const fd = new FormData(e.currentTarget);
+    try {
+      await editarSolicitacaoDeclaracao(editando.id, {
+        nome: String(fd.get('nome') || '').trim(),
+        programa: String(fd.get('programa') || '').trim(),
+        descricao: String(fd.get('descricao') || '').trim(),
+        rg: String(fd.get('rg') || '').trim(),
+        endereco: String(fd.get('endereco') || '').trim(),
+        telefone: String(fd.get('telefone') || '').trim(),
+        carga_horaria: String(fd.get('carga_horaria') || '').trim(),
+        data_inicio: String(fd.get('data_inicio') || ''),
+      });
+      if (aprovarDepois) {
+        await decidirSolicitacaoDeclaracao(editando.id, 'aprovada');
+        aoAvisar('Declaração editada e aprovada. O PDF já está disponível no painel do colaborador.');
+      } else {
+        aoAvisar('Declaração editada. Você pode aprovar quando estiver pronta.');
+      }
+      setEditando(null);
+      await carregar();
+    } catch (err) { aoErro(err instanceof Error ? err.message : 'Erro ao editar a declaração.'); }
+  }
   return (
     <Cartao titulo={`Declarações solicitadas pelos colaboradores${aguardando.length ? ` (${aguardando.length} aguardando)` : ''}`}>
       {lista.length === 0 && <p>Nenhuma declaração solicitada ainda.</p>}
@@ -1365,14 +1391,18 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
             <b>{s.nome}</b> ({s.codigo}){s.programa ? ` — ${s.programa}` : ''}<br />
             {s.descricao}<br />
             <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+              {s.rg ? `RG ${s.rg} • ` : ''}{s.endereco ? `${s.endereco} • ` : ''}
+              {s.carga_horaria ? `Carga horária: ${s.carga_horaria}h semanais • ` : ''}
+              {s.data_inicio ? `Início: ${formatarData(s.data_inicio)} • ` : ''}
               Solicitada em {formatarData(s.solicitado_em.slice(0, 10))} —{' '}
               {s.status === 'aguardando' ? '⏳ aguardando aprovação' : s.status === 'aprovada' ? '✅ aprovada' : '❌ recusada'}
             </span>
           </p>
           <div className="acoes">
+            <Botao variante="secundario" onClick={() => setEditando(s)}>Editar</Botao>
             {s.status === 'aguardando' && (
               <>
-                <Botao variante="secundario" onClick={() => decidir(s.id, 'aprovada')}>Aprovar</Botao>
+                <Botao onClick={() => decidir(s.id, 'aprovada')}>Aprovar</Botao>
                 <Botao variante="perigo" onClick={() => decidir(s.id, 'recusada')}>Recusar</Botao>
               </>
             )}
@@ -1380,6 +1410,41 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
           </div>
         </div>
       ))}
+      {editando && (
+        <Modal titulo={`Editar declaração — ${editando.nome}`} aoFechar={() => setEditando(null)}>
+          <form key={editando.id} onSubmit={(e) => salvarEdicao(e, false)}>
+            <Campo name="nome" required rotulo="Nome do colaborador" defaultValue={editando.nome} />
+            <Campo name="programa" rotulo="Programa" defaultValue={editando.programa} />
+            <label className="campo">
+              <span>Descrição da atividade</span>
+              <textarea name="descricao" required defaultValue={editando.descricao} />
+            </label>
+            <div className="form-linha">
+              <Campo name="rg" rotulo="RG (com órgão expedidor)" defaultValue={editando.rg ?? ''} />
+              <Campo name="telefone" rotulo="Telefone" defaultValue={editando.telefone ?? ''} />
+            </div>
+            <Campo name="endereco" rotulo="Endereço completo" defaultValue={editando.endereco ?? ''} />
+            <div className="form-linha">
+              <Campo name="carga_horaria" required rotulo="Carga horária semanal (horas)" defaultValue={editando.carga_horaria ?? ''} />
+              <Campo name="data_inicio" type="date" required rotulo="Data de início" defaultValue={editando.data_inicio ?? ''} />
+            </div>
+            <div className="botoes">
+              <Botao type="submit">Salvar edição</Botao>
+              <Botao
+                type="button"
+                variante="secundario"
+                onClick={(e) => {
+                  const form = (e.currentTarget as HTMLButtonElement).closest('form');
+                  if (form) salvarEdicao({ preventDefault: () => {}, currentTarget: form } as unknown as FormEvent<HTMLFormElement>, true);
+                }}
+              >
+                Salvar e aprovar
+              </Botao>
+              <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar</Botao>
+            </div>
+          </form>
+        </Modal>
+      )}
     </Cartao>
   );
 }
