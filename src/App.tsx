@@ -7,7 +7,7 @@ import Admin from './pages/Admin';
 import MemberArea from './pages/Member';
 import RadioAdmin from './pages/RadioAdmin';
 import RadioArea from './pages/Radio';
-import Validate, { ValidateColaborador } from './pages/Validate';
+import Validate, { ValidateColaborador, ValidateAssinatura } from './pages/Validate';
 import PortalNoticias from './pages/Noticias';
 
 export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador' | 'esqueci-senha-colaborador';
@@ -239,6 +239,7 @@ export default function App() {
   );
   const [codigoValidacao, setCodigoValidacao] = useState<string | null>(null);
   const [codigoCracha, setCodigoCracha] = useState<string | null>(null);
+  const [codigoAssinatura, setCodigoAssinatura] = useState<string | null>(null);
   const [chaveArea, setChaveArea] = useState(0);
 
   /** Volta a área logada para o início: remonta o componente na aba inicial. */
@@ -253,6 +254,8 @@ export default function App() {
     if (codigo) setCodigoValidacao(codigo);
     const cracha = params.get('validar-colaborador');
     if (cracha) setCodigoCracha(cracha);
+    const assinatura = params.get('validar-assinatura');
+    if (assinatura) setCodigoAssinatura(assinatura);
   }, []);
 
   if (carregando) {
@@ -278,6 +281,16 @@ export default function App() {
       <div>
         <Cabecalho aoClicarLogo={() => setCodigoCracha(null)} />
         <ValidateColaborador codigo={codigoCracha} aoVoltar={() => setCodigoCracha(null)} />
+        <Rodape />
+      </div>
+    );
+  }
+
+  if (codigoAssinatura) {
+    return (
+      <div>
+        <Cabecalho aoClicarLogo={() => setCodigoAssinatura(null)} />
+        <ValidateAssinatura codigo={codigoAssinatura} aoVoltar={() => setCodigoAssinatura(null)} />
         <Rodape />
       </div>
     );
