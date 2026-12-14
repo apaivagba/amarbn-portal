@@ -7,13 +7,14 @@ import {
   resumoRadioFinanceiro, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
   listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao, editarSolicitacaoDeclaracao,
+  listSolicitacoesContrato, decidirSolicitacaoContrato, excluirSolicitacaoContrato, editarSolicitacaoContrato,
   listApoiadores, saveApoiador, deleteApoiador, type ApoiadorCultural,
-  type SolicitacaoDeclaracao,
+  type SolicitacaoDeclaracao, type SolicitacaoContrato,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf } from '../lib/pdf';
+import { gerarContratoVoluntarioPdf, gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { podeVerFinanceiroRadio, podeVerApoiadores } from '../lib/permissoes';
 
@@ -1278,6 +1279,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
   return (
     <div className="grade">
       <SolicitacoesDeclaracao aoAvisar={aoAvisar} aoErro={aoErro} />
+      <ContratosVoluntarios aoAvisar={aoAvisar} aoErro={aoErro} />
       <Cartao titulo="Declaração de trabalho voluntário">
         <p>
           Declara que o colaborador — apresentador ou operador de áudio — presta
@@ -1439,6 +1441,175 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
                 }}
               >
                 Salvar e aprovar
+              </Botao>
+              <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar</Botao>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </Cartao>
+  );
+}
+
+
+/** Contratos de trabalho voluntário gerados pelos colaboradores: Alex
+ * verifica os dados, a assinatura desenhada/selfie, edita se precisar e
+ * valida ou recusa. Os validados ficam arquivados aqui, com o PDF
+ * disponível para baixar a qualquer tempo. */
+function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const [lista, setLista] = useState<SolicitacaoContrato[]>([]);
+  const [editando, setEditando] = useState<SolicitacaoContrato | null>(null);
+  async function carregar() {
+    try { setLista(await listSolicitacoesContrato()); } catch { setLista([]); }
+  }
+  useEffect(() => { carregar(); }, []);
+  const aguardando = lista.filter((c) => c.status === 'aguardando');
+  const arquivados = lista.filter((c) => c.status !== 'aguardando');
+  async function decidir(id: string, status: 'validado' | 'recusado') {
+    try {
+      await decidirSolicitacaoContrato(id, status);
+      aoAvisar(status === 'validado'
+        ? 'Contrato validado e arquivado. O PDF já está disponível no painel do colaborador e aqui na administração.'
+        : 'Contrato recusado.');
+      await carregar();
+    } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao decidir o contrato.'); }
+  }
+  async function excluir(id: string) {
+    try { await excluirSolicitacaoContrato(id); await carregar(); }
+    catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao excluir.'); }
+  }
+  async function salvarEdicao(e: FormEvent<HTMLFormElement>, validarDepois: boolean) {
+    e.preventDefault();
+    if (!editando) return;
+    const fd = new FormData(e.currentTarget);
+    try {
+      await editarSolicitacaoContrato(editando.id, {
+        nome: String(fd.get('nome') || '').trim(),
+        cpf: String(fd.get('cpf') || '').trim(),
+        cargo: String(fd.get('cargo') || '').trim(),
+        programa: String(fd.get('programa') || '').trim(),
+        descricao: String(fd.get('descricao') || '').trim(),
+        rg: String(fd.get('rg') || '').trim(),
+        endereco: String(fd.get('endereco') || '').trim(),
+        telefone: String(fd.get('telefone') || '').trim(),
+        carga_horaria: String(fd.get('carga_horaria') || '').trim(),
+        data_inicio: String(fd.get('data_inicio') || ''),
+      });
+      if (validarDepois) {
+        await decidirSolicitacaoContrato(editando.id, 'validado');
+        aoAvisar('Contrato editado, validado e arquivado. O PDF já está disponível para o colaborador.');
+      } else {
+        aoAvisar('Contrato editado. Você pode validar quando estiver pronto.');
+      }
+      setEditando(null);
+      await carregar();
+    } catch (err) { aoErro(err instanceof Error ? err.message : 'Erro ao editar o contrato.'); }
+  }
+  function baixarPdf(c: SolicitacaoContrato) {
+    gerarContratoVoluntarioPdf({
+      nome: c.nome, cpf: c.cpf ?? null, codigo: c.codigo, cargo: c.cargo,
+      programa: c.programa, descricao: c.descricao, rg: c.rg, endereco: c.endereco,
+      telefone: c.telefone, dataInicio: c.data_inicio, cargaHoraria: c.carga_horaria,
+      dataEmissao: (c.decidido_em ?? c.solicitado_em).slice(0, 10),
+      assinaturaDataUrl: c.assinatura_url, selfieDataUrl: c.selfie_url,
+    });
+  }
+  function item(c: SolicitacaoContrato) {
+    return (
+      <div key={c.id} style={{ borderTop: '1px solid var(--borda)', padding: '10px 0' }}>
+        <p style={{ margin: '0 0 4px' }}>
+          <b>{c.nome}</b> ({c.codigo}) — {c.cargo}{c.programa ? ` • ${c.programa}` : ''}<br />
+          {c.descricao}<br />
+          <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+            {c.cpf ? `CPF ${c.cpf} • ` : ''}{c.rg ? `RG ${c.rg} • ` : ''}
+            {c.endereco ? `${c.endereco} • ` : ''}{c.telefone ? `Tel. ${c.telefone} • ` : ''}
+            {c.carga_horaria ? `Carga horária: ${c.carga_horaria}h semanais • ` : ''}
+            {c.data_inicio ? `Início: ${formatarData(c.data_inicio)} • ` : ''}
+            Gerado em {formatarData(c.solicitado_em.slice(0, 10))} —{' '}
+            {c.status === 'aguardando' ? '⏳ aguardando validação' : c.status === 'validado' ? '✅ validado e arquivado' : '❌ recusado'}
+          </span>
+        </p>
+        {(c.assinatura_url || c.selfie_url) && (
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', margin: '6px 0' }}>
+            {c.assinatura_url && (
+              <span>
+                <img src={c.assinatura_url} alt="Assinatura do colaborador" style={{ height: 56, maxWidth: 220, background: '#fff', border: '1px solid var(--borda)', borderRadius: 8 }} />
+                <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--muted)' }}>Assinatura desenhada</span>
+              </span>
+            )}
+            {c.selfie_url && (
+              <span>
+                <img src={c.selfie_url} alt="Selfie do colaborador" style={{ height: 72, borderRadius: 8 }} />
+                <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--muted)' }}>Selfie</span>
+              </span>
+            )}
+          </div>
+        )}
+        <div className="acoes">
+          <Botao variante="secundario" onClick={() => setEditando(c)}>Editar</Botao>
+          {c.status === 'aguardando' && (
+            <>
+              <Botao onClick={() => decidir(c.id, 'validado')}>Validar</Botao>
+              <Botao variante="perigo" onClick={() => decidir(c.id, 'recusado')}>Recusar</Botao>
+            </>
+          )}
+          {c.status === 'validado' && (
+            <Botao variante="secundario" onClick={() => baixarPdf(c)}>Baixar PDF do contrato</Botao>
+          )}
+          <Botao variante="perigo" onClick={() => excluir(c.id)}>Excluir</Botao>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <Cartao titulo={`Contratos de trabalho voluntário${aguardando.length ? ` (${aguardando.length} aguardando validação)` : ''}`}>
+      <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+        Contratos gerados pelos colaboradores com os dados do cadastro e a categoria
+        exatamente como cadastrada. Verifique os dados e a assinatura/selfie, edite se
+        precisar e valide. Os contratos validados ficam arquivados aqui, com o PDF
+        disponível a qualquer tempo.
+      </p>
+      {lista.length === 0 && <p>Nenhum contrato gerado ainda.</p>}
+      {aguardando.map(item)}
+      {arquivados.length > 0 && (
+        <>
+          <p style={{ margin: '14px 0 0' }}><b>Arquivo de contratos</b></p>
+          {arquivados.map(item)}
+        </>
+      )}
+      {editando && (
+        <Modal titulo={`Editar contrato — ${editando.nome}`} aoFechar={() => setEditando(null)}>
+          <form key={editando.id} onSubmit={(e) => salvarEdicao(e, false)}>
+            <Campo name="nome" required rotulo="Nome do colaborador" defaultValue={editando.nome} />
+            <div className="form-linha">
+              <Campo name="cpf" rotulo="CPF" defaultValue={editando.cpf ?? ''} />
+              <Campo name="cargo" required rotulo="Categoria / cargo" defaultValue={editando.cargo} />
+            </div>
+            <Campo name="programa" rotulo="Programa" defaultValue={editando.programa} />
+            <label className="campo">
+              <span>Descrição das atividades</span>
+              <textarea name="descricao" required defaultValue={editando.descricao} />
+            </label>
+            <div className="form-linha">
+              <Campo name="rg" rotulo="RG (com órgão expedidor)" defaultValue={editando.rg ?? ''} />
+              <Campo name="telefone" rotulo="Telefone" defaultValue={editando.telefone ?? ''} />
+            </div>
+            <Campo name="endereco" rotulo="Endereço completo" defaultValue={editando.endereco ?? ''} />
+            <div className="form-linha">
+              <Campo name="carga_horaria" required rotulo="Carga horária semanal (horas)" defaultValue={editando.carga_horaria ?? ''} />
+              <Campo name="data_inicio" type="date" required rotulo="Data de início" defaultValue={editando.data_inicio ?? ''} />
+            </div>
+            <div className="botoes">
+              <Botao type="submit">Salvar edição</Botao>
+              <Botao
+                type="button"
+                variante="secundario"
+                onClick={(e) => {
+                  const form = (e.currentTarget as HTMLButtonElement).closest('form');
+                  if (form) salvarEdicao({ preventDefault: () => {}, currentTarget: form } as unknown as FormEvent<HTMLFormElement>, true);
+                }}
+              >
+                Salvar e validar
               </Botao>
               <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>Cancelar</Botao>
             </div>

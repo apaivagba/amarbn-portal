@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
   garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioProgramas,
   listSolicitacoesDeclaracao, solicitarDeclaracao, type SolicitacaoDeclaracao,
+  listSolicitacoesContrato, solicitarContrato, type SolicitacaoContrato,
   saveRadioColaborador, uploadFotoColaborador,
   type RadioColaborador, type RadioMensalidade, type RadioPrograma,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
-import { gerarCarnePdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf } from '../lib/pdf';
+import { gerarCarnePdf, gerarContratoVoluntarioPdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
@@ -340,6 +341,8 @@ export default function RadioArea() {
           </div>
 
           <SolicitarDeclaracao colaborador={colaborador} />
+
+          <MeuContrato colaborador={colaborador} />
 
           <Cartao titulo="Alterar senha">
             <AlterarSenhaColaborador />
@@ -803,4 +806,232 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
       )}
     </Cartao>
   );
+}
+
+/** Contrato de trabalho voluntário: o colaborador gera a solicitação com os
+ * dados do cadastro (categoria exatamente como cadastrada); a diretoria
+ * verifica e valida, e só então o PDF timbrado fica disponível. */
+function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
+  const cargo = colaborador.cargo ?? 'Apresentador / Repórter / Comentarista';
+  const [descricao, setDescricao] = useState('');
+  const [rg, setRg] = useState('');
+  const [endereco, setEndereco] = useState('');
+  const [cargaHoraria, setCargaHoraria] = useState('');
+  const [dataInicio, setDataInicio] = useState(colaborador.data_inicio ?? '');
+  const [contratos, setContratos] = useState<SolicitacaoContrato[]>([]);
+  const [msg, setMsg] = useState('');
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [assinou, setAssinou] = useState(false);
+  const [selfie, setSelfie] = useState('');
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const desenhandoRef = useRef(false);
+  const inputSelfieRef = useRef<HTMLInputElement>(null);
+
+  function posicao(e: ReactPointerEvent<HTMLCanvasElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) * (e.currentTarget.width / rect.width),
+      y: (e.clientY - rect.top) * (e.currentTarget.height / rect.height),
+    };
+  }
+  function comecarTraco(e: ReactPointerEvent<HTMLCanvasElement>) {
+    desenhandoRef.current = true;
+    const ctx = e.currentTarget.getContext('2d');
+    if (!ctx) return;
+    const p = posicao(e);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y);
+  }
+  function tracar(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if (!desenhandoRef.current) return;
+    const ctx = e.currentTarget.getContext('2d');
+    if (!ctx) return;
+    const p = posicao(e);
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.strokeStyle = '#14335f';
+    ctx.lineTo(p.x, p.y); ctx.stroke();
+    setAssinou(true);
+  }
+  function limparAssinatura() {
+    const canvas = canvasRef.current;
+    canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    setAssinou(false);
+  }
+  async function enviarSelfie(arquivo: File) {
+    try {
+      const url = await reduzirImagem(arquivo, 480);
+      setSelfie(url);
+    } catch { setErro('Não foi possível ler a selfie. Tente outra foto.'); }
+  }
+
+  async function carregar() {
+    try {
+      const todos = await listSolicitacoesContrato();
+      setContratos(todos.filter((c) => c.colaborador_id === colaborador.id));
+    } catch { /* lista vazia */ }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [colaborador.id]);
+
+  async function gerar() {
+    if (!descricao.trim()) { setErro('Descreva as atividades que você exerce na rádio.'); return; }
+    if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo: são dados essenciais para o contrato ser válido.'); return; }
+    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início: têm que constar no contrato.'); return; }
+    if (!assinou && !selfie) { setErro('Assine desenhando na tela ou envie uma selfie para assinar o contrato.'); return; }
+    setEnviando(true); setErro(''); setMsg('');
+    try {
+      await solicitarContrato({
+        colaborador_id: colaborador.id,
+        nome: colaborador.nome,
+        cpf: colaborador.cpf ?? '',
+        codigo: colaborador.codigo,
+        cargo,
+        programa: colaborador.programa?.nome ?? '',
+        descricao: descricao.trim(),
+        rg: rg.trim(),
+        endereco: endereco.trim(),
+        telefone: colaborador.telefone ?? colaborador.whatsapp ?? '',
+        carga_horaria: cargaHoraria.trim(),
+        data_inicio: dataInicio,
+        assinatura_url: assinou ? canvasRef.current?.toDataURL('image/png') : undefined,
+        selfie_url: selfie || undefined,
+      });
+      setDescricao(''); limparAssinatura(); setSelfie('');
+      setMsg('Contrato gerado! Ele foi enviado para a direção da rádio verificar e validar. Assim que for validado, o PDF fica disponível aqui para baixar.');
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível gerar o contrato.');
+    } finally { setEnviando(false); }
+  }
+
+  function baixar(c: SolicitacaoContrato, compartilhar = false) {
+    gerarContratoVoluntarioPdf({
+      nome: c.nome,
+      cpf: c.cpf ?? colaborador.cpf ?? null,
+      codigo: c.codigo,
+      cargo: c.cargo,
+      programa: c.programa,
+      descricao: c.descricao,
+      rg: c.rg,
+      endereco: c.endereco,
+      telefone: c.telefone,
+      dataInicio: c.data_inicio ?? colaborador.data_inicio,
+      cargaHoraria: c.carga_horaria,
+      dataEmissao: (c.decidido_em ?? c.solicitado_em).slice(0, 10),
+      assinaturaDataUrl: c.assinatura_url,
+      selfieDataUrl: c.selfie_url,
+    }, compartilhar);
+  }
+
+  return (
+    <Cartao titulo="Meu contrato de trabalho voluntário">
+      <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+        Contrato de trabalho voluntário na Rádio Nordeste FM 104,9, nos termos da
+        Lei nº 9.608/1998 e da Lei nº 9.612/1998 (radiodifusão comunitária): sem
+        remuneração e sem vínculo empregatício. Os dados vêm do seu cadastro —
+        nome, CPF, código, categoria (<b>{cargo}</b>)
+        {colaborador.programa?.nome ? <>, programa (<b>{colaborador.programa.nome}</b>)</> : null} e
+        telefone. Complete o que falta, gere o contrato e aguarde a validação da
+        direção para baixar o PDF em papel timbrado, assinado digitalmente.
+      </p>
+      {msg && <Aviso tipo="sucesso" texto={msg} />}
+      {erro && <Aviso tipo="erro" texto={erro} />}
+      <div className="form-linha">
+        <Campo name="rgContrato" required rotulo="RG (com órgão expedidor)" value={rg} onChange={(e) => setRg(e.target.value)} placeholder="Ex.: 1234567 SSP/PB" />
+        <Campo name="enderecoContrato" required rotulo="Endereço completo (rua, nº, bairro, cidade/UF, CEP)" value={endereco} onChange={(e) => setEndereco(e.target.value)} placeholder="Ex.: Rua X, 100, Centro, Guarabira/PB, CEP 58200-000" />
+      </div>
+      <div className="form-linha">
+        <Campo name="cargaHorariaContrato" required rotulo="Carga horária semanal (horas)" value={cargaHoraria} onChange={(e) => setCargaHoraria(e.target.value)} placeholder="Ex.: 4" />
+        <Campo name="dataInicioContrato" type="date" required rotulo="Data de início na rádio" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
+      </div>
+      <label className="campo">
+        <span>Descrição das atividades</span>
+        <textarea
+          value={descricao}
+          onChange={(e) => setDescricao(e.target.value)}
+          placeholder="Ex.: apresentação do programa, entrevistas com convidados e divulgação de comunicados da comunidade"
+        />
+      </label>
+      <p style={{ fontSize: '0.9rem', margin: '10px 0 4px' }}>
+        <b>Assine o contrato</b> desenhando com o dedo na tela <b>ou</b> enviando uma selfie:
+      </p>
+      <canvas
+        ref={canvasRef}
+        width={640}
+        height={180}
+        style={{ width: '100%', height: 120, border: '1px solid var(--borda)', borderRadius: 8, background: '#fff', touchAction: 'none' }}
+        onPointerDown={comecarTraco}
+        onPointerMove={tracar}
+        onPointerUp={() => { desenhandoRef.current = false; }}
+        onPointerLeave={() => { desenhandoRef.current = false; }}
+      />
+      <div className="acoes" style={{ margin: '8px 0' }}>
+        <Botao variante="secundario" onClick={limparAssinatura}>Limpar assinatura</Botao>
+        <Botao variante="secundario" onClick={() => inputSelfieRef.current?.click()}>
+          {selfie ? 'Trocar selfie' : 'Tirar / enviar selfie'}
+        </Botao>
+        {selfie && <img src={selfie} alt="Selfie de identificação" style={{ height: 56, borderRadius: 8 }} />}
+      </div>
+      <input
+        ref={inputSelfieRef}
+        type="file"
+        accept="image/*"
+        capture="user"
+        style={{ display: 'none' }}
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) enviarSelfie(f); }}
+      />
+      <Botao disabled={enviando} onClick={gerar}>
+        {enviando ? 'Gerando…' : 'Gerar contrato'}
+      </Botao>
+      {contratos.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <b>Meus contratos</b>
+          {contratos.map((c) => (
+            <div key={c.id} style={{ borderTop: '1px solid var(--borda)', padding: '8px 0' }}>
+              <p style={{ margin: '0 0 4px' }}>
+                {c.cargo}{c.programa ? ` — ${c.programa}` : ''}<br />
+                <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+                  Gerado em {formatarData(c.solicitado_em.slice(0, 10))} —{' '}
+                  {c.status === 'aguardando' && '⏳ aguardando validação da direção da rádio'}
+                  {c.status === 'validado' && '✅ validado'}
+                  {c.status === 'recusado' && '❌ não validado — procure a direção da rádio'}
+                </span>
+              </p>
+              {c.status === 'validado' && (
+                <div className="acoes">
+                  <Botao variante="secundario" onClick={() => baixar(c)}>
+                    Baixar contrato em PDF
+                  </Botao>
+                  <Botao variante="secundario" onClick={() => baixar(c, true)}>
+                    Compartilhar PDF no WhatsApp
+                  </Botao>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Cartao>
+  );
+}
+
+/** Reduz uma imagem enviada (selfie) para data URL JPEG leve, para guardar
+ * junto à solicitação sem pesar no JSON de configurações. */
+function reduzirImagem(arquivo: File, larguraMax: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onerror = () => reject(new Error('leitura'));
+    leitor.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('imagem'));
+      img.onload = () => {
+        const escala = Math.min(1, larguraMax / img.naturalWidth);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * escala);
+        canvas.height = Math.round(img.naturalHeight * escala);
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(leitor.result);
+    };
+    leitor.readAsDataURL(arquivo);
+  });
 }
