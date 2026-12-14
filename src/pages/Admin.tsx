@@ -6,14 +6,14 @@ import {
   gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
-  listConfirmacoesPagamento, type ConfirmacaoPagamento,
+  listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto,
   listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
   updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Noticia, type Pagamento, type Recibo,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarDeclaracaoAdimplenciaPdf, gerarPrestacaoSemestralAmarbnPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
+import { gerarDeclaracaoAdimplenciaPdf, gerarListaAdimplenciaAmarbnPdf, gerarPrestacaoSemestralAmarbnPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
 import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
@@ -1433,6 +1433,194 @@ function DeclaracaoAdimplencia() {
   );
 }
 
+
+/* ------------- Lista adimplentes x inadimplentes (assembleia) ------------- */
+
+/** Detecta aviso de assembleia/reunião no título/texto (sem acento/caixa). */
+function mencionaAssembleiaOuReuniao(...textos: string[]): boolean {
+  const t = textos.join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return t.includes('assembleia') || t.includes('reuniao');
+}
+
+interface ItemListaAdimplencia {
+  nome: string;
+  matricula: string;
+  vencidas: number;
+  desdeCompetencia: string;
+}
+
+/** Botão + prévia da lista de associados separando ADIMPLENTES e
+ * INADIMPLENTES, em PDF de uma folha A4 (pedido de Alex, 14/12/2026).
+ * `abrirSinal` > 0 abre a prévia sozinho (após publicar aviso de
+ * assembleia/reunião); falha aqui nunca trava a publicação.
+ * Critério: cadastro ativo sem contribuição vencida em aberto =
+ * adimplente; ativo com 1+ vencida = inadimplente. Cadastro
+ * inativo/suspenso fica fora das duas listas, contado à parte. */
+function ListaAdimplencia({ aoErro, abrirSinal = 0 }: { aoErro: (t: string) => void; abrirSinal?: number }) {
+  const [aberto, setAberto] = useState(false);
+  const [carregando, setCarregando] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const [erroLista, setErroLista] = useState('');
+  const [dados, setDados] = useState<{
+    emitidoEm: string;
+    adimplentes: ItemListaAdimplencia[];
+    inadimplentes: ItemListaAdimplencia[];
+    foraDaLista: number;
+  } | null>(null);
+
+  async function abrir() {
+    setAberto(true);
+    setCarregando(true);
+    setErroLista('');
+    try {
+      const [associados, mensalidades] = await Promise.all([listAssociados(), listMensalidades({})]);
+      const hoje = new Date().toISOString().slice(0, 10);
+      const porAssociado = new Map<string, Mensalidade[]>();
+      mensalidades.forEach((m) => {
+        const lista = porAssociado.get(m.associado_id) ?? [];
+        lista.push(m);
+        porAssociado.set(m.associado_id, lista);
+      });
+      const adimplentes: ItemListaAdimplencia[] = [];
+      const inadimplentes: ItemListaAdimplencia[] = [];
+      let foraDaLista = 0;
+      associados.forEach((a) => {
+        if (a.situacao !== 'ativo') { foraDaLista += 1; return; }
+        const suas = porAssociado.get(a.id) ?? [];
+        const vencidas = contribuicoesVencidasEmAberto(suas);
+        const maisAntiga = suas
+          .filter((m) => m.situacao !== 'pago' && m.vencimento < hoje)
+          .sort((x, y) => x.vencimento.localeCompare(y.vencimento))[0];
+        const item: ItemListaAdimplencia = {
+          nome: a.nome, matricula: a.matricula, vencidas,
+          desdeCompetencia: maisAntiga?.competencia ?? '',
+        };
+        (vencidas > 0 ? inadimplentes : adimplentes).push(item);
+      });
+      const porNome = (x: ItemListaAdimplencia, y: ItemListaAdimplencia) => x.nome.localeCompare(y.nome, 'pt-BR');
+      adimplentes.sort(porNome);
+      inadimplentes.sort(porNome);
+      setDados({
+        emitidoEm: formatarDataHora(new Date().toISOString()),
+        adimplentes, inadimplentes, foraDaLista,
+      });
+    } catch (e) {
+      setErroLista(e instanceof Error ? e.message : 'Não foi possível montar a lista de associados.');
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  useEffect(() => {
+    if (abrirSinal > 0) { abrir().catch(() => undefined); }
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [abrirSinal]);
+
+  async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
+    if (!dados) throw new Error('A lista ainda não foi carregada.');
+    const blob = await gerarListaAdimplenciaAmarbnPdf(dados);
+    return { blob, nome: `lista-adimplentes-inadimplentes-amarbn-${new Date().toISOString().slice(0, 10)}.pdf` };
+  }
+
+  async function baixar() {
+    setGerando(true);
+    try {
+      const { blob, nome } = await gerarPdf();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = nome; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o PDF da lista.');
+    } finally { setGerando(false); }
+  }
+
+  async function compartilharWhatsApp() {
+    if (!dados) return;
+    setGerando(true);
+    try {
+      const { blob, nome } = await gerarPdf();
+      const arquivo = new File([blob], nome, { type: 'application/pdf' });
+      const texto = `AMARBN — Lista de associados (emitida em ${dados.emitidoEm}): ${dados.adimplentes.length} adimplentes e ${dados.inadimplentes.length} inadimplentes. PDF em anexo.`;
+      if (navigator.canShare?.({ files: [arquivo] })) {
+        await navigator.share({ files: [arquivo], title: 'Lista de associados — AMARBN', text: texto });
+      } else {
+        window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+      }
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe o PDF e envie pelo WhatsApp.');
+    } finally { setGerando(false); }
+  }
+
+  const total = dados ? dados.adimplentes.length + dados.inadimplentes.length : 0;
+  const secao = (titulo: string, itens: ItemListaAdimplencia[], inadimplente: boolean) => (
+    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+      <h4 style={{ margin: '8px 0 6px', color: inadimplente ? 'var(--erro)' : '#2e7d32' }}>
+        {titulo} ({itens.length})
+      </h4>
+      {itens.length === 0 ? (
+        <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>Nenhum associado nesta situação.</p>
+      ) : (
+        <ol style={{ margin: 0, paddingLeft: 22, fontSize: '0.88rem', lineHeight: 1.5 }}>
+          {itens.map((a) => (
+            <li key={a.matricula}>
+              {a.nome} <span style={{ color: 'var(--muted)' }}>({a.matricula})</span>
+              {inadimplente && (
+                <> — {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <div className="acoes">
+        <Botao onClick={() => { abrir().catch(() => undefined); }} style={{ width: '100%' }}>
+          📋 Lista de associados — adimplentes e inadimplentes (PDF A4)
+        </Botao>
+      </div>
+      {aberto && (
+        <Modal titulo="Lista de associados — adimplentes e inadimplentes" aoFechar={() => setAberto(false)}>
+          {carregando ? <p>Montando a lista…</p> : erroLista ? (
+            <Aviso tipo="erro" texto={erroLista} />
+          ) : dados && (
+            <>
+              <div style={{ textAlign: 'center' }}>
+                <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" style={{ maxWidth: 200, width: '100%' }} />
+                <p style={{ margin: '6px 0 0', fontSize: '0.88rem', color: 'var(--muted)' }}>
+                  Emitida em {dados.emitidoEm} • {dados.adimplentes.length} adimplentes •{' '}
+                  {dados.inadimplentes.length} inadimplentes • total {total}
+                </p>
+              </div>
+              <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+                Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com
+                1 ou mais vencidas. Associados com cadastro inativo/suspenso ficam fora das
+                duas listas{dados.foraDaLista > 0 ? ` (${dados.foraDaLista} fora da lista)` : ''}.
+                O PDF sai em uma folha A4, com as duas listas lado a lado.
+              </p>
+              {total > 120 && (
+                <Aviso tipo="info" texto="Lista grande (mais de 120 nomes): no PDF a fonte fica no tamanho mínimo para caber em uma folha A4." />
+              )}
+              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                {secao('✅ Adimplentes', dados.adimplentes, false)}
+                {secao('⚠️ Inadimplentes', dados.inadimplentes, true)}
+              </div>
+              <div className="acoes" style={{ marginTop: 14 }}>
+                <Botao disabled={gerando} onClick={baixar}>{gerando ? 'Gerando…' : 'Baixar PDF (1 folha A4)'}</Botao>
+                <Botao variante="secundario" disabled={gerando} onClick={compartilharWhatsApp}>Compartilhar no WhatsApp</Botao>
+                <Botao variante="secundario" onClick={() => setAberto(false)}>Fechar</Botao>
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 /* ---------------------------- Comunicados ---------------------------- */
 
 function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
@@ -1442,12 +1630,21 @@ function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState<Comunicado | null>(null);
   const [apagando, setApagando] = useState(false);
+  const [abrirListaSinal, setAbrirListaSinal] = useState(0);
   async function carregar() {
     try { setLista(await listComunicados()); } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao listar.'); }
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   return (
     <div className="grade">
+      <Cartao titulo="Lista para assembleia ou reunião">
+        <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
+          Ao publicar um comunicado de assembleia ou reunião, a lista de associados
+          adimplentes e inadimplentes é gerada automaticamente. Você também pode gerar
+          agora, em PDF de uma folha A4:
+        </p>
+        <ListaAdimplencia aoErro={aoErro} abrirSinal={abrirListaSinal} />
+      </Cartao>
       <Cartao titulo={editando ? 'Editar comunicado' : 'Publicar comunicado'}>
         <form
           key={editando ? `editar-${editando.id}` : 'novo'}
@@ -1457,17 +1654,26 @@ function ComunicadosAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
             try {
               const form = e.currentTarget as HTMLFormElement;
               const fd = new FormData(form);
+              const titulo = String(fd.get('titulo'));
+              const corpo = String(fd.get('corpo'));
+              const tipo = String(fd.get('tipo'));
+              const eraNovo = !editando;
               await saveComunicado({
                 id: editando?.id,
-                titulo: String(fd.get('titulo')),
-                corpo: String(fd.get('corpo')),
-                tipo: String(fd.get('tipo')),
+                titulo,
+                corpo,
+                tipo,
                 autor: sessao?.nome ?? 'Administração',
               });
               form.reset();
               setEditando(null);
               await carregar();
               aoAvisar(editando ? 'Comunicado atualizado.' : 'Comunicado publicado.');
+              // Aviso de assembleia/reunião: já gera a lista de
+              // adimplentes x inadimplentes (sem travar a publicação).
+              if (eraNovo && (tipo === 'Assembleia' || tipo === 'Convocação para reunião' || mencionaAssembleiaOuReuniao(titulo, corpo))) {
+                setAbrirListaSinal((v) => v + 1);
+              }
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível publicar.');
             } finally {
@@ -1559,6 +1765,7 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState<Noticia | null>(null);
   const [apagando, setApagando] = useState(false);
+  const [abrirListaSinal, setAbrirListaSinal] = useState(0);
   async function carregar() {
     try { setLista(await listNoticias()); } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao listar.'); }
   }
@@ -1566,6 +1773,14 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
   const hoje = new Date().toISOString().slice(0, 10);
   return (
     <div className="grade">
+      <Cartao titulo="Lista para assembleia ou reunião">
+        <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
+          Ao publicar uma notícia avisando assembleia ou reunião dos associados, a lista
+          de adimplentes e inadimplentes é gerada automaticamente. Você também pode gerar
+          agora, em PDF de uma folha A4:
+        </p>
+        <ListaAdimplencia aoErro={aoErro} abrirSinal={abrirListaSinal} />
+      </Cartao>
       <Cartao titulo={editando ? 'Editar notícia' : 'Publicar notícia'}>
         <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
           As notícias publicadas aparecem no carrossel da página inicial, ao lado
@@ -1580,19 +1795,28 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
             try {
               const form = e.currentTarget as HTMLFormElement;
               const fd = new FormData(form);
+              const titulo = String(fd.get('titulo'));
+              const texto = String(fd.get('texto'));
+              const ativo = fd.get('ativo') === 'on';
+              const eraNova = !editando;
               await saveNoticia({
                 id: editando?.id,
-                titulo: String(fd.get('titulo')),
-                texto: String(fd.get('texto')),
+                titulo,
+                texto,
                 link: String(fd.get('link') || '') || null,
                 data_publicacao: String(fd.get('data_publicacao') || hoje),
-                ativo: fd.get('ativo') === 'on',
+                ativo,
                 ...(editando ? {} : { autor: 'Diretoria', autor_ref: 'diretoria' }),
               });
               form.reset();
               setEditando(null);
               await carregar();
               aoAvisar(editando ? 'Notícia atualizada.' : 'Notícia publicada.');
+              // Aviso de assembleia/reunião: já gera a lista de
+              // adimplentes x inadimplentes (sem travar a publicação).
+              if (eraNova && ativo && mencionaAssembleiaOuReuniao(titulo, texto)) {
+                setAbrirListaSinal((v) => v + 1);
+              }
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível publicar.');
             } finally {
