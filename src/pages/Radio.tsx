@@ -10,7 +10,7 @@ import {
 import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
-import { gerarCarnePdf, gerarDeclaracaoColaboradorPdf } from '../lib/pdf';
+import { gerarCarnePdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
@@ -447,7 +447,19 @@ function CrachaColaborador({
       {msgFoto && <Aviso tipo="sucesso" texto={msgFoto} />}
       {erroFoto && <Aviso tipo="erro" texto={erroFoto} />}
       <div className="acoes">
-        <Botao onClick={imprimir}>Imprimir crachá</Botao>
+        <Botao onClick={() => gerarCrachaPdf({
+          nome: colaborador.nome, cargo, programa: colaborador.programa?.nome ?? '',
+          codigo: colaborador.codigo, situacao: colaborador.situacao,
+          desde: colaborador.data_inicio ? formatarData(colaborador.data_inicio) : '',
+          fotoUrl: colaborador.foto_url, qrDataUrl: qrValidacao,
+        })}>Baixar crachá em PDF</Botao>
+        <Botao variante="secundario" onClick={() => gerarCrachaPdf({
+          nome: colaborador.nome, cargo, programa: colaborador.programa?.nome ?? '',
+          codigo: colaborador.codigo, situacao: colaborador.situacao,
+          desde: colaborador.data_inicio ? formatarData(colaborador.data_inicio) : '',
+          fotoUrl: colaborador.foto_url, qrDataUrl: qrValidacao,
+        }, true)}>Compartilhar PDF no WhatsApp</Botao>
+        <Botao variante="secundario" onClick={imprimir}>Imprimir crachá</Botao>
         <Botao variante="secundario" disabled={enviandoFoto} onClick={() => inputFotoRef.current?.click()}>
           {colaborador.foto_url ? 'Trocar foto' : 'Enviar foto'}
         </Botao>
