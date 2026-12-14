@@ -96,6 +96,10 @@ export default function MemberArea() {
   const ultimoPagamento = pagamentos[0];
   const vencidasEmAberto = contribuicoesVencidasEmAberto(mensalidades);
   const inativoPorContribuicao = vencidasEmAberto >= 2;
+  // Alex (14/12/2026): mais de duas contribuições vencidas em aberto
+  // bloqueia carteirinha digital e requerimentos de documento; só o
+  // financeiro fica aberto para regularizar. Libera ao cair para <= 2.
+  const bloqueadoPorContribuicao = vencidasEmAberto > 2;
   const situacaoEfetiva = associado ? situacaoEfetivaAssociado(associado.situacao, mensalidades) : '';
 
   if (!associado) {
@@ -125,6 +129,12 @@ export default function MemberArea() {
         <Aviso
           tipo="info"
           texto="⏳ Você confirmou pagamento(s) via Pix aguardando confirmação da diretoria. O recibo é liberado após a diretoria verificar que o valor caiu."
+        />
+      )}
+      {bloqueadoPorContribuicao && (
+        <Aviso
+          tipo="erro"
+          texto={`🔒 BLOQUEADO: você tem ${vencidasEmAberto} contribuições vencidas em aberto. Sua carteirinha digital e as solicitações de documentos/quitação estão bloqueadas. Regularize suas contribuições na aba "Pagar contribuição" para liberar tudo — após o pagamento e a confirmação da diretoria, o acesso é liberado automaticamente.`}
         />
       )}
       {inativoPorContribuicao && (
@@ -250,11 +260,17 @@ export default function MemberArea() {
         </Cartao>
       )}
 
-      {aba === 'carteirinha' && carteirinha && (
+      {aba === 'carteirinha' && bloqueadoPorContribuicao && (
+        <CartaoBloqueioContribuicao vencidas={vencidasEmAberto} item="Sua carteirinha digital" aoPagar={() => setAba('pagar')} />
+      )}
+      {aba === 'carteirinha' && !bloqueadoPorContribuicao && carteirinha && (
         <CarteirinhaView associado={associado} carteirinha={carteirinha} aoRecarregar={carregar} inativa={inativoPorContribuicao} />
       )}
 
-      {aba === 'documentos' && (
+      {aba === 'documentos' && bloqueadoPorContribuicao && (
+        <CartaoBloqueioContribuicao vencidas={vencidasEmAberto} item="As solicitações de documentos e de quitação" aoPagar={() => setAba('pagar')} />
+      )}
+      {aba === 'documentos' && !bloqueadoPorContribuicao && (
         <Cartao titulo="Documentos da associação">
           {documentos.length === 0 ? (
             <p>Nenhum documento publicado ainda.</p>
@@ -311,6 +327,34 @@ export default function MemberArea() {
         </Cartao>
       )}
     </main>
+  );
+}
+
+/** Cartão de bloqueio do associado com mais de duas contribuições
+ * vencidas em aberto (Alex, 14/12/2026): carteirinha e documentos
+ * travados; só o financeiro aberto para regularizar. */
+function CartaoBloqueioContribuicao({ vencidas, item, aoPagar }: {
+  vencidas: number;
+  item: string;
+  aoPagar: () => void;
+}) {
+  return (
+    <Cartao titulo="🔒 Bloqueado por contribuições em aberto">
+      <p>
+        {item}: acesso bloqueado porque você tem <b>{vencidas} contribuições
+        vencidas em aberto</b> (mais de duas). Seu cadastro e sua carteirinha
+        também estão inativos.
+      </p>
+      <p>
+        Para liberar, regularize suas contribuições: pague via Pix, confirme
+        o pagamento e aguarde a diretoria confirmar o recebimento. Assim que
+        restarem no máximo duas contribuições vencidas em aberto, o acesso é
+        liberado automaticamente.
+      </p>
+      <div className="acoes">
+        <Botao onClick={aoPagar}>Pagar contribuição e liberar</Botao>
+      </div>
+    </Cartao>
   );
 }
 
