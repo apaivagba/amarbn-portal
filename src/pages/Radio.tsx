@@ -214,12 +214,13 @@ export default function RadioArea() {
             </p>
             {!ehOperador && (
               <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-                💚 <b>Por que doar regularmente?</b> A sua doação voluntária é essencial
-                para o bom funcionamento da AMARBN e da Rádio Nordeste FM 104,9, nossa
-                rádio comunitária: é com ela que mantemos a sede, a infraestrutura, os
-                equipamentos e o espaço físico da emissora e seguimos no ar, prestando
-                serviços à comunidade. Doar todo mês, com regularidade, mantém a
-                associação e a rádio de portas abertas para todos. Obrigado pelo apoio!
+                💚 <b>Por que doar regularmente?</b> Contribua para melhorar a
+                infraestrutura da Rádio Nordeste FM 104,9, nossa rádio comunitária, e
+                para trabalharmos para melhorar a infraestrutura da AMARBN — sede,
+                equipamentos e espaço físico —, mantendo a associação e a emissora no
+                ar e prestando serviços à comunidade. Contribua todo mês, com
+                regularidade, e mantenha suas credenciais ativas: crachá digital
+                válido e acesso aos documentos da rádio. Obrigado pelo apoio!
               </p>
             )}
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
