@@ -742,30 +742,240 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   doc.save(`declaracao-${dados.codigo}.pdf`);
 }
 
-/** Prestação de contas mensal da Rádio Nordeste FM: detalhada (todos os
- * lançamentos) ou global (só entradas, saídas e saldo do mês), assinada
- * digitalmente com QR de verificação. Devolve o PDF como Blob para
- * baixar ou compartilhar (WhatsApp). */
+
+/** Lista de adimplentes x inadimplentes para anexar em folha A4 própria
+ * (prestações de contas) ou gerar sozinha. `identificacao` é a matrícula
+ * do associado ou o código do apresentador. */
+export interface ListaAdimplenciaPdf {
+  emitidoEm: string;
+  adimplentes: { nome: string; identificacao: string }[];
+  inadimplentes: { nome: string; identificacao: string; vencidas: number; desdeCompetencia: string }[];
+  foraDaLista: number;
+}
+
+interface ConfigPaginaListaAdimplencia {
+  logo: { dataUrl: string; largura: number; altura: number; formato: 'JPEG' | 'PNG' } | null;
+  nomeOrganizacao: string;
+  linhasOrganizacao: string[];
+  titulo: string;
+  criterio: string;
+  textoVazio: string;
+  notaForaDaLista: string; // já com a quantidade, ou '' se ninguém fora
+  rodape: string;
+  dados: ListaAdimplenciaPdf;
+}
+
+/** Desenha a lista adimplentes x inadimplentes na página atual, sempre em
+ * UMA folha A4: duas colunas; com muitos nomes a fonte diminui e cada
+ * seção vira duas subcolunas. */
+function desenharPaginaListaAdimplencia(doc: jsPDF, cfg: ConfigPaginaListaAdimplencia): void {
+  const { dados } = cfg;
+  const margem = 10;
+  const larguraUtil = 210 - margem * 2;
+  // Timbre compacto
+  let xTexto = margem;
+  if (cfg.logo) {
+    const alturaLogo = 15;
+    const larguraLogo = Math.min(36, (alturaLogo * cfg.logo.largura) / cfg.logo.altura);
+    doc.addImage(cfg.logo.dataUrl, cfg.logo.formato, margem, 6, larguraLogo, alturaLogo);
+    xTexto = margem + larguraLogo + 4;
+  }
+  doc.setTextColor(30, 90, 168);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text(cfg.nomeOrganizacao, xTexto, 11);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(60, 60, 60);
+  cfg.linhasOrganizacao.forEach((linha, i) => doc.text(linha, xTexto, 15.5 + i * 4));
+  doc.setDrawColor(245, 130, 32);
+  doc.setLineWidth(1);
+  doc.line(margem, 23, 210 - margem, 23);
+  doc.setTextColor(30, 90, 168);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text(cfg.titulo, margem, 30);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(60, 60, 60);
+  const total = dados.adimplentes.length + dados.inadimplentes.length;
+  doc.text(
+    `Emitida em ${dados.emitidoEm} • Adimplentes: ${dados.adimplentes.length} • Inadimplentes: ${dados.inadimplentes.length} • Total na lista: ${total}`,
+    margem, 35.5,
+  );
+  doc.setFontSize(7.5);
+  doc.text(cfg.criterio, margem, 39.5);
+
+  const topoSecoes = 43;
+  const rodapeY = 290;
+  const alturaCabecalhoSecao = 8;
+  const alturaLinhas = rodapeY - topoSecoes - alturaCabecalhoSecao - 4;
+  const maiorSecao = Math.max(dados.adimplentes.length, dados.inadimplentes.length, 1);
+  // Muitos nomes: cada seção ganha 2 subcolunas (4 colunas na folha).
+  const subcolunas = maiorSecao > 72 ? 2 : 1;
+  const linhasPorColuna = Math.ceil(maiorSecao / subcolunas);
+  // Fonte ajustada para caber na folha (mínimo 4,5pt em listas enormes).
+  const fonte = Math.max(4.5, Math.min(9.5, alturaLinhas / (linhasPorColuna * 0.46)));
+  const alturaLinha = Math.min(alturaLinhas / linhasPorColuna, fonte * 0.52);
+
+  const mesesCurtos = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const desdeCurto = (comp: string) => {
+    const [ano, mes] = comp.split('-');
+    return `${mesesCurtos[Number(mes) - 1] || mes}/${String(ano).slice(2)}`;
+  };
+  const truncar = (texto: string, larguraMm: number) => {
+    if (doc.getTextWidth(texto) <= larguraMm) return texto;
+    let t = texto;
+    while (t.length > 3 && doc.getTextWidth(`${t}…`) > larguraMm) t = t.slice(0, -1);
+    return `${t}…`;
+  };
+
+  const secoes = [
+    {
+      titulo: `ADIMPLENTES (${dados.adimplentes.length})`,
+      cor: [46, 125, 50] as const,
+      fundo: [230, 244, 215] as const,
+      itens: dados.adimplentes.map((a, i) => ({
+        principal: `${i + 1}. ${a.nome}`,
+        sufixo: ` (${a.identificacao})`,
+      })),
+    },
+    {
+      titulo: `INADIMPLENTES (${dados.inadimplentes.length})`,
+      cor: [192, 57, 43] as const,
+      fundo: [253, 236, 234] as const,
+      itens: dados.inadimplentes.map((a, i) => ({
+        principal: `${i + 1}. ${a.nome}`,
+        sufixo: subcolunas > 1
+          ? ` (${a.identificacao}) ${a.vencidas}v ${desdeCurto(a.desdeCompetencia)}`
+          : ` (${a.identificacao}) — ${a.vencidas} vencida${a.vencidas > 1 ? 's' : ''} desde ${desdeCurto(a.desdeCompetencia)}`,
+      })),
+    },
+  ];
+
+  const larguraSecao = (larguraUtil - 4) / 2;
+  secoes.forEach((secao, idx) => {
+    const xSecao = margem + idx * (larguraSecao + 4);
+    doc.setFillColor(secao.fundo[0], secao.fundo[1], secao.fundo[2]);
+    doc.rect(xSecao, topoSecoes, larguraSecao, alturaCabecalhoSecao, 'F');
+    doc.setTextColor(secao.cor[0], secao.cor[1], secao.cor[2]);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(secao.titulo, xSecao + 2, topoSecoes + 5.6);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(fonte);
+    doc.setTextColor(40, 40, 40);
+    const larguraSub = larguraSecao / subcolunas;
+    secao.itens.forEach((item, i) => {
+      const sub = Math.floor(i / linhasPorColuna);
+      const linha = i % linhasPorColuna;
+      const x = xSecao + sub * larguraSub + 1;
+      const y = topoSecoes + alturaCabecalhoSecao + (linha + 1) * alturaLinha - alturaLinha * 0.25;
+      const nome = truncar(item.principal, larguraSub - 2 - doc.getTextWidth(item.sufixo));
+      doc.text(`${nome}${item.sufixo}`, x, y);
+    });
+    if (secao.itens.length === 0) {
+      doc.setFontSize(8.5);
+      doc.setTextColor(100, 100, 100);
+      doc.text(cfg.textoVazio, xSecao + 2, topoSecoes + alturaCabecalhoSecao + 6);
+    }
+  });
+  // Divisória entre as seções
+  doc.setDrawColor(220, 228, 240);
+  doc.setLineWidth(0.3);
+  doc.line(margem + larguraSecao + 2, topoSecoes, margem + larguraSecao + 2, rodapeY - 4);
+
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 100, 100);
+  const notaFonte = total > 120 ? 'Lista grande: fonte reduzida para caber em uma folha A4. ' : '';
+  doc.text(`${cfg.notaForaDaLista}${notaFonte}${cfg.rodape}`, margem, rodapeY);
+}
+
+/** Tabela Mês | Entradas | Saídas | Saldo + total, usada nas prestações
+ * globais por período (semestral/anual). Devolve o y livre. */
+function tabelaMesesPrestacao(
+  doc: jsPDF,
+  y: number,
+  meses: { rotulo: string; entradas: number; saidas: number; saldo: number }[],
+  rotuloTotal: string,
+  totalEntradas: number,
+  totalSaidas: number,
+  saldo: number,
+): number {
+  const colunas = [
+    { rotulo: 'Mês', x: 14, align: 'left' as const },
+    { rotulo: 'Entradas', x: 104, align: 'right' as const },
+    { rotulo: 'Saídas', x: 146, align: 'right' as const },
+    { rotulo: 'Saldo', x: 196, align: 'right' as const },
+  ];
+  doc.setFillColor(30, 90, 168);
+  doc.rect(14, y, 182, 9, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  colunas.forEach((c) => doc.text(c.rotulo, c.align === 'left' ? c.x + 2 : c.x - 2, y + 6.2, { align: c.align }));
+  y += 9;
+  // Ano todo (12 meses): linhas mais baixas para caber com a assinatura.
+  const alturaLinha = meses.length > 6 ? 8.2 : 10;
+  const linhaTabela = (rotulo: string, entradas: number, saidas: number, saldoLinha: number, destaque = false) => {
+    if (destaque) { doc.setFillColor(230, 244, 215); doc.rect(14, y, 182, alturaLinha, 'F'); }
+    doc.setFont('helvetica', destaque ? 'bold' : 'normal');
+    doc.setFontSize(meses.length > 6 ? 10 : 11);
+    doc.setTextColor(40, 40, 40);
+    const yTexto = y + alturaLinha * 0.7;
+    doc.text(rotulo, 16, yTexto);
+    doc.text(brl(entradas), 102, yTexto, { align: 'right' });
+    doc.text(brl(saidas), 144, yTexto, { align: 'right' });
+    doc.text(brl(saldoLinha), 194, yTexto, { align: 'right' });
+    doc.setDrawColor(220, 220, 220);
+    doc.setLineWidth(0.2);
+    doc.line(14, y + alturaLinha, 196, y + alturaLinha);
+    y += alturaLinha;
+  };
+  meses.forEach((m, i) => {
+    if (i % 2 === 1) { doc.setFillColor(247, 247, 247); doc.rect(14, y, 182, alturaLinha, 'F'); }
+    linhaTabela(m.rotulo, m.entradas, m.saidas, m.saldo);
+  });
+  linhaTabela(rotuloTotal, totalEntradas, totalSaidas, saldo, true);
+  return y;
+}
+
+/** Prestação de contas da Rádio Nordeste FM, mensal ou ANUAL (pedido de
+ * Alex, 14/12/2026): detalhada (todos os lançamentos do período) ou
+ * global (só valores cheios; no ano, mês a mês + total do ano). Na
+ * DETALHADA vai anexa, em folha A4 própria, a lista de apresentadores
+ * adimplentes x inadimplentes da doação voluntária; na GLOBAL, só os
+ * valores, sem lista. Assinada digitalmente com QR. Devolve Blob. */
 export async function gerarPrestacaoContasPdf(dados: {
   mesRotulo: string;
+  periodoRotulo?: string; // ex.: "ano de 2026 (janeiro a dezembro)"
+  tipoPeriodo?: 'mensal' | 'anual';
   detalhado: boolean;
   saldoInicial: number;
   entradas: number;
   saidas: number;
   saldoFinal: number;
   lancamentos: { data: string; descricao: string; categoria?: string | null; tipo: string; valor: number }[];
+  /** Só na global anual: valores cheios mês a mês. */
+  meses?: { rotulo: string; entradas: number; saidas: number; saldo: number }[];
+  /** Só na detalhada: lista de apresentadores (anexo A4). Ignorada na global. */
+  listaApresentadores?: ListaAdimplenciaPdf;
 }): Promise<Blob> {
+  const anual = dados.tipoPeriodo === 'anual';
+  const periodoRotulo = dados.periodoRotulo ?? dados.mesRotulo;
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-nordeste.png');
   let y = cabecalhoTimbrado(
     doc,
-    dados.detalhado ? 'PRESTAÇÃO DE CONTAS DETALHADA' : 'PRESTAÇÃO DE CONTAS — VALORES GLOBAIS',
+    dados.detalhado
+      ? (anual ? 'PRESTAÇÃO DE CONTAS ANUAL DETALHADA' : 'PRESTAÇÃO DE CONTAS DETALHADA')
+      : (anual ? 'PRESTAÇÃO DE CONTAS ANUAL — VALORES GLOBAIS' : 'PRESTAÇÃO DE CONTAS — VALORES GLOBAIS'),
     logo ? { ...logo, formato: 'PNG' } : null,
     'Rádio Nordeste FM 104,9',
     [
       'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
       'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
-      `Mês de referência: ${dados.mesRotulo}`,
+      anual ? `Período: ${periodoRotulo}` : `Mês de referência: ${dados.mesRotulo}`,
     ],
   );
   const linha = (rotulo: string, valor: number, negrito = false) => {
@@ -778,7 +988,7 @@ export async function gerarPrestacaoContasPdf(dados: {
   };
   if (dados.detalhado) {
     if (dados.lancamentos.length === 0) {
-      y = paragrafo(doc, 'Sem lançamentos neste mês.', y);
+      y = paragrafo(doc, anual ? 'Sem lançamentos neste ano.' : 'Sem lançamentos neste mês.', y);
     } else {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
@@ -800,12 +1010,19 @@ export async function gerarPrestacaoContasPdf(dados: {
       }
       y += 4;
     }
-  }
-  if (dados.detalhado) {
-    linha('Saldo inicial do mês', dados.saldoInicial);
+    if (y > 238) { doc.addPage(); y = 20; }
+    linha(anual ? 'Saldo inicial do ano' : 'Saldo inicial do mês', dados.saldoInicial);
     linha('Total de entradas', dados.entradas);
     linha('Total de saídas', dados.saidas);
-    linha('Saldo final do mês', dados.saldoFinal, true);
+    linha(anual ? 'Saldo final do ano' : 'Saldo final do mês', dados.saldoFinal, true);
+  } else if (anual && dados.meses && dados.meses.length > 0) {
+    // Global anual: só valores cheios, mês a mês + total do ano.
+    y = paragrafo(doc,
+      'Prestação de contas anual em valores globais: entradas, saídas e saldo de cada mês do ano e o total do período.',
+      y);
+    y += 2;
+    y = tabelaMesesPrestacao(doc, y, dados.meses, 'TOTAL DO ANO',
+      dados.entradas, dados.saidas, dados.entradas - dados.saidas);
   } else {
     // Valor global mensal: apenas entradas - saídas = saldo.
     linha('Entradas', dados.entradas);
@@ -819,29 +1036,55 @@ export async function gerarPrestacaoContasPdf(dados: {
   doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
   y += 16;
   if (y > 245) { doc.addPage(); y = 24; }
+  const lista = dados.detalhado ? dados.listaApresentadores : undefined;
   await assinaturaDigital(doc, y,
-    dados.detalhado ? 'Prestação de contas detalhada — Rádio Nordeste FM 104,9' : 'Prestação de contas (valores globais) — Rádio Nordeste FM 104,9',
-    `${dados.mesRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo final ${brl(dados.saldoFinal)}`);
+    dados.detalhado
+      ? (anual ? 'Prestação de contas anual detalhada — Rádio Nordeste FM 104,9' : 'Prestação de contas detalhada — Rádio Nordeste FM 104,9')
+      : (anual ? 'Prestação de contas anual (valores globais) — Rádio Nordeste FM 104,9' : 'Prestação de contas (valores globais) — Rádio Nordeste FM 104,9'),
+    `${periodoRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo final ${brl(dados.saldoFinal)}${lista ? `; anexo com apresentadores: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`);
+  if (lista) {
+    doc.addPage();
+    desenharPaginaListaAdimplencia(doc, {
+      logo: logo ? { ...logo, formato: 'PNG' } : null,
+      nomeOrganizacao: 'Rádio Nordeste FM 104,9',
+      linhasOrganizacao: [
+        'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+        'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
+      ],
+      titulo: 'APRESENTADORES — ADIMPLENTES E INADIMPLENTES',
+      criterio: 'Critério: adimplente = sem doação voluntária vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+      textoVazio: 'Nenhum apresentador nesta situação.',
+      notaForaDaLista: lista.foraDaLista > 0
+        ? `Operadores de áudio e cadastros inativos/suspensos fora desta lista: ${lista.foraDaLista}. `
+        : '',
+      rodape: 'Guarabira/PB • Rádio Nordeste FM 104,9 — anexo da prestação de contas detalhada.',
+      dados: lista,
+    });
+  }
   return doc.output('blob');
 }
 
-/** Prestação de contas SEMESTRAL da AMARBN, só valores globais (pedido de
- * Alex, 14/12/2026): mês a mês do semestre com entradas, saídas e saldo,
- * e o total dos 6 meses. Timbre da AMARBN, assinatura digital com QR do
- * presidente José Maurício Evaristo da Silva (como nos recibos de
- * doação). Devolve Blob para baixar ou compartilhar no WhatsApp. */
+/** Prestação de contas da AMARBN, SEMESTRAL ou ANUAL, só valores globais
+ * (pedidos de Alex, 14/12/2026): mês a mês com entradas, saídas e saldo,
+ * e o total do período. Junto vai, em folha A4 anexa, a lista de
+ * associados adimplentes x inadimplentes. Timbre da AMARBN, assinatura
+ * digital com QR do presidente José Maurício Evaristo da Silva (como nos
+ * recibos de doação). Devolve Blob para baixar ou compartilhar. */
 export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
-  periodoRotulo: string; // ex.: "1º semestre de 2026 (janeiro a junho)"
+  periodoRotulo: string; // ex.: "1º semestre de 2026 (janeiro a junho)" ou "ano de 2026 (janeiro a dezembro)"
+  tipoPeriodo?: 'semestral' | 'anual';
   meses: { rotulo: string; entradas: number; saidas: number; saldo: number }[];
   totalEntradas: number;
   totalSaidas: number;
   saldo: number;
+  listaAssociados?: ListaAdimplenciaPdf;
 }): Promise<Blob> {
+  const anual = dados.tipoPeriodo === 'anual';
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-amarbn.jpg');
   let y = cabecalhoTimbrado(
     doc,
-    'PRESTAÇÃO DE CONTAS SEMESTRAL — VALORES GLOBAIS',
+    anual ? 'PRESTAÇÃO DE CONTAS ANUAL — VALORES GLOBAIS' : 'PRESTAÇÃO DE CONTAS SEMESTRAL — VALORES GLOBAIS',
     logo ? { ...logo, formato: 'JPEG' } : null,
     'AMARBN',
     [
@@ -852,55 +1095,47 @@ export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
     ],
   );
   y = paragrafo(doc,
-    'Prestação de contas semestral da AMARBN em valores globais: entradas, saídas e saldo de cada mês do semestre e o total do período.',
+    anual
+      ? 'Prestação de contas anual da AMARBN em valores globais: entradas, saídas e saldo de cada mês do ano e o total do período. Em anexo, a lista de associados adimplentes e inadimplentes.'
+      : 'Prestação de contas semestral da AMARBN em valores globais: entradas, saídas e saldo de cada mês do semestre e o total do período. Em anexo, a lista de associados adimplentes e inadimplentes.',
     y);
   y += 2;
-  // Tabela Mês | Entradas | Saídas | Saldo
-  const colunas = [
-    { rotulo: 'Mês', x: 14, align: 'left' as const },
-    { rotulo: 'Entradas', x: 104, align: 'right' as const },
-    { rotulo: 'Saídas', x: 146, align: 'right' as const },
-    { rotulo: 'Saldo', x: 196, align: 'right' as const },
-  ];
-  doc.setFillColor(30, 90, 168);
-  doc.rect(14, y, 182, 9, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  colunas.forEach((c) => doc.text(c.rotulo, c.align === 'left' ? c.x + 2 : c.x - 2, y + 6.2, { align: c.align }));
-  y += 9;
-  const linhaTabela = (rotulo: string, entradas: number, saidas: number, saldo: number, destaque = false) => {
-    if (destaque) { doc.setFillColor(230, 244, 215); doc.rect(14, y, 182, 10, 'F'); }
-    doc.setFont('helvetica', destaque ? 'bold' : 'normal');
-    doc.setFontSize(11);
-    doc.setTextColor(40, 40, 40);
-    doc.text(rotulo, 16, y + 7);
-    doc.text(brl(entradas), 102, y + 7, { align: 'right' });
-    doc.text(brl(saidas), 144, y + 7, { align: 'right' });
-    doc.text(brl(saldo), 194, y + 7, { align: 'right' });
-    doc.setDrawColor(220, 220, 220);
-    doc.setLineWidth(0.2);
-    doc.line(14, y + 10, 196, y + 10);
-    y += 10;
-  };
-  dados.meses.forEach((m, i) => {
-    if (i % 2 === 1) { doc.setFillColor(247, 247, 247); doc.rect(14, y, 182, 10, 'F'); }
-    linhaTabela(m.rotulo, m.entradas, m.saidas, m.saldo);
-  });
-  linhaTabela('TOTAL DO SEMESTRE', dados.totalEntradas, dados.totalSaidas, dados.saldo, true);
-  y += 8;
+  y = tabelaMesesPrestacao(doc, y, dados.meses,
+    anual ? 'TOTAL DO ANO' : 'TOTAL DO SEMESTRE',
+    dados.totalEntradas, dados.totalSaidas, dados.saldo);
+  y += anual ? 6 : 8;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
-  y += 22;
+  y += anual ? 16 : 22;
   assinatura(doc, y, 'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
-  y += 24;
-  if (y > 245) { doc.addPage(); y = 24; }
+  y += anual ? 20 : 24;
+  if (y > 252) { doc.addPage(); y = 24; }
+  const lista = dados.listaAssociados;
   await assinaturaDigital(doc, y,
-    'Prestação de contas semestral (valores globais) — AMARBN',
-    `${dados.periodoRotulo}: total de entradas ${brl(dados.totalEntradas)}, total de saídas ${brl(dados.totalSaidas)}, saldo do semestre ${brl(dados.saldo)}`,
+    anual ? 'Prestação de contas anual (valores globais) — AMARBN' : 'Prestação de contas semestral (valores globais) — AMARBN',
+    `${dados.periodoRotulo}: total de entradas ${brl(dados.totalEntradas)}, total de saídas ${brl(dados.totalSaidas)}, saldo ${anual ? 'do ano' : 'do semestre'} ${brl(dados.saldo)}${lista ? `; anexo com associados: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`,
     'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
+  if (lista) {
+    doc.addPage();
+    desenharPaginaListaAdimplencia(doc, {
+      logo: logo ? { ...logo, formato: 'JPEG' } : null,
+      nomeOrganizacao: 'AMARBN',
+      linhasOrganizacao: [
+        'Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+        `CNPJ: ${CNPJ} • Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB`,
+      ],
+      titulo: 'LISTA DE ASSOCIADOS — ADIMPLENTES E INADIMPLENTES',
+      criterio: 'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+      textoVazio: 'Nenhum associado nesta situação.',
+      notaForaDaLista: lista.foraDaLista > 0
+        ? `Associados com cadastro inativo/suspenso fora desta lista: ${lista.foraDaLista}. `
+        : '',
+      rodape: 'Guarabira/PB • AMARBN — anexo da prestação de contas.',
+      dados: lista,
+    });
+  }
   return doc.output('blob');
 }
 
@@ -1189,9 +1424,7 @@ export async function gerarReciboRemuneracaoOperadorPdf(dados: {
 
 /** Lista de associados ADIMPLENTES x INADIMPLENTES em UMA folha A4
  * (pedido de Alex, 14/12/2026): para acompanhar aviso de assembleia ou
- * reunião. Duas colunas (adimplentes | inadimplentes); com muitos nomes a
- * fonte diminui e cada seção vira duas subcolunas, para caber sempre em
- * uma folha só. Devolve Blob para baixar ou compartilhar no WhatsApp. */
+ * reunião. Devolve Blob para baixar ou compartilhar no WhatsApp. */
 export async function gerarListaAdimplenciaAmarbnPdf(dados: {
   emitidoEm: string; // data/hora já formatada
   adimplentes: { nome: string; matricula: string }[];
@@ -1200,134 +1433,29 @@ export async function gerarListaAdimplenciaAmarbnPdf(dados: {
 }): Promise<Blob> {
   const doc = new jsPDF(); // A4 retrato
   const logo = await carregarLogo('/logo-amarbn.jpg');
-  const margem = 10;
-  const larguraUtil = 210 - margem * 2;
-  // Timbre compacto
-  let xTexto = margem;
-  if (logo) {
-    const alturaLogo = 15;
-    const larguraLogo = Math.min(36, (alturaLogo * logo.largura) / logo.altura);
-    doc.addImage(logo.dataUrl, 'JPEG', margem, 6, larguraLogo, alturaLogo);
-    xTexto = margem + larguraLogo + 4;
-  }
-  doc.setTextColor(30, 90, 168);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.text('AMARBN', xTexto, 11);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  doc.setTextColor(60, 60, 60);
-  doc.text('Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I', xTexto, 15.5);
-  doc.text(`CNPJ: ${CNPJ} • Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB`, xTexto, 19.5);
-  doc.setDrawColor(245, 130, 32);
-  doc.setLineWidth(1);
-  doc.line(margem, 23, 210 - margem, 23);
-  doc.setTextColor(30, 90, 168);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text('LISTA DE ASSOCIADOS — ADIMPLENTES E INADIMPLENTES', margem, 30);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(60, 60, 60);
-  const total = dados.adimplentes.length + dados.inadimplentes.length;
-  doc.text(
-    `Emitida em ${dados.emitidoEm} • Adimplentes: ${dados.adimplentes.length} • Inadimplentes: ${dados.inadimplentes.length} • Total na lista: ${total}`,
-    margem, 35.5,
-  );
-  doc.setFontSize(7.5);
-  doc.text(
-    'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
-    margem, 39.5,
-  );
-
-  const topoSecoes = 43;
-  const rodapeY = 290;
-  const alturaCabecalhoSecao = 8;
-  const alturaLinhas = rodapeY - topoSecoes - alturaCabecalhoSecao - 4;
-  const maiorSecao = Math.max(dados.adimplentes.length, dados.inadimplentes.length, 1);
-  // Muitos nomes: cada seção ganha 2 subcolunas (4 colunas na folha).
-  const subcolunas = maiorSecao > 72 ? 2 : 1;
-  const linhasPorColuna = Math.ceil(maiorSecao / subcolunas);
-  // Fonte ajustada para caber na folha (mínimo 4,5pt em listas enormes).
-  const fonte = Math.max(4.5, Math.min(9.5, alturaLinhas / (linhasPorColuna * 0.46)));
-  const alturaLinha = Math.min(alturaLinhas / linhasPorColuna, fonte * 0.52);
-
-  const mesesCurtos = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  const desdeCurto = (comp: string) => {
-    const [ano, mes] = comp.split('-');
-    return `${mesesCurtos[Number(mes) - 1] || mes}/${String(ano).slice(2)}`;
-  };
-  const truncar = (texto: string, larguraMm: number) => {
-    if (doc.getTextWidth(texto) <= larguraMm) return texto;
-    let t = texto;
-    while (t.length > 3 && doc.getTextWidth(`${t}…`) > larguraMm) t = t.slice(0, -1);
-    return `${t}…`;
-  };
-
-  const secoes = [
-    {
-      titulo: `ADIMPLENTES (${dados.adimplentes.length})`,
-      cor: [46, 125, 50] as const,
-      fundo: [230, 244, 215] as const,
-      itens: dados.adimplentes.map((a, i) => ({
-        principal: `${i + 1}. ${a.nome}`,
-        sufixo: ` (${a.matricula})`,
+  desenharPaginaListaAdimplencia(doc, {
+    logo: logo ? { ...logo, formato: 'JPEG' } : null,
+    nomeOrganizacao: 'AMARBN',
+    linhasOrganizacao: [
+      'Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+      `CNPJ: ${CNPJ} • Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB`,
+    ],
+    titulo: 'LISTA DE ASSOCIADOS — ADIMPLENTES E INADIMPLENTES',
+    criterio: 'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+    textoVazio: 'Nenhum associado nesta situação.',
+    notaForaDaLista: dados.foraDaLista > 0
+      ? `Associados com cadastro inativo/suspenso fora desta lista: ${dados.foraDaLista}. `
+      : '',
+    rodape: 'Guarabira/PB • AMARBN — lista gerada pelo Portal do Associado.',
+    dados: {
+      emitidoEm: dados.emitidoEm,
+      adimplentes: dados.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.matricula })),
+      inadimplentes: dados.inadimplentes.map((a) => ({
+        nome: a.nome, identificacao: a.matricula,
+        vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
       })),
+      foraDaLista: dados.foraDaLista,
     },
-    {
-      titulo: `INADIMPLENTES (${dados.inadimplentes.length})`,
-      cor: [192, 57, 43] as const,
-      fundo: [253, 236, 234] as const,
-      itens: dados.inadimplentes.map((a, i) => ({
-        principal: `${i + 1}. ${a.nome}`,
-        sufixo: subcolunas > 1
-          ? ` (${a.matricula}) ${a.vencidas}v ${desdeCurto(a.desdeCompetencia)}`
-          : ` (${a.matricula}) — ${a.vencidas} vencida${a.vencidas > 1 ? 's' : ''} desde ${desdeCurto(a.desdeCompetencia)}`,
-      })),
-    },
-  ];
-
-  const larguraSecao = (larguraUtil - 4) / 2;
-  secoes.forEach((secao, idx) => {
-    const xSecao = margem + idx * (larguraSecao + 4);
-    doc.setFillColor(secao.fundo[0], secao.fundo[1], secao.fundo[2]);
-    doc.rect(xSecao, topoSecoes, larguraSecao, alturaCabecalhoSecao, 'F');
-    doc.setTextColor(secao.cor[0], secao.cor[1], secao.cor[2]);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(secao.titulo, xSecao + 2, topoSecoes + 5.6);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(fonte);
-    doc.setTextColor(40, 40, 40);
-    const larguraSub = larguraSecao / subcolunas;
-    secao.itens.forEach((item, i) => {
-      const sub = Math.floor(i / linhasPorColuna);
-      const linha = i % linhasPorColuna;
-      const x = xSecao + sub * larguraSub + 1;
-      const y = topoSecoes + alturaCabecalhoSecao + (linha + 1) * alturaLinha - alturaLinha * 0.25;
-      const nome = truncar(item.principal, larguraSub - 2 - doc.getTextWidth(item.sufixo));
-      doc.text(`${nome}${item.sufixo}`, x, y);
-    });
-    if (secao.itens.length === 0) {
-      doc.setFontSize(8.5);
-      doc.setTextColor(100, 100, 100);
-      doc.text('Nenhum associado nesta situação.', xSecao + 2, topoSecoes + alturaCabecalhoSecao + 6);
-    }
   });
-  // Divisória entre as seções
-  doc.setDrawColor(220, 228, 240);
-  doc.setLineWidth(0.3);
-  doc.line(margem + larguraSecao + 2, topoSecoes, margem + larguraSecao + 2, rodapeY - 4);
-
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 100, 100);
-  const notaFora = dados.foraDaLista > 0
-    ? `Associados com cadastro inativo/suspenso fora desta lista: ${dados.foraDaLista}. `
-    : '';
-  const notaFonte = total > 120 ? 'Lista grande: fonte reduzida para caber em uma folha A4. ' : '';
-  doc.text(
-    `${notaFora}${notaFonte}Guarabira/PB • AMARBN — lista gerada pelo Portal do Associado.`,
-    margem, rodapeY,
-  );
   return doc.output('blob');
 }
