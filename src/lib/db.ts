@@ -424,6 +424,9 @@ export interface ConfirmacaoPagamento {
   decidido_em?: string;
   decidido_por?: string;
   observacao?: string;
+  /** Nome do titular da conta de onde saiu o Pix, quando pago de conta de
+   * terceiro — para a diretoria identificar o comprovante (Alex, 14/12/2026). */
+  titular_conta?: string;
 }
 
 const CHAVES_CONFIRMACOES: Record<OrigemConfirmacao, string> = {
@@ -455,7 +458,17 @@ export async function confirmarPagamentoPeloPagador(
   const pendente = lista.find(
     (c) => c.mensalidade_id === dados.mensalidade_id && c.status === 'aguardando',
   );
-  if (pendente) return { confirmacao: pendente, jaExistia: true };
+  if (pendente) {
+    // Já aguardando: se agora informou o titular da conta (Pix de terceiro),
+    // atualiza a pendente em vez de duplicar.
+    const titular = dados.titular_conta?.trim();
+    if (titular && titular !== pendente.titular_conta) {
+      const atualizada = { ...pendente, titular_conta: titular };
+      await salvarConfirmacoes(origem, lista.map((c) => (c.id === pendente.id ? atualizada : c)));
+      return { confirmacao: atualizada, jaExistia: true };
+    }
+    return { confirmacao: pendente, jaExistia: true };
+  }
   const nova: ConfirmacaoPagamento = {
     ...dados,
     id: `conf-${Date.now()}`,
@@ -488,7 +501,7 @@ export async function decidirConfirmacaoPagamento(
 export async function editarConfirmacaoPagamento(
   origem: OrigemConfirmacao,
   id: string,
-  dados: Partial<Pick<ConfirmacaoPagamento, 'nome' | 'identificacao' | 'competencia' | 'valor' | 'observacao'>>,
+  dados: Partial<Pick<ConfirmacaoPagamento, 'nome' | 'identificacao' | 'competencia' | 'valor' | 'observacao' | 'titular_conta'>>,
 ): Promise<void> {
   const lista = await listConfirmacoesPagamento(origem);
   await salvarConfirmacoes(origem, lista.map((c) => (c.id === id ? { ...c, ...dados } : c)));
