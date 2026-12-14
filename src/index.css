@@ -801,3 +801,36 @@ table.tabela { width: 100%; max-width: 100%; }
   .impressao-folha-a4 { padding: 0; border: none; }
   .folha-a4 { border: none; box-shadow: none; width: 100%; }
 }
+
+/* Play da rádio transparente e deslizando (pedido de Alex, 14/12/2026):
+   faixa pública da rádio translúcida, grudada no topo e deslizando por
+   cima do conteúdo, como o mini player original. */
+.topo-radio {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  background: rgba(13, 58, 110, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(13, 58, 110, 0.18);
+}
+.topo-radio .logo-radio-caixa { background: rgba(255,255,255,0.85); }
+.topo-radio .radio-tela {
+  background: rgba(255,255,255,0.10);
+  border-color: rgba(255,255,255,0.28);
+}
+
+/* Barra azul do colaborador ajustada (pedido de Alex, 14/12/2026):
+   título sem espremer no celular — logo e Sair na primeira linha,
+   título e legenda em largura total logo abaixo. */
+.topo-colaborador { flex-wrap: wrap; padding-right: 12px; }
+.topo-colaborador .topo-titulo-colab { flex: 1 1 240px; min-width: 220px; }
+.topo-colaborador nav { margin-left: auto; align-items: center; }
+@media (max-width: 640px) {
+  .topo-colaborador .spacer { display: none; }
+  .topo-colaborador .logo-caixa { order: 1; }
+  .topo-colaborador nav { order: 2; margin-left: auto; }
+  .topo-colaborador .topo-titulo-colab { order: 3; flex-basis: 100%; min-width: 0; }
+  .topo-colaborador h1 { font-size: 1rem; line-height: 1.25; }
+  .topo-colaborador p { font-size: 0.78rem; line-height: 1.3; }
+}
