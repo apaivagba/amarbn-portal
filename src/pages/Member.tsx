@@ -18,10 +18,11 @@ import { Botao, Campo, Cartao, Aviso, SelectCampo, PopupContribuicao } from '../
 import { PreviaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
+import { VotacoesArea } from '../components/enquetes';
 
 type Aba =
   | 'painel' | 'cadastro' | 'mensalidades' | 'carne' | 'pagar' | 'historico'
-  | 'recibos' | 'carteirinha' | 'documentos' | 'comunicados' | 'noticias' | 'senha';
+  | 'recibos' | 'carteirinha' | 'documentos' | 'comunicados' | 'noticias' | 'votacoes' | 'senha';
 
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -32,6 +33,7 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'recibos', rotulo: 'Meus recibos' },
   { id: 'carteirinha', rotulo: 'Carteirinha digital' },
   { id: 'noticias', rotulo: 'Enviar notícia' },
+  { id: 'votacoes', rotulo: '🗳️ Votações e resultados' },
   { id: 'senha', rotulo: 'Alterar senha' },
 ];
 
@@ -342,6 +344,17 @@ export default function MemberArea() {
         <EnviarNoticia
           nome={associado?.nome ?? sessao?.nome ?? ''}
           autorRef={`associado:${sessao?.matricula ?? ''}`}
+        />
+      )}
+
+      {aba === 'votacoes' && (
+        <VotacoesArea
+          origem="amarbn"
+          pessoaId={associado.id}
+          nome={associado.nome}
+          identificacao={associado.matricula}
+          rotuloIdentificacao="Matrícula"
+          publico="associados"
         />
       )}
 

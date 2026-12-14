@@ -18,6 +18,7 @@ import { Botao, Campo, Cartao, Aviso, SelectCampo, PopupContribuicao } from '../
 import { PreviaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
+import { VotacoesArea } from '../components/enquetes';
 
 export default function RadioArea() {
   const { sessao, sair } = useAuth();
@@ -198,6 +199,15 @@ export default function RadioArea() {
             texto="⏳ Você confirmou doação(ões) via Pix aguardando confirmação da diretoria. O recibo da doação voluntária é liberado após a diretoria verificar que o valor caiu."
           />
         )}
+
+        <div className="menu-lateral">
+          <button
+            className="btn btn-fantasma-escuro"
+            onClick={() => document.getElementById('votacoes-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          >
+            🗳️ Votações e resultados
+          </button>
+        </div>
 
         <div className="grade grade-4">
           <div className="cartao indicador">
@@ -467,6 +477,17 @@ export default function RadioArea() {
               )}
             </Cartao>
           )}
+
+          <div id="votacoes-radio" style={{ marginTop: 14, scrollMarginTop: 12 }}>
+            <VotacoesArea
+              origem="radio"
+              pessoaId={colaborador.id}
+              nome={colaborador.nome}
+              identificacao={colaborador.codigo}
+              rotuloIdentificacao="Código"
+              publico="colaboradores"
+            />
+          </div>
 
           <div style={{ marginTop: 14 }}>
             <EnviarNoticia nome={colaborador.nome} autorRef={`colaborador:${colaborador.codigo}`} />

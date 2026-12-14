@@ -8,21 +8,23 @@ import {
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto,
   listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
+  listEnquetes, statusEfetivoEnquete,
   updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Noticia, type Pagamento, type Recibo,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoAdimplenciaPdf, gerarListaAdimplenciaAmarbnPdf, gerarPrestacaoSemestralAmarbnPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
-import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
+import { NIVEIS_ACESSO, podeEditarDados, podeGerenciarEnquetes, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
+import { EnquetesAdmin } from '../components/enquetes';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
-  | 'relatorios' | 'comunicados' | 'noticias' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
+  | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -33,6 +35,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'relatorios', rotulo: 'Relatórios' },
   { id: 'noticias', rotulo: 'Notícias' },
+  { id: 'enquetes', rotulo: '🗳️ Enquetes' },
   { id: 'configuracoes', rotulo: 'Configurações' },
 ];
 
@@ -43,6 +46,13 @@ export default function Admin() {
   const [ok, setOk] = useState('');
   const nivel = sessao?.nivel ?? null;
   const [confPendentes, setConfPendentes] = useState(0);
+  const [enqPendentes, setEnqPendentes] = useState(0);
+  useEffect(() => {
+    if (!podeGerenciarEnquetes(nivel, 'amarbn')) return;
+    listEnquetes('amarbn')
+      .then((l) => setEnqPendentes(l.filter((e) => ['aguardando_aprovacao', 'encerrada_aguardando_resultado'].includes(statusEfetivoEnquete(e))).length))
+      .catch(() => undefined);
+  }, [nivel, aba]);
   useEffect(() => {
     if (!podeVerFinanceiro(nivel)) return;
     listConfirmacoesPagamento('amarbn')
@@ -63,7 +73,7 @@ export default function Admin() {
             className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
             onClick={() => { setAba(a.id); setErro(''); setOk(''); }}
           >
-            {a.rotulo}{a.id === 'pagamentos' && confPendentes > 0 ? ` 🔔 ${confPendentes}` : ''}
+            {a.rotulo}{a.id === 'pagamentos' && confPendentes > 0 ? ` 🔔 ${confPendentes}` : ''}{a.id === 'enquetes' && enqPendentes > 0 ? ` 🔔 ${enqPendentes}` : ''}
           </button>
         ))}
       </div>
@@ -82,6 +92,7 @@ export default function Admin() {
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'enquetes' && <EnquetesAdmin origem="amarbn" nomeDiretor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'logs' && <LogsAdmin />}

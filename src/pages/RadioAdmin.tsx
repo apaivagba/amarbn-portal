@@ -13,7 +13,7 @@ import {
   decidirRemuneracaoOperador, definirValorRemuneracaoOperador, editarRemuneracaoOperador,
   excluirRemuneracaoOperador, lancarRemuneracaoOperador, listRemuneracoesOperadores, marcarRemuneracaoComoPaga, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS,
   listValoresRemuneracaoOperadores, type RemuneracaoOperador,
-  contribuicoesVencidasEmAberto,
+  contribuicoesVencidasEmAberto, listEnquetes, statusEfetivoEnquete,
   type SolicitacaoDeclaracao, type SolicitacaoContrato,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
@@ -21,10 +21,11 @@ import {
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
 import { gerarContratoVoluntarioPdf, gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf, gerarReciboDoacaoVoluntariaPdf, gerarReciboRemuneracaoOperadorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
-import { podeVerFinanceiroRadio, podeVerApoiadores } from '../lib/permissoes';
+import { podeVerFinanceiroRadio, podeVerApoiadores, podeGerenciarEnquetes } from '../lib/permissoes';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
+import { EnquetesAdmin } from '../components/enquetes';
 
-type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'apoiadores';
+type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'apoiadores' | 'enquetes';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'programas', rotulo: 'Programas' },
@@ -35,25 +36,32 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'declaracoes', rotulo: 'Declarações' },
   { id: 'apoiadores', rotulo: 'Apoiadores culturais' },
+  { id: 'enquetes', rotulo: '🗳️ Enquetes' },
 ];
 
 export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null }) {
+  const { sessao } = useAuth();
   const [sub, setSub] = useState<SubAba>(nivel === 'financeiro_radio' ? 'financeiro' : nivel === 'apoiadores_radio' ? 'apoiadores' : 'colaboradores');
   // Financeiro e prestação de contas da rádio só existem para quem Alex liberou.
   const subabasVisiveis = SUBABAS.filter((s) => {
     if (nivel === 'master') return true;
     if (s.id === 'apoiadores') return podeVerApoiadores(nivel);
     if (nivel === 'apoiadores_radio') return false;
+    if (s.id === 'enquetes') return podeGerenciarEnquetes(nivel, 'radio');
     if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes', 'remuneracoes'].includes(s.id);
     if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao' || s.id === 'remuneracoes') return podeVerFinanceiroRadio(nivel);
     return false;
   });
   const subPermitida = subabasVisiveis.some((s) => s.id === sub);
   const [pendConf, setPendConf] = useState(0);
+  const [pendEnq, setPendEnq] = useState(0);
   const [pendRem, setPendRem] = useState(0);
   useEffect(() => {
     listConfirmacoesPagamento('radio')
       .then((l) => setPendConf(l.filter((c) => c.status === 'aguardando').length))
+      .catch(() => undefined);
+    listEnquetes('radio')
+      .then((l) => setPendEnq(l.filter((e) => ['aguardando_aprovacao', 'encerrada_aguardando_resultado'].includes(statusEfetivoEnquete(e))).length))
       .catch(() => undefined);
     listRemuneracoesOperadores()
       .then((l) => setPendRem(l.filter((r) => r.status === 'aguardando_diretoria').length))
@@ -72,6 +80,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
             {s.rotulo}
             {s.id === 'pagamentos' && pendConf > 0 ? ` 🔔 ${pendConf}` : ''}
             {s.id === 'remuneracoes' && pendRem > 0 ? ` 🔔 ${pendRem}` : ''}
+            {s.id === 'enquetes' && pendEnq > 0 ? ` 🔔 ${pendEnq}` : ''}
           </button>
         ))}
       </div>
@@ -88,6 +97,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
 
       {subPermitida && sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'apoiadores' && <ApoiadoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'enquetes' && <EnquetesAdmin origem="radio" nomeDiretor={sessao?.nome ?? 'Diretoria da Rádio'} aoAvisar={aoAvisar} aoErro={aoErro} />}
     </div>
   );
 }
