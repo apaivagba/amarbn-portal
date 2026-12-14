@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioProgramas,
+  garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioPagamentos, listRadioProgramas,
   listSolicitacoesDeclaracao, solicitarDeclaracao, type SolicitacaoDeclaracao,
   listSolicitacoesContrato, solicitarContrato, type SolicitacaoContrato,
   saveRadioColaborador, uploadFotoColaborador,
-  type RadioColaborador, type RadioMensalidade, type RadioPrograma,
+  type RadioColaborador, type RadioMensalidade, type RadioPagamento, type RadioPrograma,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
-import { gerarCarnePdf, gerarContratoVoluntarioPdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf } from '../lib/pdf';
+import { gerarCarnePdf, gerarContratoVoluntarioPdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf, gerarReciboDoacaoVoluntariaPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
@@ -20,6 +20,7 @@ export default function RadioArea() {
   const { sessao, sair } = useAuth();
   const [colaborador, setColaborador] = useState<RadioColaborador | null>(null);
   const [mensalidades, setMensalidades] = useState<RadioMensalidade[]>([]);
+  const [pagamentos, setPagamentos] = useState<RadioPagamento[]>([]);
   const [erro, setErro] = useState('');
   const [mostrarCarne, setMostrarCarne] = useState(false);
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -38,14 +39,16 @@ export default function RadioArea() {
     if (!colaboradorId) return;
     try {
       await garantirMensalidadesAnoRadio().catch(() => undefined);
-      const [c, m, cfg, progs] = await Promise.all([
+      const [c, m, cfg, progs, pags] = await Promise.all([
         getRadioColaborador(colaboradorId),
         listRadioMensalidades({ colaboradorId }),
         getTodasConfigs(),
         listRadioProgramas(true),
+        listRadioPagamentos({ colaboradorId }).catch(() => [] as RadioPagamento[]),
       ]);
       setColaborador(c);
       setMensalidades(m);
+      setPagamentos(pags);
       setConfig(cfg);
       setProgramas(progs);
     } catch (err) {
@@ -108,7 +111,7 @@ export default function RadioArea() {
         { rotulo: 'CPF:', valor: mascararCpf(colaborador.cpf) },
         { rotulo: 'Cargo:', valor: colaborador.cargo ?? 'Apresentador / Repórter / Comentarista' },
         { rotulo: 'Programa:', valor: colaborador.programa?.nome ?? '—' },
-        { rotulo: 'Valor mensal:', valor: brl(valorMensalCarne) },
+        { rotulo: 'Doação voluntária mensal:', valor: brl(valorMensalCarne) },
         { rotulo: 'Vencimento:', valor: `dia ${colaborador.dia_vencimento}` },
       ],
       periodo: `${competenciaLabel(pendentesCarne[0].competencia)} a ${competenciaLabel(pendentesCarne[pendentesCarne.length - 1].competencia)}`,
@@ -165,7 +168,7 @@ export default function RadioArea() {
           </div>
           <div className="cartao indicador">
             <div className="valor">{ehOperador ? 'Sem custo' : brl(colaborador.valor_mensalidade)}</div>
-            <div className="rotulo">{ehOperador ? 'Operador de Áudio' : 'Valor mensal do programa'}</div>
+            <div className="rotulo">{ehOperador ? 'Operador de Áudio' : 'Doação voluntária mensal'}</div>
           </div>
           <div className={`cartao indicador ${ehOperador || situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
             <div className="valor">{ehOperador ? 'Ativo' : situacao}</div>
@@ -177,11 +180,11 @@ export default function RadioArea() {
 
 
         <div style={{ marginTop: 14 }}>
-          <Cartao titulo={ehOperador ? "Meu programa" : "Meu programa e valor mensal"}>
+          <Cartao titulo={ehOperador ? "Meu programa" : "Meu programa e doação voluntária"}>
             <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
 {ehOperador
                 ? 'Você é operador de áudio da Rádio Nordeste FM: não há valor a pagar. Informe o programa em que você atua.'
-                : 'Você paga pelo seu programa na Rádio Nordeste FM. Informe o seu programa; o valor é um só para o programa inteiro: quem é o responsável pelo pagamento informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.'}
+                : 'Como apresentador, você faz uma doação voluntária mensal à AMARBN, associação mantenedora da Rádio Nordeste FM, em forma de apoio à manutenção da infraestrutura e do espaço físico da emissora. Informe o seu programa; o valor é um só para o programa inteiro: quem é o responsável pela doação informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.'}
             </p>
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
@@ -208,7 +211,7 @@ export default function RadioArea() {
               </SelectCampo>
 {!ehOperador && (
                 <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
-                  <b>Valor mensal do programa:</b> {brl(colaborador.valor_mensalidade)} •{' '}
+                  <b>Doação voluntária mensal:</b> {brl(colaborador.valor_mensalidade)} •{' '}
                   <b>Vencimento:</b> dia {colaborador.dia_vencimento} (definidos pela diretoria)
                 </p>
               )}
@@ -249,9 +252,9 @@ export default function RadioArea() {
               <b>Vencimento:</b> dia {colaborador.dia_vencimento}
             </p>
             {mensalidades.length === 0 ? (
-              <p>Nenhum pagamento do programa gerado ainda. A diretoria gera o carnê do ano com o valor mensal informado.</p>
+              <p>Nenhuma doação voluntária gerada ainda. A diretoria gera o carnê do ano com o valor mensal informado.</p>
             ) : pendentesCarne.length === 0 ? (
-              <p>Todos os pagamentos do programa já foram quitados.</p>
+              <p>Todas as doações voluntárias já foram registradas. Os recibos ficam logo abaixo.</p>
             ) : (
               <div className="tabela-wrap">
                 <table className="tabela">
@@ -289,7 +292,7 @@ export default function RadioArea() {
                   <h2 style={{ margin: '8px 0 2px' }}>Carnê do Colaborador — Rádio Nordeste FM 104,9</h2>
                   <p style={{ margin: 0 }}>
                     {colaborador.nome} — Código {colaborador.codigo} • Programa:{' '}
-                    {colaborador.programa?.nome ?? '—'} • Valor mensal: {brl(valorMensalCarne)} • Vencimento: dia {colaborador.dia_vencimento}
+                    {colaborador.programa?.nome ?? '—'} • Doação voluntária mensal: {brl(valorMensalCarne)} • Vencimento: dia {colaborador.dia_vencimento}
                   </p>
                 </div>
                 <div style={{ marginTop: 16 }}>
@@ -334,6 +337,52 @@ export default function RadioArea() {
               colaborador={colaborador}
               config={config}
             />
+          )}
+
+          {!ehOperador && mensalidades.some((m) => m.situacao === 'pago') && (
+            <Cartao titulo="Minhas doações voluntárias — recibos">
+              <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+                Doações voluntárias à AMARBN já registradas. Baixe ou compartilhe o recibo de cada uma.
+              </p>
+              <div className="tabela-wrap">
+                <table className="tabela">
+                  <thead>
+                    <tr><th>Referência</th><th>Valor</th><th>Data</th><th>Recibo</th></tr>
+                  </thead>
+                  <tbody>
+                    {mensalidades.filter((m) => m.situacao === 'pago').map((m) => {
+                      const pagamento = pagamentos.find((pg) => pg.mensalidade_id === m.id);
+                      const dadosRecibo = {
+                        nome: colaborador.nome,
+                        cpf: colaborador.cpf,
+                        codigo: colaborador.codigo,
+                        cargo: colaborador.cargo,
+                        programa: colaborador.programa?.nome,
+                        valor: pagamento?.valor ?? m.valor,
+                        competencia: m.competencia,
+                        dataPagamento: pagamento?.data_pagamento ?? m.vencimento,
+                        forma: pagamento?.forma,
+                      };
+                      return (
+                        <tr key={m.id}>
+                          <td>{competenciaLabel(m.competencia)}</td>
+                          <td>{brl(dadosRecibo.valor)}</td>
+                          <td>{formatarData(dadosRecibo.dataPagamento)}</td>
+                          <td>
+                            <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboDoacaoVoluntariaPdf(dadosRecibo)}>
+                              Recibo da doação voluntária
+                            </button>{' '}
+                            <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboDoacaoVoluntariaPdf(dadosRecibo, true)}>
+                              Compartilhar
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Cartao>
           )}
 
           <div style={{ marginTop: 14 }}>
@@ -490,8 +539,8 @@ function CrachaColaborador({
   );
 }
 
-/** Pagamento via Pix da mensalidade do colaborador, com a chave Pix própria da
- * rádio (radio_pix_*), separada da conta da AMARBN. Espelha o pagamento do associado. */
+/** Doação voluntária via Pix do apresentador, com a chave Pix própria da
+ * rádio (radio_pix_*). Espelha o pagamento do associado. */
 function PagarRadioPix({
   pendentes, colaborador, config,
 }: {
@@ -528,14 +577,14 @@ function PagarRadioPix({
 
   if (pendentes.length === 0) {
     return (
-      <Cartao titulo="Pagar via Pix">
-        <p>Você está em dia. Nenhuma mensalidade pendente no momento.</p>
+      <Cartao titulo="Doação voluntária via Pix">
+        <p>Você está em dia. Nenhuma doação voluntária pendente no momento.</p>
       </Cartao>
     );
   }
   if (!config.radio_pix_chave) {
     return (
-      <Cartao titulo="Pagar via Pix">
+      <Cartao titulo="Doação voluntária via Pix">
         <Aviso tipo="info" texto="A chave Pix da rádio ainda não foi configurada pela administração. Procure a administração ou pague diretamente na sede." />
         <div className="tabela-wrap">
           <table className="tabela">
@@ -559,9 +608,9 @@ function PagarRadioPix({
   }
 
   return (
-    <Cartao titulo="Pagar via Pix">
+    <Cartao titulo="Doação voluntária via Pix">
       <SelectCampo
-        rotulo="Escolha a mensalidade"
+        rotulo="Escolha a competência da doação"
         value={selecionada}
         onChange={(e) => setSelecionada(e.target.value)}
       >
@@ -575,7 +624,7 @@ function PagarRadioPix({
         <>
           <p><b>Colaborador:</b> {colaborador.nome} — código {colaborador.codigo}</p>
           <p><b>Referência:</b> {competenciaLabel(mensalidade.competencia)}</p>
-          <p><b>Valor devido:</b> {brl(mensalidade.valor)}</p>
+          <p><b>Valor da doação:</b> {brl(mensalidade.valor)}</p>
           <p><b>Vencimento:</b> {formatarData(mensalidade.vencimento)}</p>
           <p><b>Beneficiário:</b> {config.radio_pix_beneficiario}</p>
           {config.radio_pix_banco && <p><b>Banco:</b> {config.radio_pix_banco}</p>}
@@ -594,13 +643,13 @@ function PagarRadioPix({
               {copiado ? 'Copiado!' : 'Copiar código Pix'}
             </Botao>
           </div>
-          <Aviso tipo="info" texto="Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema." />
+          <Aviso tipo="info" texto="Depois de fazer a doação, envie o comprovante no WhatsApp do financeiro para o registro ser confirmado no sistema e o recibo da doação voluntária ficar disponível aqui." />
           {numeroWhatsFinanceiro && (
             <div className="acoes">
               <a
                 className="btn btn-secundario"
                 href={`https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
-                  `Olá! Sou ${colaborador.nome}, código ${colaborador.codigo}. Paguei a mensalidade ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação da baixa.`,
+                  `Olá! Sou ${colaborador.nome}, código ${colaborador.codigo}. Fiz a doação voluntária referente a ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação e emissão do recibo da doação voluntária.`,
                 )}`}
                 target="_blank"
                 rel="noreferrer"
@@ -610,8 +659,9 @@ function PagarRadioPix({
             </div>
           )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            Após o pagamento, a administração confirma a baixa. O Pix é processado pelo seu
-            banco, com o valor e a identificação da transação acima.
+            Após a doação, a administração confirma o registro e o recibo da doação
+            voluntária fica disponível nesta página. O Pix é processado pelo seu banco,
+            com o valor e a identificação da transação acima.
           </p>
         </>
       )}
@@ -633,7 +683,7 @@ function CabecalhoRadio({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair:
       )}
       <div>
         <h1>Rádio Nordeste FM 104,9 — Área do Colaborador</h1>
-        <p>Carnê, mensalidades e situação do colaborador</p>
+        <p>Carnê, doações voluntárias e situação do colaborador</p>
       </div>
       <span className="spacer" />
       {nome && (

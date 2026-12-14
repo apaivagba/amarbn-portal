@@ -164,7 +164,8 @@ export function ValidateColaborador({ codigo, aoVoltar }: { codigo: string; aoVo
 }
 
 
-/** Página pública de verificação da assinatura digital de Alex Paiva:
+/** Página pública de verificação de assinatura digital (Alex Paiva nos
+ * documentos da rádio; presidente da AMARBN nos recibos da associação):
  * aberta pelo QR Code impresso no documento assinado. */
 export function ValidateAssinatura({ codigo, aoVoltar }: { codigo: string; aoVoltar: () => void }) {
   const [busca, setBusca] = useState(codigo);
@@ -190,8 +191,8 @@ export function ValidateAssinatura({ codigo, aoVoltar }: { codigo: string; aoVol
     <main className="pagina" style={{ maxWidth: 560 }}>
       <Cartao titulo="Verificar assinatura digital">
         <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-          Confira aqui a autenticidade de documentos assinados digitalmente por
-          Alex da Silva Paiva, Diretor Geral da Rádio Nordeste FM 104,9.
+          Confira aqui a autenticidade de documentos assinados digitalmente no
+          portal, como os da Rádio Nordeste FM 104,9 e os recibos da AMARBN.
         </p>
         <form onSubmit={(e) => { e.preventDefault(); validar(busca); }}>
           <Campo rotulo="Código de verificação" value={busca} onChange={(e) => setBusca(e.target.value)} />
