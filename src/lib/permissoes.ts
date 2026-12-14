@@ -70,10 +70,10 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       // Diretoria: gestão geral, mas financeiro e relatórios não existem
       // para ela, salvo liberação expressa de Alex mudando o nível.
       // Enquetes: a diretoria avalia, libera a votação e publica o resultado.
-      return ['associados', 'comunicados', 'noticias', 'enquetes'].includes(aba);
+      return ['associados', 'comunicados', 'noticias', 'enquetes', 'arquivo'].includes(aba);
     case 'financeiro':
       // Financeiro da AMARBN apenas: sem aba da rádio.
-      return ['painel', 'mensalidades', 'pagamentos', 'recibos', 'prestacao'].includes(aba);
+      return ['painel', 'mensalidades', 'pagamentos', 'recibos', 'prestacao', 'arquivo'].includes(aba);
     case 'financeiro_radio':
       // Financeiro da rádio apenas, e só pelo login da Rádio Nordeste.
       return false;
@@ -84,7 +84,7 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
     case 'relatorio_simples':
       return ['painel', 'relatorios'].includes(aba);
     case 'relatorio_completo':
-      return ['painel', 'relatorios', 'prestacao'].includes(aba);
+      return ['painel', 'relatorios', 'prestacao', 'arquivo'].includes(aba);
     case 'leitura':
       return ['associados'].includes(aba);
     default:
@@ -110,4 +110,14 @@ export function podeGerenciarEnquetes(nivel: string | null | undefined, origem: 
 /** Vê todos os tipos de relatório e a declaração de adimplência. */
 export function relatoriosCompletos(nivel: string | null | undefined): boolean {
   return nivel === 'master' || nivel === 'relatorio_completo';
+}
+
+/** Arquivo de documentos gerados (declarações, contratos e recibos):
+ * AMARBN = master, Diretoria ('admin'), financeiro ou relatório completo;
+ * Rádio = master, diretoria da rádio ou financeiro da rádio. */
+export function podeVerArquivoDocumentos(nivel: string | null | undefined, origem: 'amarbn' | 'radio'): boolean {
+  if (nivel === 'master') return true;
+  return origem === 'amarbn'
+    ? ['admin', 'financeiro', 'relatorio_completo'].includes(nivel ?? '')
+    : ['diretoria_radio', 'financeiro_radio'].includes(nivel ?? '');
 }

@@ -378,9 +378,27 @@ export async function decidirSolicitacaoDeclaracao(
   status: 'aprovada' | 'recusada',
 ): Promise<void> {
   const lista = await listSolicitacoesDeclaracao();
+  const decidido_em = new Date().toISOString();
   await salvarSolicitacoes(
-    lista.map((s) => (s.id === id ? { ...s, status, decidido_em: new Date().toISOString() } : s)),
+    lista.map((s) => (s.id === id ? { ...s, status, decidido_em } : s)),
   );
+  // Aprovada entra no Arquivo de documentos da diretoria (Alex, 14/12/2026).
+  const sol = lista.find((s) => s.id === id);
+  if (status === 'aprovada' && sol) {
+    await registrarDocumentoArquivado({
+      chave_unica: `declaracao-colaborador-${sol.id}`,
+      tipo: 'declaracao_colaborador', origem: 'radio',
+      titulo: `Declaração — ${sol.nome}`,
+      nome: sol.nome, identificacao: sol.codigo, pessoa_id: sol.colaborador_id,
+      gerado_em: decidido_em, gerado_por: sol.nome, aprovado_por: 'Diretoria da Rádio',
+      payload: {
+        nome: sol.nome, codigo: sol.codigo, programa: sol.programa, descricao: sol.descricao,
+        rg: sol.rg, endereco: sol.endereco, telefone: sol.telefone,
+        dataInicio: sol.data_inicio ?? null, cargaHoraria: sol.carga_horaria,
+        dataEmissao: decidido_em.slice(0, 10),
+      },
+    }).catch(() => undefined);
+  }
 }
 
 /** Editar a declaração solicitada antes de aprovar (pedido de Alex). */
@@ -455,9 +473,28 @@ export async function decidirSolicitacaoContrato(
   status: 'validado' | 'recusado',
 ): Promise<void> {
   const lista = await listSolicitacoesContrato();
+  const decidido_em = new Date().toISOString();
   await salvarContratos(
-    lista.map((s) => (s.id === id ? { ...s, status, decidido_em: new Date().toISOString() } : s)),
+    lista.map((s) => (s.id === id ? { ...s, status, decidido_em } : s)),
   );
+  // Validado entra no Arquivo de documentos da diretoria (Alex, 14/12/2026).
+  const sol = lista.find((s) => s.id === id);
+  if (status === 'validado' && sol) {
+    await registrarDocumentoArquivado({
+      chave_unica: `contrato-voluntario-${sol.id}`,
+      tipo: 'contrato_voluntario', origem: 'radio',
+      titulo: `Contrato de trabalho voluntário — ${sol.nome}`,
+      nome: sol.nome, identificacao: sol.codigo, pessoa_id: sol.colaborador_id,
+      gerado_em: decidido_em, gerado_por: sol.nome, aprovado_por: 'Diretoria da Rádio',
+      payload: {
+        nome: sol.nome, cpf: sol.cpf ?? null, codigo: sol.codigo, cargo: sol.cargo,
+        programa: sol.programa, descricao: sol.descricao, rg: sol.rg, endereco: sol.endereco,
+        telefone: sol.telefone, dataInicio: sol.data_inicio ?? null, cargaHoraria: sol.carga_horaria,
+        dataEmissao: decidido_em.slice(0, 10),
+        assinaturaDataUrl: sol.assinatura_url, selfieDataUrl: sol.selfie_url,
+      },
+    }).catch(() => undefined);
+  }
 }
 
 /** Editar o contrato solicitado antes de validar (Alex verifica como ficou). */
@@ -472,6 +509,110 @@ export async function editarSolicitacaoContrato(
 export async function excluirSolicitacaoContrato(id: string): Promise<void> {
   const lista = await listSolicitacoesContrato();
   await salvarContratos(lista.filter((s) => s.id !== id));
+}
+
+
+/* ------- Arquivo de documentos gerados (Alex, 14/12/2026) -------
+ * Declarações e contratos (e recibos) gerados ficam arquivados para a
+ * diretoria baixar/imprimir o documento físico quando precisar. Guarda
+ * metadados + payload completo em JSON em configuracoes (chave
+ * arquivo_documentos, sem migração SQL); o PDF é REGERADO na hora de
+ * baixar, reaproveitando a mesma assinatura digital/QR já registrada
+ * (assinatura_id), sem gerar assinatura nova. */
+export type OrigemDocumentoArquivo = 'amarbn' | 'radio';
+export type TipoDocumentoArquivo =
+  | 'declaracao_colaborador' | 'declaracao_voluntario' | 'contrato_voluntario'
+  | 'declaracao_adimplencia' | 'recibo_associado' | 'recibo_doacao' | 'recibo_remuneracao';
+
+export const ROTULOS_TIPO_DOCUMENTO: Record<TipoDocumentoArquivo, string> = {
+  declaracao_colaborador: 'Declaração do colaborador',
+  declaracao_voluntario: 'Declaração de trabalho voluntário',
+  contrato_voluntario: 'Contrato de trabalho voluntário',
+  declaracao_adimplencia: 'Declaração de adimplência',
+  recibo_associado: 'Recibo do associado',
+  recibo_doacao: 'Recibo de doação voluntária',
+  recibo_remuneracao: 'Recibo de remuneração (operador)',
+};
+
+export interface DocumentoArquivado {
+  id: string;
+  /** Dedupe: regerar/baixar o mesmo documento não duplica o registro. */
+  chave_unica: string;
+  tipo: TipoDocumentoArquivo;
+  origem: OrigemDocumentoArquivo;
+  titulo: string;
+  nome: string;
+  /** Matrícula do associado ou código do colaborador. */
+  identificacao: string;
+  pessoa_id?: string;
+  gerado_em: string;
+  gerado_por?: string;
+  aprovado_por?: string;
+  /** Assinatura digital já registrada (QR de verificação), se houver. */
+  assinatura_id?: string;
+  observacao?: string;
+  /** Dados suficientes para regerar o PDF idêntico. */
+  payload: Record<string, unknown>;
+}
+
+const CHAVE_ARQUIVO_DOCUMENTOS = 'arquivo_documentos';
+
+export async function listDocumentosArquivados(origem?: OrigemDocumentoArquivo): Promise<DocumentoArquivado[]> {
+  const bruto = await getConfig(CHAVE_ARQUIVO_DOCUMENTOS);
+  try {
+    const lista = JSON.parse(bruto || '[]') as DocumentoArquivado[];
+    const arr = Array.isArray(lista) ? lista : [];
+    return origem ? arr.filter((d) => d.origem === origem) : arr;
+  } catch {
+    return [];
+  }
+}
+
+async function salvarDocumentosArquivados(lista: DocumentoArquivado[]): Promise<void> {
+  await saveConfig(CHAVE_ARQUIVO_DOCUMENTOS, JSON.stringify(lista));
+}
+
+/** Registra no arquivo (sem duplicar pela chave_unica; se já existir,
+ * completa assinatura_id/gerado_por que faltavam). Nunca lança para o
+ * chamador do PDF decidir — quem gera documento trata o erro. */
+export async function registrarDocumentoArquivado(
+  dados: Omit<DocumentoArquivado, 'id' | 'gerado_em'> & { gerado_em?: string },
+): Promise<DocumentoArquivado> {
+  const lista = await listDocumentosArquivados();
+  const existente = lista.find((d) => d.chave_unica === dados.chave_unica);
+  if (existente) {
+    const atualizado: DocumentoArquivado = {
+      ...existente,
+      assinatura_id: existente.assinatura_id || dados.assinatura_id,
+      gerado_por: existente.gerado_por || dados.gerado_por,
+      aprovado_por: existente.aprovado_por || dados.aprovado_por,
+      pessoa_id: existente.pessoa_id || dados.pessoa_id,
+    };
+    if (JSON.stringify(atualizado) !== JSON.stringify(existente)) {
+      await salvarDocumentosArquivados(lista.map((d) => (d.id === existente.id ? atualizado : d)));
+    }
+    return atualizado;
+  }
+  const novo: DocumentoArquivado = {
+    ...dados,
+    id: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    gerado_em: dados.gerado_em ?? new Date().toISOString(),
+  };
+  await salvarDocumentosArquivados([novo, ...lista]);
+  return novo;
+}
+
+export async function editarDocumentoArquivado(
+  id: string,
+  dados: Partial<Pick<DocumentoArquivado, 'titulo' | 'nome' | 'gerado_por' | 'observacao'>>,
+): Promise<void> {
+  const lista = await listDocumentosArquivados();
+  await salvarDocumentosArquivados(lista.map((d) => (d.id === id ? { ...d, ...dados } : d)));
+}
+
+export async function excluirDocumentoArquivado(id: string): Promise<void> {
+  const lista = await listDocumentosArquivados();
+  await salvarDocumentosArquivados(lista.filter((d) => d.id !== id));
 }
 
 /* ------- Confirmação de pagamento Pix dos dois lados (Alex, 14/12/2026) -------

@@ -1,11 +1,74 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { registrarAssinaturaDigital } from './db';
+import { registrarAssinaturaDigital, registrarDocumentoArquivado, type OrigemDocumentoArquivo, type TipoDocumentoArquivo } from './db';
 import { brl, competenciaLabel, formatarData, mascararCpf, valorPorExtenso } from './format';
 import type { Associado, Recibo } from './db';
 
 const NOME_ASSOC = 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I';
 const CNPJ = '08.582.678/0001-31';
+
+
+/** Opções do Arquivo de documentos (Alex, 14/12/2026): todo documento
+ * gerado é arquivado (metadados + payload) para a diretoria baixar/
+ * imprimir depois. Ao regerar a partir do arquivo, `naoArquivar` evita
+ * duplicar e `assinaturaId` reaproveita a assinatura/QR já registrada;
+ * `blob` devolve o PDF sem baixar (prévia/impressão/compartilhar). */
+export interface OpcoesPdfArquivo {
+  blob?: boolean;
+  naoArquivar?: boolean;
+  assinaturaId?: string;
+  chaveArquivo?: string;
+  geradoPor?: string;
+  aprovadoPor?: string;
+  pessoaId?: string;
+}
+
+function chavePadraoArquivo(tipo: TipoDocumentoArquivo, payload: unknown): string {
+  const texto = JSON.stringify(payload ?? {});
+  let h = 0;
+  for (let i = 0; i < texto.length; i++) h = (h * 31 + texto.charCodeAt(i)) >>> 0;
+  return `${tipo}-${h.toString(36)}-${texto.length}`;
+}
+
+async function arquivarDocumento(
+  opcoes: OpcoesPdfArquivo | undefined,
+  dados: {
+    tipo: TipoDocumentoArquivo; origem: OrigemDocumentoArquivo; titulo: string;
+    nome: string; identificacao: string; payload: Record<string, unknown>;
+    assinaturaId?: string;
+  },
+): Promise<void> {
+  if (opcoes?.naoArquivar) return;
+  try {
+    await registrarDocumentoArquivado({
+      chave_unica: opcoes?.chaveArquivo ?? chavePadraoArquivo(dados.tipo, dados.payload),
+      tipo: dados.tipo, origem: dados.origem, titulo: dados.titulo,
+      nome: dados.nome, identificacao: dados.identificacao,
+      pessoa_id: opcoes?.pessoaId, gerado_por: opcoes?.geradoPor,
+      aprovado_por: opcoes?.aprovadoPor, assinatura_id: dados.assinaturaId,
+      payload: dados.payload,
+    });
+  } catch { /* arquivar não pode impedir a entrega do PDF */ }
+}
+
+async function finalizarPdf(
+  doc: jsPDF, arquivo: string, opcoes?: OpcoesPdfArquivo,
+  compartilhar = false, tituloShare = '', textoWhatsApp = '',
+): Promise<Blob | void> {
+  if (opcoes?.blob) return doc.output('blob');
+  if (compartilhar) {
+    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare?.({ files: [file] })) {
+      try { await nav.share({ files: [file], title: tituloShare }); return; }
+      catch { /* cai para baixar + WhatsApp */ }
+    }
+    doc.save(arquivo);
+    if (textoWhatsApp) window.open(`https://wa.me/?text=${encodeURIComponent(textoWhatsApp)}`, '_blank');
+    return;
+  }
+  doc.save(arquivo);
+}
 
 function cabecalho(doc: jsPDF, titulo: string) {
   doc.setFillColor(30, 90, 168);
@@ -30,7 +93,7 @@ function cabecalho(doc: jsPDF, titulo: string) {
   doc.setFont('helvetica', 'normal');
 }
 
-export function gerarReciboPdf(recibo: Recibo, associado: Associado): void {
+export async function gerarReciboPdf(recibo: Recibo, associado: Associado, opcoes?: OpcoesPdfArquivo): Promise<Blob | void> {
   const doc = new jsPDF();
   cabecalho(doc, `RECIBO Nº ${String(recibo.numero).padStart(4, '0')}`);
   let y = 52;
@@ -67,7 +130,13 @@ export function gerarReciboPdf(recibo: Recibo, associado: Associado): void {
   doc.setFontSize(9);
   doc.text(NOME_ASSOC, 105, y + 6, { align: 'center' });
   doc.text(`CNPJ: ${CNPJ}`, 105, y + 11, { align: 'center' });
-  doc.save(`recibo-${String(recibo.numero).padStart(4, '0')}.pdf`);
+  await arquivarDocumento(opcoes, {
+    tipo: 'recibo_associado', origem: 'amarbn',
+    titulo: `Recibo nº ${String(recibo.numero).padStart(4, '0')} — ${associado.nome}`,
+    nome: associado.nome, identificacao: associado.matricula,
+    payload: { recibo, associado },
+  });
+  return finalizarPdf(doc, `recibo-${String(recibo.numero).padStart(4, '0')}.pdf`, opcoes);
 }
 
 /** Carteirinha em PDF, vertical no tamanho de um cartão de crédito (54 x 86
@@ -411,8 +480,11 @@ async function assinaturaDigital(
   resumo: string,
   assinante = 'Alex da Silva Paiva',
   cargo = 'Diretor Geral da Rádio Nordeste FM 104,9',
-): Promise<void> {
-  const a = await registrarAssinaturaDigital(documento, resumo, assinante, cargo);
+  assinaturaIdExistente?: string,
+): Promise<string> {
+  const a = assinaturaIdExistente
+    ? { id: assinaturaIdExistente }
+    : await registrarAssinaturaDigital(documento, resumo, assinante, cargo);
   const url = `https://amarbn-portal.vercel.app/?validar-assinatura=${a.id}`;
   try {
     const qr = await QRCode.toDataURL(url, { width: 300, margin: 1 });
@@ -430,6 +502,7 @@ async function assinaturaDigital(
   doc.text('Escaneie o QR Code para verificar a autenticidade:', 14, y + 15);
   doc.setTextColor(30, 90, 168);
   doc.text(url, 14, y + 20);
+  return a.id;
 }
 
 function assinatura(doc: jsPDF, y: number, nome: string, linha2: string): void {
@@ -602,15 +675,17 @@ export function gerarRelatorioPdf(
  * timbrado da AMARBN (logomarca e dados da associação). */
 export async function gerarDeclaracaoAdimplenciaPdf(
   associado: Associado,
-  config: { nome: string; cnpj: string; endereco: string; telefone?: string; email?: string },
-): Promise<void> {
+  config: { nome: string; cnpj: string; endereco: string; telefone?: string; email?: string; dataEmissao?: string },
+  opcoes?: OpcoesPdfArquivo,
+): Promise<Blob | void> {
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-amarbn.jpg');
   const nomeCompleto = config.nome.replace(/^AMARBN\s*[—-]\s*/, '');
   const contato = [config.telefone ? `Telefone: ${config.telefone}` : '', config.email ? `E-mail: ${config.email}` : '']
     .filter(Boolean)
     .join(' • ');
-  const hoje = formatarData(new Date().toISOString().slice(0, 10));
+  const dataEmissao = config.dataEmissao ?? new Date().toISOString().slice(0, 10);
+  const hoje = formatarData(dataEmissao);
   const cpf = associado.cpf ? mascararCpf(associado.cpf) : 'não informado no cadastro';
   let y = cabecalhoTimbrado(
     doc,
@@ -636,7 +711,13 @@ export async function gerarDeclaracaoAdimplenciaPdf(
   doc.text(`Guarabira/PB, ${hoje}.`, 14, y);
   y += 26;
   assinatura(doc, y, 'Diretoria da AMARBN', `${config.nome} — CNPJ ${config.cnpj}`);
-  doc.save(`declaracao-adimplencia-${associado.matricula}.pdf`);
+  await arquivarDocumento(opcoes, {
+    tipo: 'declaracao_adimplencia', origem: 'amarbn',
+    titulo: `Declaração de adimplência — ${associado.nome}`,
+    nome: associado.nome, identificacao: associado.matricula,
+    payload: { associado, config: { ...config, dataEmissao } },
+  });
+  return finalizarPdf(doc, `declaracao-adimplencia-${associado.matricula}.pdf`, opcoes);
 }
 
 /** Declaração de trabalho voluntário na Rádio Nordeste FM 104,9, nos termos
@@ -655,7 +736,7 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
   dataEmissao: string;
   radio: { nome: string; cnpj: string; endereco: string };
   amarbn: { nome: string; cnpj: string; endereco: string };
-}): Promise<void> {
+}, opcoes?: OpcoesPdfArquivo): Promise<Blob | void> {
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-nordeste.png');
   const cpf = dados.cpf ? mascararCpf(dados.cpf) : 'não informado no cadastro';
@@ -689,9 +770,16 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
   y += 26;
-  await assinaturaDigital(doc, y, 'Declaração de trabalho voluntário — Rádio Nordeste FM 104,9',
-    `${dados.nome} (${dados.codigo}), ${dados.cargo}, programa ${dados.programa}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`);
-  doc.save(`declaracao-voluntario-${dados.codigo}.pdf`);
+  const assinaturaId = await assinaturaDigital(doc, y, 'Declaração de trabalho voluntário — Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}, programa ${dados.programa}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`,
+    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+  await arquivarDocumento(opcoes, {
+    tipo: 'declaracao_voluntario', origem: 'radio',
+    titulo: `Declaração de trabalho voluntário — ${dados.nome}`,
+    nome: dados.nome, identificacao: dados.codigo, assinaturaId,
+    payload: { ...dados },
+  });
+  return finalizarPdf(doc, `declaracao-voluntario-${dados.codigo}.pdf`, opcoes);
 }
 
 
@@ -711,7 +799,7 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   dataInicio?: string | null;
   cargaHoraria?: string;
   dataEmissao: string;
-}): Promise<void> {
+}, opcoes?: OpcoesPdfArquivo): Promise<Blob | void> {
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-nordeste.png');
   const cpf = dados.cpf ? mascararCpf(dados.cpf) : 'não informado no cadastro';
@@ -737,9 +825,16 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
   y += 26;
-  await assinaturaDigital(doc, y, 'Declaração do colaborador da Rádio Nordeste FM 104,9',
-    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`);
-  doc.save(`declaracao-${dados.codigo}.pdf`);
+  const assinaturaId = await assinaturaDigital(doc, y, 'Declaração do colaborador da Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`,
+    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+  await arquivarDocumento(opcoes, {
+    tipo: 'declaracao_colaborador', origem: 'radio',
+    titulo: `Declaração — ${dados.nome}`,
+    nome: dados.nome, identificacao: dados.codigo, assinaturaId,
+    payload: { ...dados },
+  });
+  return finalizarPdf(doc, `declaracao-${dados.codigo}.pdf`, opcoes);
 }
 
 
@@ -1162,7 +1257,7 @@ export async function gerarContratoVoluntarioPdf(dados: {
   dataEmissao: string;
   assinaturaDataUrl?: string;
   selfieDataUrl?: string;
-}, compartilhar = false): Promise<void> {
+}, compartilhar = false, opcoes?: OpcoesPdfArquivo): Promise<Blob | void> {
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-nordeste.png');
   const digitos = (dados.cpf ?? '').replace(/\D/g, '');
@@ -1233,21 +1328,19 @@ export async function gerarContratoVoluntarioPdf(dados: {
   assinatura(doc, y, dados.nome, `${dados.cargo} — Voluntário(a) • Código ${dados.codigo}`);
   y += 26;
   if (y > 245) { doc.addPage(); y = 24; }
-  await assinaturaDigital(doc, y, 'Contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
-    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}` : ''}`);
+  const assinaturaId = await assinaturaDigital(doc, y, 'Contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}` : ''}`,
+    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+  await arquivarDocumento(opcoes, {
+    tipo: 'contrato_voluntario', origem: 'radio',
+    titulo: `Contrato de trabalho voluntário — ${dados.nome}`,
+    nome: dados.nome, identificacao: dados.codigo, assinaturaId,
+    payload: { ...dados },
+  });
   const arquivo = `contrato-voluntario-${dados.codigo}.pdf`;
-  if (compartilhar) {
-    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
-    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    if (nav.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9' });
-      return;
-    }
-    doc.save(arquivo);
-    window.open(`https://wa.me/?text=${encodeURIComponent(`Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9: ${dados.nome}, ${dados.cargo}, código ${dados.codigo}. O PDF foi baixado neste aparelho.`)}`, '_blank');
-    return;
-  }
-  doc.save(arquivo);
+  return finalizarPdf(doc, arquivo, opcoes, compartilhar,
+    'Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
+    `Meu contrato de trabalho voluntário — Rádio Nordeste FM 104,9: ${dados.nome}, ${dados.cargo}, código ${dados.codigo}. O PDF foi baixado neste aparelho.`);
 }
 
 /** Recibo da doação voluntária do apresentador à AMARBN: os valores que o
@@ -1268,7 +1361,7 @@ export async function gerarReciboDoacaoVoluntariaPdf(dados: {
   competencia: string;
   dataPagamento: string;
   forma?: string | null;
-}, compartilhar = false): Promise<void> {
+}, compartilhar = false, opcoes?: OpcoesPdfArquivo): Promise<Blob | void> {
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-amarbn.jpg');
   const digitos = (dados.cpf ?? '').replace(/\D/g, '');
@@ -1326,22 +1419,19 @@ export async function gerarReciboDoacaoVoluntariaPdf(dados: {
   doc.text(`Guarabira/PB, ${formatarData(dados.dataPagamento)}.`, 14, y);
   y += 14;
   if (y > 245) { doc.addPage(); y = 24; }
-  await assinaturaDigital(doc, y, 'Recibo de doação voluntária — AMARBN',
+  const assinaturaId = await assinaturaDigital(doc, y, 'Recibo de doação voluntária — AMARBN',
     `${dados.nome} (${dados.codigo})${dados.cargo ? `, ${dados.cargo}` : ''}${dados.programa ? `, programa ${dados.programa}` : ''}, doação voluntária de ${brl(dados.valor)} referente a ${referencia}, em ${formatarData(dados.dataPagamento)}`,
-    'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
+    'José Maurício Evaristo da Silva', 'Presidente da AMARBN', opcoes?.assinaturaId);
+  await arquivarDocumento(opcoes, {
+    tipo: 'recibo_doacao', origem: 'radio',
+    titulo: `Recibo de doação voluntária — ${dados.nome} (${referencia})`,
+    nome: dados.nome, identificacao: dados.codigo, assinaturaId,
+    payload: { ...dados },
+  });
   const arquivo = `recibo-doacao-voluntaria-${dados.codigo}-${dados.competencia.replace(/[^\w-]/g, '')}.pdf`;
-  if (compartilhar) {
-    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
-    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    if (nav.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Recibo de doação voluntária — AMARBN' });
-      return;
-    }
-    doc.save(arquivo);
-    window.open(`https://wa.me/?text=${encodeURIComponent(`Recibo de doação voluntária — AMARBN: ${dados.nome}, código ${dados.codigo}, ${brl(dados.valor)} referente a ${referencia}. O PDF foi baixado neste aparelho.`)}`, '_blank');
-    return;
-  }
-  doc.save(arquivo);
+  return finalizarPdf(doc, arquivo, opcoes, compartilhar,
+    'Recibo de doação voluntária — AMARBN',
+    `Recibo de doação voluntária — AMARBN: ${dados.nome}, código ${dados.codigo}, ${brl(dados.valor)} referente a ${referencia}. O PDF foi baixado neste aparelho.`);
 }
 
 /** Recibo/comprovante de remuneração do operador de áudio: timbre da Rádio
@@ -1355,7 +1445,7 @@ export async function gerarReciboRemuneracaoOperadorPdf(dados: {
   valor: number;
   competencia: string;
   dataConfirmacao: string;
-}, compartilhar = false): Promise<void> {
+}, compartilhar = false, opcoes?: OpcoesPdfArquivo): Promise<Blob | void> {
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-nordeste.png');
   const digitos = (dados.cpf ?? '').replace(/\D/g, '');
@@ -1405,23 +1495,19 @@ export async function gerarReciboRemuneracaoOperadorPdf(dados: {
   doc.text(`Guarabira/PB, ${formatarData(dados.dataConfirmacao)}.`, 14, y);
   y += 14;
   if (y > 245) { doc.addPage(); y = 24; }
-  await assinaturaDigital(doc, y, 'Recibo de remuneração de operador de áudio — Rádio Nordeste FM 104,9',
-    `${dados.nome} (${dados.codigo}), operador de áudio${dados.programa ? `, programa ${dados.programa}` : ''}, remuneração de ${brl(dados.valor)} referente a ${referencia}, confirmada em ${formatarData(dados.dataConfirmacao)}`);
+  const assinaturaId = await assinaturaDigital(doc, y, 'Recibo de remuneração de operador de áudio — Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), operador de áudio${dados.programa ? `, programa ${dados.programa}` : ''}, remuneração de ${brl(dados.valor)} referente a ${referencia}, confirmada em ${formatarData(dados.dataConfirmacao)}`,
+    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+  await arquivarDocumento(opcoes, {
+    tipo: 'recibo_remuneracao', origem: 'radio',
+    titulo: `Recibo de remuneração — ${dados.nome} (${referencia})`,
+    nome: dados.nome, identificacao: dados.codigo, assinaturaId,
+    payload: { ...dados },
+  });
   const arquivo = `recibo-remuneracao-operador-${dados.codigo}-${dados.competencia.replace(/[^\w-]/g, '')}.pdf`;
-  if (compartilhar) {
-    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
-    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-    if (nav.canShare?.({ files: [file] })) {
-      try {
-        await nav.share({ files: [file], title: 'Recibo de remuneração — Rádio Nordeste FM 104,9' });
-        return;
-      } catch { /* cai para baixar + WhatsApp */ }
-    }
-    doc.save(arquivo);
-    window.open(`https://wa.me/?text=${encodeURIComponent(`Recibo de remuneração de ${referencia} — Rádio Nordeste FM 104,9 (PDF baixado, anexe na conversa).`)}`, '_blank');
-    return;
-  }
-  doc.save(arquivo);
+  return finalizarPdf(doc, arquivo, opcoes, compartilhar,
+    'Recibo de remuneração — Rádio Nordeste FM 104,9',
+    `Recibo de remuneração de ${referencia} — Rádio Nordeste FM 104,9 (PDF baixado, anexe na conversa).`);
 }
 
 /** Lista de associados ADIMPLENTES x INADIMPLENTES em UMA folha A4
@@ -1458,6 +1544,33 @@ export async function gerarListaAdimplenciaAmarbnPdf(dados: {
       })),
       foraDaLista: dados.foraDaLista,
     },
+  });
+  return doc.output('blob');
+}
+
+/** Lista de apresentadores ADIMPLENTES x INADIMPLENTES em PDF SEPARADO
+ * (pedido de Alex, 14/12/2026 01:08): acompanha a prestação GLOBAL da
+ * rádio que vai para a associação como segundo documento — o PDF da
+ * prestação global segue só com os valores. Uma folha A4, timbre da
+ * rádio. Devolve Blob para baixar ou compartilhar no WhatsApp. */
+export async function gerarListaApresentadoresRadioPdf(dados: ListaAdimplenciaPdf): Promise<Blob> {
+  const doc = new jsPDF(); // A4 retrato
+  const logo = await carregarLogo('/logo-nordeste.png');
+  desenharPaginaListaAdimplencia(doc, {
+    logo: logo ? { ...logo, formato: 'PNG' } : null,
+    nomeOrganizacao: 'Rádio Nordeste FM 104,9',
+    linhasOrganizacao: [
+      'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+      'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
+    ],
+    titulo: 'APRESENTADORES — ADIMPLENTES E INADIMPLENTES',
+    criterio: 'Critério: adimplente = sem doação voluntária vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+    textoVazio: 'Nenhum apresentador nesta situação.',
+    notaForaDaLista: dados.foraDaLista > 0
+      ? `Operadores de áudio e cadastros inativos/suspensos fora desta lista: ${dados.foraDaLista}. `
+      : '',
+    rodape: 'Guarabira/PB • Rádio Nordeste FM 104,9 — documento que acompanha a prestação de contas global.',
+    dados,
   });
   return doc.output('blob');
 }
