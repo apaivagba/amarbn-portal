@@ -7,12 +7,13 @@ import {
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento,
+  listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
   updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Noticia, type Pagamento, type Recibo,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarDeclaracaoAdimplenciaPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
+import { gerarDeclaracaoAdimplenciaPdf, gerarPrestacaoSemestralAmarbnPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
 import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
@@ -20,7 +21,7 @@ import RadioAdmin from './RadioAdmin';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 
 type AbaAdmin =
-  | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos'
+  | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
   | 'relatorios' | 'comunicados' | 'noticias' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
@@ -29,6 +30,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'mensalidades', rotulo: 'Mensalidades' },
   { id: 'pagamentos', rotulo: 'Pagamentos' },
   { id: 'recibos', rotulo: 'Recibos' },
+  { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'relatorios', rotulo: 'Relatórios' },
   { id: 'noticias', rotulo: 'Notícias' },
   { id: 'configuracoes', rotulo: 'Configurações' },
@@ -76,6 +78,7 @@ export default function Admin() {
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} nomeDecisor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'prestacao' && <PrestacaoSemestralAmarbn somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -858,6 +861,289 @@ function RecibosAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bo
 }
 
 /* ----------------------------- Relatórios ---------------------------- */
+
+/* ------------- Prestação de contas semestral da AMARBN ------------- */
+/* Pedido de Alex (14/12/2026): a prestação da AMARBN é de 6 em 6 meses,
+ * global (só valores cheios): mês a mês com entradas, saídas e saldo, e
+ * o total dos 6 meses. Entradas = contribuições dos associados pagas no
+ * mês (data do pagamento) + outras entradas lançadas no caixa da AMARBN;
+ * saídas = lançamentos de saída do caixa. */
+
+const MESES_PRESTACAO = [
+  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+];
+
+function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const hoje = new Date();
+  const [ano, setAno] = useState(hoje.getFullYear());
+  const [semestre, setSemestre] = useState<1 | 2>(hoje.getMonth() < 6 ? 1 : 2);
+  const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
+  const [lancamentos, setLancamentos] = useState<LancamentoAmarbn[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [previa, setPrevia] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  // Formulário do caixa da AMARBN
+  const [editando, setEditando] = useState<LancamentoAmarbn | null>(null);
+  const [tipo, setTipo] = useState<'entrada' | 'saida'>('saida');
+  const [descricao, setDescricao] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [valor, setValor] = useState('');
+  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+  const [salvando, setSalvando] = useState(false);
+  const [excluindo, setExcluindo] = useState<LancamentoAmarbn | null>(null);
+
+  async function carregar() {
+    setCarregando(true);
+    try {
+      const [pags, lancs] = await Promise.all([listPagamentos({}), listLancamentosAmarbn()]);
+      setPagamentos(pags);
+      setLancamentos(lancs);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao carregar a prestação de contas.');
+    } finally { setCarregando(false); }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, []);
+
+  const meses = useMemo(() => {
+    const primeiro = semestre === 1 ? 1 : 7;
+    return Array.from({ length: 6 }, (_, i) => {
+      const mesNum = primeiro + i;
+      const chave = `${ano}-${String(mesNum).padStart(2, '0')}`;
+      const contribuicoes = pagamentos
+        .filter((p) => String(p.data_pagamento).slice(0, 7) === chave)
+        .reduce((s, p) => s + Number(p.valor), 0);
+      const doMes = lancamentos.filter((l) => l.data.slice(0, 7) === chave);
+      const outrasEntradas = doMes.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
+      const saidas = doMes.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
+      const entradas = contribuicoes + outrasEntradas;
+      return {
+        chave,
+        rotulo: `${MESES_PRESTACAO[mesNum - 1]}/${ano}`,
+        entradas, saidas, saldo: entradas - saidas,
+      };
+    });
+  }, [ano, semestre, pagamentos, lancamentos]);
+
+  const totalEntradas = meses.reduce((s, m) => s + m.entradas, 0);
+  const totalSaidas = meses.reduce((s, m) => s + m.saidas, 0);
+  const saldoSemestre = totalEntradas - totalSaidas;
+  const periodoRotulo = `${semestre}º semestre de ${ano} (${MESES_PRESTACAO[semestre === 1 ? 0 : 6]} a ${MESES_PRESTACAO[semestre === 1 ? 5 : 11]})`;
+  const lancamentosSemestre = lancamentos
+    .filter((l) => meses.some((m) => m.chave === l.data.slice(0, 7)))
+    .sort((a, b) => b.data.localeCompare(a.data));
+
+  async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
+    const blob = await gerarPrestacaoSemestralAmarbnPdf({
+      periodoRotulo, meses, totalEntradas, totalSaidas, saldo: saldoSemestre,
+    });
+    return { blob, nome: `prestacao-semestral-amarbn-${ano}-${semestre}semestre.pdf` };
+  }
+
+  async function baixar() {
+    setGerando(true);
+    try {
+      const { blob, nome } = await gerarPdf();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = nome; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o PDF.');
+    } finally { setGerando(false); }
+  }
+
+  async function compartilharWhatsApp() {
+    setGerando(true);
+    try {
+      const { blob, nome } = await gerarPdf();
+      const arquivo = new File([blob], nome, { type: 'application/pdf' });
+      const texto = `Prestação de contas semestral (valores globais) da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(saldoSemestre)}.`;
+      if (navigator.canShare?.({ files: [arquivo] })) {
+        await navigator.share({ files: [arquivo], title: 'Prestação de contas semestral — AMARBN', text: texto });
+      } else {
+        window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+      }
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe o PDF e envie pelo WhatsApp.');
+    } finally { setGerando(false); }
+  }
+
+  function limparForm() {
+    setEditando(null); setTipo('saida'); setDescricao(''); setCategoria(''); setValor('');
+    setData(new Date().toISOString().slice(0, 10));
+  }
+
+  async function salvarLancamento() {
+    const v = Number(valor.replace(/\./g, '').replace(',', '.'));
+    if (!descricao.trim() || !data || !(v > 0)) {
+      aoErro('Preencha descrição, data e um valor maior que zero.');
+      return;
+    }
+    setSalvando(true);
+    try {
+      await saveLancamentoAmarbn({
+        id: editando?.id, tipo, descricao: descricao.trim(),
+        categoria: categoria.trim() || undefined, valor: v, data,
+      });
+      aoAvisar(editando ? 'Lançamento do caixa atualizado.' : 'Lançamento registrado no caixa da AMARBN.');
+      limparForm();
+      await carregar();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível salvar o lançamento.');
+    } finally { setSalvando(false); }
+  }
+
+  const tabela = (
+    <div className="tabela-wrap" style={{ marginTop: 12 }}>
+      <table className="tabela">
+        <thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead>
+        <tbody>
+          {meses.map((m) => (
+            <tr key={m.chave}>
+              <td>{m.rotulo}</td><td>{brl(m.entradas)}</td><td>{brl(m.saidas)}</td><td>{brl(m.saldo)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td><b>TOTAL DO SEMESTRE</b></td>
+            <td><b>{brl(totalEntradas)}</b></td>
+            <td><b>{brl(totalSaidas)}</b></td>
+            <td><b>{brl(saldoSemestre)}</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Prestação de contas semestral — AMARBN">
+        <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
+          Prestação global de 6 em 6 meses, só valores cheios: entradas, saídas e saldo de
+          cada mês e o total do semestre. As contribuições dos associados entram
+          automaticamente pela data do pagamento; outras entradas e as saídas são lançadas
+          no caixa da AMARBN abaixo (não lance contribuição de associado de novo, para não duplicar).
+        </p>
+        <div className="form-linha">
+          <Campo rotulo="Ano" type="number" min={2020} max={2100} value={ano}
+            onChange={(e) => setAno(Number(e.target.value) || hoje.getFullYear())} />
+          <SelectCampo rotulo="Semestre" value={semestre} onChange={(e) => setSemestre(Number(e.target.value) as 1 | 2)}>
+            <option value={1}>1º semestre (janeiro a junho)</option>
+            <option value={2}>2º semestre (julho a dezembro)</option>
+          </SelectCampo>
+        </div>
+        {carregando ? <p>Carregando…</p> : (
+          <>
+            {tabela}
+            <div className="acoes" style={{ marginTop: 12 }}>
+              <Botao onClick={() => setPrevia(true)}>Emitir prestação semestral (ver prévia)</Botao>
+            </div>
+          </>
+        )}
+      </Cartao>
+
+      <Cartao titulo="Caixa da AMARBN — outras entradas e saídas">
+        {!somenteLeitura && (
+          <>
+            <div className="form-linha">
+              <SelectCampo rotulo="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as 'entrada' | 'saida')}>
+                <option value="entrada">Entrada (outra receita/doação)</option>
+                <option value="saida">Saída (despesa)</option>
+              </SelectCampo>
+              <Campo rotulo="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)}
+                placeholder="Ex.: energia elétrica da sede" />
+              <Campo rotulo="Categoria (opcional)" value={categoria} onChange={(e) => setCategoria(e.target.value)}
+                placeholder="Ex.: manutenção" />
+              <Campo rotulo="Valor (R$)" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)}
+                placeholder="Ex.: 150,00" />
+              <Campo rotulo="Data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+            </div>
+            <div className="acoes">
+              <Botao disabled={salvando} onClick={salvarLancamento}>
+                {salvando ? 'Salvando…' : editando ? 'Salvar alteração' : 'Lançar no caixa'}
+              </Botao>
+              {editando && <Botao variante="secundario" onClick={limparForm}>Cancelar edição</Botao>}
+            </div>
+          </>
+        )}
+        {lancamentosSemestre.length === 0 ? (
+          <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+            Nenhum lançamento do caixa neste semestre. Sem lançamentos, as saídas saem R$ 0,00
+            e as entradas são só as contribuições dos associados.
+          </p>
+        ) : (
+          <div className="tabela-wrap" style={{ marginTop: 12 }}>
+            <table className="tabela">
+              <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th>{!somenteLeitura && <th></th>}</tr></thead>
+              <tbody>
+                {lancamentosSemestre.map((l) => (
+                  <tr key={l.id}>
+                    <td>{formatarData(l.data)}</td>
+                    <td>{l.descricao}{l.categoria ? ` (${l.categoria})` : ''}</td>
+                    <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                    <td>{brl(l.valor)}</td>
+                    {!somenteLeitura && (
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <Botao variante="secundario" onClick={() => {
+                            setEditando(l); setTipo(l.tipo); setDescricao(l.descricao);
+                            setCategoria(l.categoria ?? ''); setValor(String(l.valor).replace('.', ','));
+                            setData(l.data.slice(0, 10));
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}>Editar</Botao>
+                          <Botao variante="perigo" onClick={() => setExcluindo(l)}>Excluir</Botao>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      {excluindo && (
+        <Modal titulo="Excluir lançamento" aoFechar={() => setExcluindo(null)}>
+          <p>Excluir “{excluindo.descricao}” ({brl(excluindo.valor)}, {formatarData(excluindo.data)}) do caixa da AMARBN?</p>
+          <div className="acoes">
+            <Botao variante="perigo" onClick={async () => {
+              try {
+                await deleteLancamentoAmarbn(excluindo.id);
+                setExcluindo(null);
+                aoAvisar('Lançamento excluído.');
+                await carregar();
+              } catch (e) {
+                aoErro(e instanceof Error ? e.message : 'Não foi possível excluir.');
+              }
+            }}>Excluir</Botao>
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+          </div>
+        </Modal>
+      )}
+
+      {previa && (
+        <Modal titulo="Prévia da prestação semestral" aoFechar={() => setPrevia(false)}>
+          <div style={{ textAlign: 'center' }}>
+            <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" style={{ maxWidth: 220, width: '100%' }} />
+            <h3 style={{ margin: '8px 0 2px' }}>Prestação de Contas Semestral — Valores Globais</h3>
+            <p style={{ margin: 0 }}>AMARBN • {periodoRotulo}</p>
+          </div>
+          {tabela}
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            O PDF sai no timbre da AMARBN, assinado digitalmente pelo presidente
+            José Maurício Evaristo da Silva, com QR Code para verificar a autenticidade.
+          </p>
+          <div className="acoes">
+            <Botao disabled={gerando} onClick={baixar}>{gerando ? 'Gerando…' : 'Baixar PDF'}</Botao>
+            <Botao variante="secundario" disabled={gerando} onClick={compartilharWhatsApp}>Compartilhar no WhatsApp</Botao>
+            <Botao variante="secundario" onClick={() => setPrevia(false)}>Fechar</Botao>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
 
 function baixarArquivo(nome: string, conteudo: string, tipo: string) {
   const blob = new Blob([conteudo], { type: tipo });
