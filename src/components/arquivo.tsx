@@ -15,6 +15,7 @@ import {
   type OpcoesPdfArquivo,
 } from '../lib/pdf';
 import { Botao, Campo, Cartao, Modal, SelectCampo } from './ui';
+import { AceitesContratoAdmin } from './aceite-contrato';
 
 /** Arquivo de documentos gerados (Alex, 14/12/2026): declarações,
  * contratos e recibos ficam arquivados para a diretoria baixar/imprimir
@@ -261,6 +262,7 @@ export function ArquivoDocumentos({
   }
 
   return (
+    <>
     <Cartao titulo={`Arquivo de documentos — ${origem === 'radio' ? 'Rádio Nordeste FM 104,9' : 'AMARBN'}`}>
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
         Declarações, contratos e recibos gerados ficam arquivados aqui para baixar
@@ -377,5 +379,7 @@ export function ArquivoDocumentos({
         </Modal>
       )}
     </Cartao>
+    <AceitesContratoAdmin origem={origem} podeEditar={podeEditar} aoAvisar={aoAvisar} aoErro={aoErro} />
+    </>
   );
 }

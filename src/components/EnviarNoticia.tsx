@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
-  deleteNoticia, listNoticiasDoAutor, saveNoticia, type Noticia,
+  deleteNoticia, listNoticiasDoAutor, saveNoticia, uploadFoto, type Noticia,
 } from '../lib/db';
 import { formatarData } from '../lib/format';
 import { Botao, Campo, Cartao, Aviso, Modal } from './ui';
 
 /**
- * Enviar notícia: associados e colaboradores colaboram publicando notícias
- * no carrossel da página inicial (associação e rádio). A notícia entra no
- * ar na hora, registrada com o PRIMEIRO NOME de quem publicou. A diretoria
- * pode ocultar ou excluir qualquer notícia na aba Notícias.
+ * Enviar notícia (Alex, 14/12/2026): associados e colaboradores enviam a
+ * matéria com imagem anexada, fonte da imagem e fonte da notícia
+ * obrigatórias, assinada por quem enviou como responsável pela matéria.
+ * A matéria aguarda aprovação da diretoria/administração; aprovada, é
+ * publicada no portal (carrossel da inicial e Portal de Notícias da
+ * Rádio Nordeste FM). A diretoria aprova, edita ou exclui na aba Notícias.
  */
 export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: string }) {
-  const primeiroNome = nome.trim().split(/\s+/)[0] || nome;
   const [lista, setLista] = useState<Noticia[]>([]);
   const [editando, setEditando] = useState<Noticia | null>(null);
   const [excluindo, setExcluindo] = useState<Noticia | null>(null);
@@ -40,7 +41,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
       <Cartao titulo={editando ? 'Editar notícia' : 'Enviar notícia'}>
         <Aviso
           tipo="info"
-          texto={`Publique apenas notícias importantes e relevantes para a AMARBN e para a Rádio Nordeste FM 104,9. A notícia aparece no carrossel da página inicial registrada com o seu primeiro nome (${primeiroNome}). Notícias fora desse padrão poderão ser removidas pela diretoria.`}
+          texto={`Envie apenas notícias importantes e relevantes para a AMARBN e para a Rádio Nordeste FM 104,9, com imagem anexada, fonte da imagem e fonte da notícia. A matéria passa pela aprovação da diretoria e sai assinada por você (${nome}), como responsável pela matéria.`}
         />
         {ok && <Aviso tipo="sucesso" texto={ok} />}
         {erro && <Aviso tipo="erro" texto={erro} />}
@@ -54,22 +55,43 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
             try {
               const form = e.currentTarget as HTMLFormElement;
               const fd = new FormData(form);
+              const fonteNoticia = String(fd.get('fonteNoticia') || '').trim();
+              const fonteImagem = String(fd.get('fonteImagem') || '').trim();
+              const arquivo = fd.get('imagem') as File | null;
+              const temImagemNova = !!arquivo && arquivo.size > 0;
+              if (!fonteNoticia) throw new Error('Informe a fonte da notícia: de onde você buscou essa informação.');
+              if (temImagemNova && !fonteImagem) throw new Error('Informe a fonte da imagem: de onde a imagem foi tirada.');
+              let textoBase = String(fd.get('texto')).trim()
+                .replace(/^\[img:[^\]]+\]\s*/, '')
+                .replace(/\n*Fonte:.*$/s, '');
+              let marcadorImg = '';
+              if (temImagemNova) {
+                const url = await uploadFoto(autorRef, arquivo as File);
+                marcadorImg = `[img:${url}] `;
+              } else if (editando) {
+                const m = (editando.texto ?? '').match(/^\[img:[^\]]+\]\s*/);
+                marcadorImg = m ? m[0] : '';
+                if (marcadorImg && !fonteImagem) throw new Error('Informe a fonte da imagem: de onde a imagem foi tirada.');
+              }
+              const textoFinal = `${marcadorImg}${textoBase}\n\nFonte: ${fonteNoticia}` +
+                (fonteImagem ? `\nImagem: ${fonteImagem}` : '') +
+                `\n\nMatéria de ${nome} (responsável pela matéria)`;
               if (editando) {
-                // Editar mantém a situação (publicada/oculta) como está.
                 await saveNoticia({
                   id: editando.id,
                   titulo: String(fd.get('titulo')),
-                  texto: String(fd.get('texto')),
+                  texto: textoFinal,
                   link: String(fd.get('link') || '') || null,
+                  autor: nome,
                 });
               } else {
                 await saveNoticia({
                   titulo: String(fd.get('titulo')),
-                  texto: String(fd.get('texto')),
+                  texto: textoFinal,
                   link: String(fd.get('link') || '') || null,
                   data_publicacao: hoje,
-                  ativo: true,
-                  autor: primeiroNome,
+                  ativo: false,
+                  autor: nome,
                   autor_ref: autorRef,
                 });
               }
@@ -79,10 +101,10 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
               setOk(
                 editando
                   ? 'Notícia atualizada.'
-                  : 'Notícia publicada! Ela já aparece no carrossel da página inicial.',
+                  : 'Matéria enviada! Ela aguarda a aprovação da diretoria para ser publicada no portal.',
               );
             } catch (err) {
-              setErro(err instanceof Error ? err.message : 'Não foi possível publicar a notícia.');
+              setErro(err instanceof Error ? err.message : 'Não foi possível enviar a matéria.');
             } finally {
               setSalvando(false);
             }
@@ -93,12 +115,34 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
             <label>Texto da notícia</label>
             <textarea name="texto" required defaultValue={editando?.texto ?? ''} />
           </div>
+          <div className="campo">
+            <label>Imagem da notícia (anexar foto)</label>
+            <input name="imagem" type="file" accept="image/*" />
+            <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+              {editando ? 'Envie outra imagem só se quiser trocar a atual. ' : ''}
+              A imagem aparece na notícia publicada.
+            </span>
+          </div>
+          <Campo
+            name="fonteImagem"
+            rotulo="Fonte da imagem (de onde a imagem foi tirada) — obrigatória ao anexar"
+            placeholder="Ex.: Prefeitura de Guarabira / foto de João Silva"
+          />
+          <Campo
+            name="fonteNoticia"
+            required
+            rotulo="Fonte da notícia (de onde você buscou essa informação)"
+            placeholder="Ex.: Governo da Paraíba / assessoria da AMARBN"
+          />
           <Campo
             name="link"
-            rotulo="Link (opcional — abre em “Saiba mais”)"
+            rotulo="Link da fonte (opcional — abre em “Saiba mais”)"
             placeholder="https://…"
             defaultValue={editando?.link ?? ''}
           />
+          <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+            A matéria sai assinada: <b>Matéria de {nome} (responsável pela matéria)</b>.
+          </p>
           <div className="botoes">
             {editando && (
               <Botao type="button" variante="secundario" onClick={() => setEditando(null)}>
@@ -106,7 +150,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
               </Botao>
             )}
             <Botao disabled={salvando}>
-              {salvando ? 'Publicando…' : editando ? 'Salvar alterações' : 'Publicar notícia'}
+              {salvando ? 'Enviando…' : editando ? 'Salvar alterações' : 'Enviar para aprovação da diretoria'}
             </Botao>
           </div>
         </form>
@@ -114,7 +158,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
 
       <Cartao titulo="Minhas notícias">
         {lista.length === 0 ? (
-          <p>Você ainda não publicou nenhuma notícia.</p>
+          <p>Você ainda não enviou nenhuma matéria.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
@@ -126,7 +170,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
                   <tr key={n.id}>
                     <td>{formatarData(n.data_publicacao)}</td>
                     <td>{n.titulo}</td>
-                    <td>{n.ativo ? 'publicada' : 'oculta'}</td>
+                    <td>{n.ativo ? 'publicada' : 'aguardando aprovação da diretoria'}</td>
                     <td>
                       <button className="btn btn-fantasma-escuro" onClick={() => setEditando(n)}>Editar</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(n)}>Excluir</button>
