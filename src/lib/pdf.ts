@@ -883,8 +883,8 @@ export async function gerarContratoVoluntarioPdf(dados: {
     y);
   clausula('CLÁUSULA PRIMEIRA — DO OBJETO E DA FUNÇÃO',
     `O(A) VOLUNTÁRIO(A) prestará serviços voluntários à RÁDIO na função de ${dados.cargo}, conforme sua categoria cadastrada na emissora${dados.programa ? `, vinculado(a) ao programa "${dados.programa}"` : ''}, exercendo as seguintes atividades: ${dados.descricao}.`);
-  clausula('CLÁUSULA SEGUNDA — DA VIGÊNCIA',
-    `As atividades serão exercidas${dados.dataInicio ? ` a partir de ${formatarData(dados.dataInicio)} (data de início)` : ''}, por prazo indeterminado, enquanto houver interesse de ambas as partes na continuidade da colaboração, nos dias e horários da programação combinados com a direção da emissora.`);
+  clausula('CLÁUSULA SEGUNDA — DA CARGA HORÁRIA E DA VIGÊNCIA',
+    `As atividades serão exercidas${dados.cargaHoraria ? ` com carga horária de ${dados.cargaHoraria} horas semanais` : ''}${dados.dataInicio ? `, a partir de ${formatarData(dados.dataInicio)} (data de início)` : ''}, por prazo indeterminado, enquanto houver interesse de ambas as partes na continuidade da colaboração.`);
   clausula('CLÁUSULA TERCEIRA — DA GRATUIDADE E DA AUSÊNCIA DE VÍNCULO',
     'O serviço é prestado de forma espontânea e gratuita, sem qualquer remuneração, não gerando vínculo empregatício nem obrigação de natureza trabalhista, previdenciária ou afim, nos termos da Lei nº 9.608, de 18 de fevereiro de 1998, que dispõe sobre o serviço voluntário. A colaboração observa ainda a Lei nº 9.612, de 19 de fevereiro de 1998, que institui o serviço de radiodifusão comunitária, de caráter associativo e sem fins lucrativos, voltado à comunidade atendida pela emissora.');
   clausula('CLÁUSULA QUARTA — DAS OBRIGAÇÕES DO(A) VOLUNTÁRIO(A)',
@@ -917,7 +917,7 @@ export async function gerarContratoVoluntarioPdf(dados: {
   y += 26;
   if (y > 245) { doc.addPage(); y = 24; }
   await assinaturaDigital(doc, y, 'Contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
-    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}`);
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}` : ''}`);
   const arquivo = `contrato-voluntario-${dados.codigo}.pdf`;
   if (compartilhar) {
     const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
