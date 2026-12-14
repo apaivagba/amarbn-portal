@@ -212,6 +212,16 @@ export default function RadioArea() {
                 ? 'Você é operador de áudio da Rádio Nordeste FM: não há valor a pagar. Informe o programa em que você atua.'
                 : 'Como apresentador, você faz uma doação voluntária mensal à AMARBN, associação mantenedora da Rádio Nordeste FM, em forma de apoio à manutenção da infraestrutura e do espaço físico da emissora. Informe o seu programa; o valor é um só para o programa inteiro: quem é o responsável pela doação informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.'}
             </p>
+            {!ehOperador && (
+              <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
+                💚 <b>Por que doar regularmente?</b> A sua doação voluntária é essencial
+                para o bom funcionamento da AMARBN e da Rádio Nordeste FM 104,9, nossa
+                rádio comunitária: é com ela que mantemos a sede, a infraestrutura, os
+                equipamentos e o espaço físico da emissora e seguimos no ar, prestando
+                serviços à comunidade. Doar todo mês, com regularidade, mantém a
+                associação e a rádio de portas abertas para todos. Obrigado pelo apoio!
+              </p>
+            )}
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
               onSubmit={async (e) => {

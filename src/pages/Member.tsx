@@ -146,6 +146,21 @@ export default function MemberArea() {
 
       {aba === 'painel' && (
         <div className="grade">
+          <Cartao titulo="💚 Por que contribuir regularmente?">
+            <p style={{ marginTop: 0 }}>
+              A sua contribuição mensal é essencial para o bom funcionamento da
+              <b> AMARBN</b> e da <b>Rádio Nordeste FM 104,9</b>, nossa rádio comunitária.
+              É com ela que mantemos a sede, a infraestrutura, os equipamentos e o
+              espaço físico da emissora, pagamos as despesas do dia a dia e seguimos
+              prestando serviços à comunidade do Bairro do Nordeste I e de Guarabira.
+            </p>
+            <p>
+              Contribuir regularmente, todo mês, mantém você em dia, com a carteirinha
+              digital ativa e acesso aos documentos e benefícios da associação — e
+              garante que a associação e a rádio continuem de portas abertas para todos.
+              Obrigado por fazer parte! 💚
+            </p>
+          </Cartao>
           <Cartao titulo={`Olá, ${associado.nome.split(' ')[0]}!`}>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
               {associado.foto_url && (
