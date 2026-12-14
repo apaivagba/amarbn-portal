@@ -874,7 +874,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
   async function gerar() {
     if (!descricao.trim()) { setErro('Descreva as atividades que você exerce na rádio.'); return; }
     if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo: são dados essenciais para o contrato ser válido.'); return; }
-    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início: têm que constar no contrato.'); return; }
+    if (!dataInicio) { setErro('Informe a data de início: tem que constar no contrato.'); return; }
     if (!assinou && !selfie) { setErro('Assine desenhando na tela ou envie uma selfie para assinar o contrato.'); return; }
     setEnviando(true); setErro(''); setMsg('');
     try {
@@ -889,7 +889,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
         rg: rg.trim(),
         endereco: endereco.trim(),
         telefone: colaborador.telefone ?? colaborador.whatsapp ?? '',
-        carga_horaria: cargaHoraria.trim(),
+
         data_inicio: dataInicio,
         assinatura_url: assinou ? canvasRef.current?.toDataURL('image/png') : undefined,
         selfie_url: selfie || undefined,
@@ -914,7 +914,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
       endereco: c.endereco,
       telefone: c.telefone,
       dataInicio: c.data_inicio ?? colaborador.data_inicio,
-      cargaHoraria: c.carga_horaria,
+
       dataEmissao: (c.decidido_em ?? c.solicitado_em).slice(0, 10),
       assinaturaDataUrl: c.assinatura_url,
       selfieDataUrl: c.selfie_url,
@@ -939,7 +939,6 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
         <Campo name="enderecoContrato" required rotulo="Endereço completo (rua, nº, bairro, cidade/UF, CEP)" value={endereco} onChange={(e) => setEndereco(e.target.value)} placeholder="Ex.: Rua X, 100, Centro, Guarabira/PB, CEP 58200-000" />
       </div>
       <div className="form-linha">
-        <Campo name="cargaHorariaContrato" required rotulo="Carga horária semanal (horas)" value={cargaHoraria} onChange={(e) => setCargaHoraria(e.target.value)} placeholder="Ex.: 4" />
         <Campo name="dataInicioContrato" type="date" required rotulo="Data de início na rádio" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
       </div>
       <label className="campo">
