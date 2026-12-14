@@ -851,3 +851,30 @@ table.tabela { width: 100%; max-width: 100%; }
 @media (max-width: 640px) {
   .cabecalho-radio { top: 8px; right: 8px; }
 }
+
+/* Barra do play transparente e flutuante (correção Alex, 14/12/2026):
+   fixa na tela, página desliza por baixo; logomarca da Rádio Nordeste
+   sempre visível no cantinho junto com o play, inclusive no celular. */
+.cabecalho-radio {
+  position: fixed !important;
+  top: 8px;
+  right: 10px;
+  z-index: 1200;
+  background: rgba(13, 58, 110, 0.55) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.cabecalho-radio img {
+  display: block !important;
+  height: 30px;
+  width: auto;
+  max-width: 92px;
+  object-fit: contain;
+  background: rgba(255,255,255,0.94);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+@media (max-width: 640px) {
+  .cabecalho-radio { top: 6px; right: 6px; gap: 6px; padding: 3px 8px 3px 4px; }
+  .cabecalho-radio img { height: 26px; max-width: 74px; }
+}

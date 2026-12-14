@@ -385,6 +385,7 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: stri
     );
   }
   return (
+    <>
     <header className="topo topo-radio">
       {aoClicarLogo ? (
         <button type="button" className="logo-caixa logo-radio-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
@@ -395,7 +396,6 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: stri
           <img src="/logo-nordeste.png" alt="Logomarca Rádio Nordeste FM 104,9" />
         </span>
       )}
-      <ControlesRadio />
       {nome && (
         <nav>
           <span style={{ alignSelf: 'center' }}>Olá, {nome}</span>
@@ -405,6 +405,11 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: stri
         </nav>
       )}
     </header>
+    {/* Play fora do cabeçalho: barra transparente FIXA na tela, desliza
+        por cima da página ao rolar (Alex, 14/12/2026). Dentro do header
+        com backdrop-filter o position:fixed quebrava e o play sumia. */}
+    <ControlesRadio />
+    </>
   );
 }
 
