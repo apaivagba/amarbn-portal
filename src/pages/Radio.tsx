@@ -363,16 +363,15 @@ export default function RadioArea() {
                   totalPendente={totalPendente}
                   aoBaixarPdf={baixarCarnePdf}
                   aoFechar={() => setMostrarCarne(false)}
-                  capa={(
-                    <div style={{ textAlign: 'center' }}>
-                      <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 260, width: '100%' }} />
-                      <h2 style={{ margin: '8px 0 2px' }}>Carnê do Colaborador — Rádio Nordeste FM 104,9</h2>
-                      <p style={{ margin: 0 }}>
-                        {colaborador.nome} — Código {colaborador.codigo} • Programa:{' '}
-                        {colaborador.programa?.nome ?? '—'} • Doação voluntária mensal: {brl(valorMensalCarne)} • Vencimento: dia {colaborador.dia_vencimento}
-                      </p>
-                    </div>
-                  )}
+                  capa={{
+                    logoSrc: '/logo-nordeste.png',
+                    logoAlt: 'Logomarca da Rádio Nordeste FM 104,9',
+                    titulo: 'Carnê do Colaborador — Rádio Nordeste FM 104,9',
+                    linhas: [
+                      `${colaborador.nome} — Código ${colaborador.codigo} • Programa: ${colaborador.programa?.nome ?? '—'}`,
+                      `Doação voluntária mensal: ${brl(valorMensalCarne)} • Vencimento: dia ${colaborador.dia_vencimento}`,
+                    ],
+                  }}
                   fichas={pendentesCarne.map((m) => {
                     const item = qrsCarne[m.competencia];
                     return {

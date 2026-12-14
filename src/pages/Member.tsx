@@ -821,16 +821,15 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
               totalPendente={totalPendente}
               aoBaixarPdf={baixarPdf}
               aoFechar={() => setPreviaAberta(false)}
-              capa={(
-                <div style={{ textAlign: 'center' }}>
-                  <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" style={{ maxWidth: 260, width: '100%' }} />
-                  <h2 style={{ margin: '8px 0 2px' }}>Carnê do Associado — AMARBN</h2>
-                  <p style={{ margin: 0 }}>
-                    {associado.nome} — Matrícula {associado.matricula} • Valor mensal:{' '}
-                    {brl(associado.valor_mensalidade)} • Vencimento: dia {associado.dia_vencimento}
-                  </p>
-                </div>
-              )}
+              capa={{
+                logoSrc: '/logo-amarbn.jpg',
+                logoAlt: 'Logomarca AMARBN',
+                titulo: `Carnê do Associado ${ano} — AMARBN`,
+                linhas: [
+                  `${associado.nome} — Matrícula ${associado.matricula}`,
+                  `Contribuição mensal: ${brl(associado.valor_mensalidade)} • Vencimento: dia ${associado.dia_vencimento}`,
+                ],
+              }}
               fichas={pendentes.map((m) => {
                 const item = qrs[m.competencia];
                 return {
