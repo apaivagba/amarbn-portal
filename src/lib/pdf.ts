@@ -940,28 +940,31 @@ function tabelaMesesPrestacao(
   return y;
 }
 
-/** Prestação de contas da Rádio Nordeste FM, mensal ou ANUAL (pedido de
- * Alex, 14/12/2026): detalhada (todos os lançamentos do período) ou
- * global (só valores cheios; no ano, mês a mês + total do ano). Na
+/** Prestação de contas da Rádio Nordeste FM, igual à da AMARBN (correção
+ * de Alex, 14/12/2026): GLOBAL para levar à associação (só valores
+ * cheios, mês a mês, 1º/2º semestre ou ano todo) ou DETALHADA só para
+ * acompanhamento interno (lançamentos, mensal ou anual). Na
  * DETALHADA vai anexa, em folha A4 própria, a lista de apresentadores
  * adimplentes x inadimplentes da doação voluntária; na GLOBAL, só os
  * valores, sem lista. Assinada digitalmente com QR. Devolve Blob. */
 export async function gerarPrestacaoContasPdf(dados: {
   mesRotulo: string;
-  periodoRotulo?: string; // ex.: "ano de 2026 (janeiro a dezembro)"
-  tipoPeriodo?: 'mensal' | 'anual';
+  periodoRotulo?: string; // ex.: "1º semestre de 2026 (janeiro a junho)"
+  tipoPeriodo?: 'mensal' | 'semestral' | 'anual';
+  rotuloTotal?: string; // "TOTAL DO SEMESTRE" | "TOTAL DO ANO"
   detalhado: boolean;
   saldoInicial: number;
   entradas: number;
   saidas: number;
   saldoFinal: number;
   lancamentos: { data: string; descricao: string; categoria?: string | null; tipo: string; valor: number }[];
-  /** Só na global anual: valores cheios mês a mês. */
+  /** Só na global (semestral/anual): valores cheios mês a mês. */
   meses?: { rotulo: string; entradas: number; saidas: number; saldo: number }[];
   /** Só na detalhada: lista de apresentadores (anexo A4). Ignorada na global. */
   listaApresentadores?: ListaAdimplenciaPdf;
 }): Promise<Blob> {
   const anual = dados.tipoPeriodo === 'anual';
+  const semestral = dados.tipoPeriodo === 'semestral';
   const periodoRotulo = dados.periodoRotulo ?? dados.mesRotulo;
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-nordeste.png');
@@ -969,13 +972,13 @@ export async function gerarPrestacaoContasPdf(dados: {
     doc,
     dados.detalhado
       ? (anual ? 'PRESTAÇÃO DE CONTAS ANUAL DETALHADA' : 'PRESTAÇÃO DE CONTAS DETALHADA')
-      : (anual ? 'PRESTAÇÃO DE CONTAS ANUAL — VALORES GLOBAIS' : 'PRESTAÇÃO DE CONTAS — VALORES GLOBAIS'),
+      : (anual ? 'PRESTAÇÃO DE CONTAS ANUAL — VALORES GLOBAIS' : 'PRESTAÇÃO DE CONTAS SEMESTRAL — VALORES GLOBAIS'),
     logo ? { ...logo, formato: 'PNG' } : null,
     'Rádio Nordeste FM 104,9',
     [
       'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
       'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
-      anual ? `Período: ${periodoRotulo}` : `Mês de referência: ${dados.mesRotulo}`,
+      dados.detalhado && !anual ? `Mês de referência: ${dados.mesRotulo}` : `Período: ${periodoRotulo}`,
     ],
   );
   const linha = (rotulo: string, valor: number, negrito = false) => {
@@ -1015,19 +1018,18 @@ export async function gerarPrestacaoContasPdf(dados: {
     linha('Total de entradas', dados.entradas);
     linha('Total de saídas', dados.saidas);
     linha(anual ? 'Saldo final do ano' : 'Saldo final do mês', dados.saldoFinal, true);
-  } else if (anual && dados.meses && dados.meses.length > 0) {
-    // Global anual: só valores cheios, mês a mês + total do ano.
+  } else {
+    // Global (igual à AMARBN): só valores cheios, mês a mês + total do
+    // semestre/ano. Sem lista — é a prestação que vai para a associação.
     y = paragrafo(doc,
-      'Prestação de contas anual em valores globais: entradas, saídas e saldo de cada mês do ano e o total do período.',
+      semestral
+        ? 'Prestação de contas semestral em valores globais: entradas, saídas e saldo de cada mês do semestre e o total do período.'
+        : 'Prestação de contas anual em valores globais: entradas, saídas e saldo de cada mês do ano e o total do período.',
       y);
     y += 2;
-    y = tabelaMesesPrestacao(doc, y, dados.meses, 'TOTAL DO ANO',
+    y = tabelaMesesPrestacao(doc, y, dados.meses ?? [],
+      dados.rotuloTotal ?? (anual ? 'TOTAL DO ANO' : 'TOTAL DO SEMESTRE'),
       dados.entradas, dados.saidas, dados.entradas - dados.saidas);
-  } else {
-    // Valor global mensal: apenas entradas - saídas = saldo.
-    linha('Entradas', dados.entradas);
-    linha('Saídas', dados.saidas);
-    linha('Saldo (entradas - saídas)', dados.entradas - dados.saidas, true);
   }
   y += 8;
   doc.setFont('helvetica', 'normal');
@@ -1040,8 +1042,8 @@ export async function gerarPrestacaoContasPdf(dados: {
   await assinaturaDigital(doc, y,
     dados.detalhado
       ? (anual ? 'Prestação de contas anual detalhada — Rádio Nordeste FM 104,9' : 'Prestação de contas detalhada — Rádio Nordeste FM 104,9')
-      : (anual ? 'Prestação de contas anual (valores globais) — Rádio Nordeste FM 104,9' : 'Prestação de contas (valores globais) — Rádio Nordeste FM 104,9'),
-    `${periodoRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo final ${brl(dados.saldoFinal)}${lista ? `; anexo com apresentadores: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`);
+      : (anual ? 'Prestação de contas anual (valores globais) — Rádio Nordeste FM 104,9' : 'Prestação de contas semestral (valores globais) — Rádio Nordeste FM 104,9'),
+    `${periodoRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo ${brl(dados.detalhado ? dados.saldoFinal : dados.entradas - dados.saidas)}${lista ? `; anexo com apresentadores: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`);
   if (lista) {
     doc.addPage();
     desenharPaginaListaAdimplencia(doc, {
