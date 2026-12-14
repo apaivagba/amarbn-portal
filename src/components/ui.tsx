@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 export function Botao({
   children,
@@ -81,4 +81,26 @@ export function Modal({
 
 export function Aviso({ tipo, texto }: { tipo: 'erro' | 'sucesso' | 'info'; texto: string }) {
   return <div className={`aviso aviso-${tipo}`}>{texto}</div>;
+}
+
+/** Pop-up da importância da contribuição (Alex, 14/12/2026): aparece ao
+ * logar, uma vez por sessão; ao fechar, a pessoa segue para a foto e as
+ * credenciais. */
+export function PopupContribuicao({ chave, titulo, children }: { chave: string; titulo: string; children: ReactNode }) {
+  const [aberto, setAberto] = useState(() => {
+    try { return sessionStorage.getItem(chave) !== '1'; } catch { return true; }
+  });
+  if (!aberto) return null;
+  const fechar = () => {
+    try { sessionStorage.setItem(chave, '1'); } catch { /* segue sem gravar */ }
+    setAberto(false);
+  };
+  return (
+    <Modal titulo={titulo} aoFechar={fechar}>
+      {children}
+      <div className="acoes">
+        <Botao onClick={fechar}>Fechar</Botao>
+      </div>
+    </Modal>
+  );
 }
