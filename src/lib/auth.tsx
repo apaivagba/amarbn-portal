@@ -22,22 +22,24 @@ export interface Sessao {
 interface AuthContexto {
   sessao: Sessao | null;
   carregando: boolean;
-  entrarAdmin: (email: string, senha: string, origem?: 'amarbn' | 'radio') => Promise<void>;
-  entrarAssociado: (matriculaOuCpf: string, senha: string) => Promise<void>;
+  entrarAdmin: (emailOuCpf: string, senha: string, origem?: 'amarbn' | 'radio') => Promise<void>;
+  entrarAssociado: (emailCpfOuMatricula: string, senha: string) => Promise<void>;
   criarPrimeiroAdmin: (nome: string, email: string, senha: string) => Promise<void>;
   criarCadastro: (dados: {
     nome: string;
     cpf: string;
+    email?: string;
     telefone: string;
     nascimento: string;
     senha: string;
   }) => Promise<void>;
   recuperarSenha: (cpf: string, nascimento: string, novaSenha: string) => Promise<void>;
   recuperarSenhaColaborador: (cpf: string, telefone: string, novaSenha: string) => Promise<void>;
-  entrarColaborador: (codigoOuCpf: string, senha: string) => Promise<void>;
+  entrarColaborador: (emailCpfOuCodigo: string, senha: string) => Promise<void>;
   criarCadastroColaborador: (dados: {
     nome: string;
     cpf: string;
+    email?: string;
     telefone: string;
     programaId: string;
     cargo: string;
@@ -83,6 +85,38 @@ async function buscarUsuario(login: string, papel: Papel) {
   } | null;
 }
 
+/** E-mail digitado no login/cadastro (login aceita e-mail ou CPF — Alex, 14/12/2026). */
+function ehEmail(valor: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
+}
+
+function normalizarEmail(email?: string | null): string {
+  return (email ?? '').trim().toLowerCase();
+}
+
+/** Valida o e-mail opcional do cadastro rápido; devolve normalizado ou ''. */
+function validarEmailOpcional(email?: string): string {
+  const e = normalizarEmail(email);
+  if (e && !ehEmail(e)) throw new Error('Informe um e-mail válido ou deixe o campo de e-mail em branco.');
+  return e;
+}
+
+/** Bloqueia e-mail já usado por outra pessoa (CPF diferente) em associados
+ * ou colaboradores, para o login por e-mail nunca cair na pessoa errada. */
+async function garantirEmailLivre(email: string, cpfDigitos: string) {
+  if (!email) return;
+  const sb = requireSupabase();
+  for (const tabela of ['associados', 'radio_colaboradores'] as const) {
+    const { data } = await sb.from(tabela).select('cpf, email').ilike('email', email);
+    const conflito = ((data as { cpf: string | null; email: string | null }[] | null) ?? []).some(
+      (p) => normalizarEmail(p.email) === email && somenteDigitos(p.cpf ?? '') !== cpfDigitos,
+    );
+    if (conflito) {
+      throw new Error('Este e-mail já está cadastrado para outra pessoa. Use outro e-mail ou deixe o campo em branco e entre pelo CPF.');
+    }
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessao, setSessao] = useState<Sessao | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -102,9 +136,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
   }
 
-  async function entrarAdmin(email: string, senha: string, origem: 'amarbn' | 'radio' = 'amarbn') {
-    const usuario = await buscarUsuario(email.trim().toLowerCase(), 'admin');
-    if (!usuario) throw new Error('Acesso da diretoria não encontrado.');
+  async function entrarAdmin(emailOuCpf: string, senha: string, origem: 'amarbn' | 'radio' = 'amarbn') {
+    const valor = emailOuCpf.trim();
+    let usuario = ehEmail(valor) ? await buscarUsuario(normalizarEmail(valor), 'admin') : null;
+    if (!usuario && somenteDigitos(valor).length === 11) {
+      // Login da diretoria por CPF: acha a pessoa pelo CPF, pega o e-mail
+      // cadastrado dela e tenta o acesso da diretoria com esse e-mail.
+      const digitos = somenteDigitos(valor);
+      const sb = requireSupabase();
+      const emails: string[] = [];
+      for (const tabela of ['associados', 'radio_colaboradores'] as const) {
+        const { data } = await sb.from(tabela).select('cpf, email').not('cpf', 'is', null);
+        for (const p of (data as { cpf: string; email: string | null }[] | null) ?? []) {
+          const e = normalizarEmail(p.email);
+          if (somenteDigitos(p.cpf) === digitos && e && !emails.includes(e)) emails.push(e);
+        }
+      }
+      if (emails.length === 0) {
+        throw new Error('CPF não encontrado com e-mail cadastrado para a diretoria. Entre com o e-mail da diretoria ou procure a administração.');
+      }
+      for (const e of emails) {
+        const candidato = await buscarUsuario(e, 'admin');
+        if (candidato && candidato.senha_hash === (await hashSenha(senha))) { usuario = candidato; break; }
+        if (candidato && !usuario) usuario = candidato;
+      }
+    }
+    if (!usuario) throw new Error('Acesso da diretoria não encontrado. Confira o e-mail ou CPF digitado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     if (!podeEntrarPor(usuario.nivel, origem)) {
       throw new Error(
@@ -123,9 +180,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
-  async function entrarAssociado(matriculaOuCpf: string, senha: string) {
-    const valor = matriculaOuCpf.trim();
-    let usuario = await buscarUsuario(valor, 'associado');
+  async function entrarAssociado(emailCpfOuMatricula: string, senha: string) {
+    const valor = emailCpfOuMatricula.trim();
+    let usuario = ehEmail(valor) ? null : await buscarUsuario(valor, 'associado');
+    if (!usuario && ehEmail(valor)) {
+      // Login por e-mail: busca o associado pelo e-mail e usa a matrícula dele.
+      const sb = requireSupabase();
+      const { data } = await sb.from('associados').select('matricula, email').ilike('email', normalizarEmail(valor));
+      const achado = ((data as { matricula: string; email: string | null }[] | null) ?? []).find(
+        (a) => normalizarEmail(a.email) === normalizarEmail(valor),
+      );
+      if (achado) usuario = await buscarUsuario(achado.matricula, 'associado');
+    }
     if (!usuario) {
       const digitos = somenteDigitos(valor);
       const sb = requireSupabase();
@@ -144,7 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario = await buscarUsuario(digitos.padStart(4, '0'), 'associado');
       }
     }
-    if (!usuario) throw new Error('Matrícula ou CPF não encontrado. Se ainda não tem cadastro, toque em "Criar cadastro".');
+    if (!usuario) throw new Error('E-mail, CPF ou matrícula não encontrado. Confira o que digitou ou, se ainda não tem cadastro, toque em "Criar cadastro".');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -212,6 +278,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         nome: string;
         cpf: string;
         nascimento: string | null;
+        email: string | null;
         telefone: string | null;
         whatsapp: string | null;
         situacao: string;
@@ -230,6 +297,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function criarCadastro(dados: {
     nome: string;
     cpf: string;
+    email?: string;
     telefone: string;
     nascimento: string;
     senha: string;
@@ -239,6 +307,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (cpfDigitos.length !== 11) {
       throw new Error('Informe um CPF válido, com 11 dígitos.');
     }
+    const email = validarEmailOpcional(dados.email);
+    await garantirEmailLivre(email, cpfDigitos);
     const comCpf = await associadosPorCpf(cpfDigitos);
 
     if (comCpf.length > 0) {
@@ -262,6 +332,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       await saveAssociado({
         id: existente.id,
+        email: existente.email || email || null,
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
         nascimento: existente.nascimento || dados.nascimento || null,
@@ -298,6 +369,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       matricula: await proximaMatricula(),
       nome: dados.nome.trim(),
       cpf: dados.cpf.trim(),
+      email: email || null,
       telefone: dados.telefone.trim(),
       whatsapp: dados.telefone.trim(),
       nascimento: dados.nascimento || null,
@@ -394,10 +466,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw error;
   }
 
-  async function entrarColaborador(codigoOuCpf: string, senha: string) {
-    const valor = codigoOuCpf.trim();
+  async function entrarColaborador(emailCpfOuCodigo: string, senha: string) {
+    const valor = emailCpfOuCodigo.trim();
     const codigoNorm = valor.toUpperCase();
-    let usuario = await buscarUsuario(codigoNorm, 'colaborador_radio');
+    let usuario = ehEmail(valor) ? null : await buscarUsuario(codigoNorm, 'colaborador_radio');
+    if (!usuario && ehEmail(valor)) {
+      // Login por e-mail: busca o colaborador pelo e-mail e usa o código dele.
+      const sb = requireSupabase();
+      const { data } = await sb.from('radio_colaboradores').select('codigo, email').ilike('email', normalizarEmail(valor));
+      const achado = ((data as { codigo: string; email: string | null }[] | null) ?? []).find(
+        (c) => normalizarEmail(c.email) === normalizarEmail(valor),
+      );
+      if (achado) usuario = await buscarUsuario(achado.codigo, 'colaborador_radio');
+    }
     if (!usuario) {
       const digitos = somenteDigitos(valor);
       const sb = requireSupabase();
@@ -416,7 +497,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario = await buscarUsuario(`R${digitos.padStart(3, '0')}`, 'colaborador_radio');
       }
     }
-    if (!usuario) throw new Error('Código ou CPF não encontrado. Se ainda não tem cadastro, toque em "Criar cadastro".');
+    if (!usuario) throw new Error('E-mail, CPF ou código não encontrado. Confira o que digitou ou, se ainda não tem cadastro, toque em "Criar cadastro".');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -443,6 +524,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function criarCadastroColaborador(dados: {
     nome: string;
     cpf: string;
+    email?: string;
     telefone: string;
     programaId: string;
     cargo: string;
@@ -455,6 +537,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (cpfDigitos.length !== 11) {
       throw new Error('Informe um CPF válido, com 11 dígitos.');
     }
+    const email = validarEmailOpcional(dados.email);
+    await garantirEmailLivre(email, cpfDigitos);
     const { data: colaboradores } = await sb
       .from('radio_colaboradores')
       .select('*')
@@ -465,6 +549,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         codigo: string;
         nome: string;
         cpf: string;
+        email: string | null;
         telefone: string | null;
         whatsapp: string | null;
         programa_id: string | null;
@@ -493,6 +578,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       colaborador = await saveRadioColaborador({
         id: existente.id,
+        email: existente.email || email || null,
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
         programa_id: dados.programaId || existente.programa_id || null,
@@ -505,6 +591,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       colaborador = await saveRadioColaborador({
         nome: dados.nome.trim(),
         cpf: dados.cpf.trim(),
+        email: email || null,
         telefone: dados.telefone.trim(),
         whatsapp: dados.telefone.trim(),
         programa_id: dados.programaId || null,
