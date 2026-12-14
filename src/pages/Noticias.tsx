@@ -48,7 +48,28 @@ export function imagemDaNoticia(n: Noticia): string | null {
   return m ? m[1] : null;
 }
 export function textoSemImagem(n: Noticia): string {
-  return (n.texto ?? '').replace(/^\[img:https?:\/\/[^\]]+\]\s*/, '');
+  return (n.texto ?? '').replace(/\[img:https?:\/\/[^\]]+\]\s*/g, '');
+}
+
+/** Corpo da matéria com fotos ao longo do texto (pedido de Alex,
+ * 14/12/2026): marcadores [img:URL] em qualquer posição viram foto
+ * no corpo; a primeira foto continua sendo o destaque. */
+export function CorpoNoticia({ noticia }: { noticia: Noticia }) {
+  const bruto = (noticia.texto ?? '').replace(/^\[img:https?:\/\/[^\]]+\]\s*/, '');
+  const partes = bruto.split(/\[img:(https?:\/\/[^\]]+)\]/);
+  return (
+    <div className="noticia-completa-texto">
+      {partes.map((parte, i) =>
+        i % 2 === 1 ? (
+          <span key={i} className="noticia-imagem grande" style={{ display: 'block', margin: '12px 0' }}>
+            <img src={parte} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+          </span>
+        ) : (
+          parte.split(/\n{2,}/).filter((t) => t.trim()).map((par, j) => <p key={`${i}-${j}`}>{par.trim()}</p>)
+        ),
+      )}
+    </div>
+  );
 }
 const ICONE_CATEGORIA: Record<string, string> = {
   Cidade: '🏙️', Saúde: '🩺', Educação: '🎓', Social: '🤝', Agricultura: '🌱',
@@ -302,7 +323,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
             </p>
             <h3>{aberta.titulo}</h3>
             <ImagemNoticia noticia={aberta} grande />
-            {textoSemImagem(aberta) && <div className="noticia-completa-texto">{textoSemImagem(aberta)}</div>}
+            {textoSemImagem(aberta) && <CorpoNoticia noticia={aberta} />}
             {aberta.link && (
               <p className="noticia-completa-fonte">
                 <a href={aberta.link} target="_blank" rel="noreferrer">

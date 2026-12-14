@@ -38,6 +38,8 @@ export default function RadioArea() {
   const [souResponsavel, setSouResponsavel] = useState(false);
   const [programaSel, setProgramaSel] = useState('');
   const [diasPrograma, setDiasPrograma] = useState<string[]>([]);
+  const [programasMultiplos, setProgramasMultiplos] = useState<string[]>([]);
+  const [valorOperador, setValorOperador] = useState('');
   const [horaInicio, setHoraInicio] = useState('');
   const [horaFim, setHoraFim] = useState('');
 
@@ -73,6 +75,12 @@ export default function RadioArea() {
         setHoraFim(h?.fim ?? '');
         setDiasPrograma(h?.dias ?? []);
       } catch { /* sem horário guardado ainda */ }
+      try {
+        const extras = JSON.parse(cfg.colaborador_programas_valores || '{}') as Record<string, { programas?: string[]; valor_operador?: number }>;
+        const meu = c ? extras[c.id] : undefined;
+        setProgramasMultiplos(meu?.programas ?? (c?.programa_id ? [c.programa_id] : []));
+        setValorOperador(meu?.valor_operador ? String(meu.valor_operador) : '');
+      } catch { /* sem programas múltiplos guardados ainda */ }
       setMensalidades(m);
       setPagamentos(pags);
       setConfig(cfg);
@@ -318,6 +326,24 @@ export default function RadioArea() {
                     programa_id: programaId,
                     valor_mensalidade: ehOperador ? 0 : valor,
                   });
+                  {
+                    let extras: Record<string, unknown> = {};
+                    try { extras = JSON.parse(config.colaborador_programas_valores || '{}'); } catch { extras = {}; }
+                    const todosProgramas = Array.from(new Set([
+                      ...(programaId ? [programaId] : []),
+                      ...programasMultiplos,
+                    ]));
+                    extras[colaborador.id] = {
+                      programas: todosProgramas,
+                      valor_radio: ehOperador ? 0 : valor,
+                      valor_operador: responsavel
+                        ? Number(String(fd.get('valor_operador') || '').replace(',', '.')) || 0
+                        : 0,
+                      atualizado_por: colaborador.nome,
+                      atualizado_em: new Date().toISOString(),
+                    };
+                    await saveConfig('colaborador_programas_valores', JSON.stringify(extras));
+                  }
                   if (programaId) {
                     let horarios: Record<string, unknown> = {};
                     try { horarios = JSON.parse(config.programas_horarios_radio || '{}'); } catch { horarios = {}; }
@@ -369,6 +395,32 @@ export default function RadioArea() {
                   placeholder="Digite o nome do programa"
                 />
               )}
+              <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
+                <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
+                  {ehOperador
+                    ? 'Programas em que você é o operador (pode marcar vários)'
+                    : 'Programas dos quais você participa (pode marcar vários)'}
+                </legend>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  {programas.map((prog) => (
+                    <label key={prog.id} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 0' }}>
+                      <input
+                        type="checkbox"
+                        checked={programasMultiplos.includes(prog.id) || programaSel === prog.id}
+                        onChange={(e) => setProgramasMultiplos((atual) => e.target.checked
+                          ? Array.from(new Set([...atual, prog.id]))
+                          : atual.filter((x) => x !== prog.id))}
+                      />
+                      {prog.nome}
+                    </label>
+                  ))}
+                </div>
+                {ehOperador && (
+                  <p style={{ color: 'var(--muted)', fontSize: '0.88rem', margin: '6px 0 0' }}>
+                    Operador pode atuar em mais de um programa: marque todos os programas em que você opera.
+                  </p>
+                )}
+              </fieldset>
               {programaSel && (
                 <>
                   <div className="form-linha">
@@ -446,7 +498,7 @@ export default function RadioArea() {
                     <>
                       <Campo
                         name="valor_contribuicao"
-                        rotulo="Valor da sua contribuição mensal (R$)"
+                        rotulo="Valor da contribuição mensal para a Rádio (R$)"
                         type="number"
                         min="0.01"
                         step="0.01"
@@ -455,6 +507,21 @@ export default function RadioArea() {
                         defaultValue={colaborador.valor_mensalidade > 0 ? colaborador.valor_mensalidade : ''}
                         placeholder="Ex.: 100,00"
                       />
+                      <Campo
+                        name="valor_operador"
+                        rotulo="Valor da contribuição mensal para o Operador (R$)"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={valorOperador}
+                        onChange={(e) => setValorOperador(e.target.value)}
+                        placeholder="Ex.: 50,00"
+                      />
+                      <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
+                        Os valores ficam registrados separados: quanto vai para a <b>Rádio</b> e
+                        quanto vai para o <b>Operador</b> do programa.
+                      </p>
                       <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
                         <b>Vencimento:</b> dia {colaborador.dia_vencimento}. Ao salvar, o cadastro fica completo
                         e as contribuições do ano são geradas neste valor.

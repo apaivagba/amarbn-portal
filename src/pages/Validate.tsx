@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { validarCarteirinha, validarCrachaColaborador, validarAssinaturaDigital, type AssinaturaDigital } from '../lib/db';
+import { getTodasConfigs, validarCarteirinha, validarCrachaColaborador, validarAssinaturaDigital, type AssinaturaDigital } from '../lib/db';
 import { Botao, Campo, Cartao, Aviso } from '../components/ui';
 
 /** Página pública de validação da carteirinha: só nome, matrícula e situações. */
@@ -216,6 +216,65 @@ export function ValidateAssinatura({ codigo, aoVoltar }: { codigo: string; aoVol
         )}
         <div className="acoes">
           <button className="btn btn-fantasma-escuro" onClick={aoVoltar}>← Voltar ao portal</button>
+        </div>
+      </Cartao>
+    </main>
+  );
+}
+
+
+/** Validação pública do certificado de conclusão de curso da AMARBN
+ * (QR Code do certificado, Alex 14/12/2026). Registro em JSON na config
+ * certificados_cursos: [{codigo,nome,curso,datas,carga_horaria,emitido_em}]. */
+export function ValidateCertificado({ codigo, aoVoltar }: { codigo: string; aoVoltar: () => void }) {
+  const [busca, setBusca] = useState(codigo);
+  const [resultado, setResultado] = useState<{
+    codigo: string; nome: string; curso: string; datas: string;
+    carga_horaria?: string; emitido_em?: string;
+  } | null | undefined>(undefined);
+  const [erro, setErro] = useState('');
+
+  async function validar(cod: string) {
+    setErro('');
+    setResultado(undefined);
+    try {
+      const cfg = await getTodasConfigs();
+      let lista: Array<{ codigo: string; nome: string; curso: string; datas: string; carga_horaria?: string; emitido_em?: string }> = [];
+      try { lista = JSON.parse(cfg.certificados_cursos || '[]'); } catch { lista = []; }
+      setResultado(lista.find((x) => x.codigo.toUpperCase() === cod.trim().toUpperCase()) ?? null);
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível validar.');
+    }
+  }
+
+  useEffect(() => {
+    if (codigo) validar(codigo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigo]);
+
+  return (
+    <main className="pagina" style={{ maxWidth: 560 }}>
+      <Cartao titulo="Validar certificado — AMARBN">
+        <form onSubmit={(e) => { e.preventDefault(); validar(busca); }}>
+          <Campo rotulo="Código do certificado" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="AMARBN-XXXXXXXXXX" />
+          <Botao>Validar</Botao>
+        </form>
+        {erro && <Aviso tipo="erro" texto={erro} />}
+        {resultado === null && (
+          <Aviso tipo="erro" texto="Certificado não encontrado. Confira o código e tente novamente." />
+        )}
+        {resultado && (
+          <div style={{ marginTop: 14 }}>
+            <Aviso tipo="sucesso" texto="Certificado autêntico, emitido pela AMARBN." />
+            <p><b>Participante:</b> {resultado.nome}</p>
+            <p><b>Curso:</b> {resultado.curso}</p>
+            <p><b>Realizado:</b> {resultado.datas}</p>
+            <p><b>Carga horária:</b> {resultado.carga_horaria ?? '7 (sete) horas'}</p>
+            <p><b>Código:</b> {resultado.codigo}</p>
+          </div>
+        )}
+        <div className="acoes">
+          <button className="btn btn-fantasma-escuro" onClick={aoVoltar}>← Voltar à página inicial</button>
         </div>
       </Cartao>
     </main>

@@ -7,7 +7,7 @@ import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
 import { CartaoInstalarApp } from '../components/instalar';
 import type { TelaPublica } from '../App';
-import { ImagemNoticia, textoSemImagem } from './Noticias';
+import { CorpoNoticia, ImagemNoticia, textoSemImagem } from './Noticias';
 
 /** Faixa de notícias da página inicial: ocupa toda a largura, em tamanho
  * compacto, exibindo as 10 últimas notícias publicadas e alternando
@@ -112,9 +112,7 @@ function CarrosselNoticias({ irPara }: { irPara: (tela: TelaPublica) => void }) 
             </p>
             <h3>{noticias[aberta].titulo}</h3>
             <ImagemNoticia noticia={noticias[aberta]} grande />
-            {textoSemImagem(noticias[aberta]) && (
-              <div className="noticia-completa-texto">{textoSemImagem(noticias[aberta])}</div>
-            )}
+            {textoSemImagem(noticias[aberta]) && <CorpoNoticia noticia={noticias[aberta]} />}
             {noticias[aberta].link && (
               <p className="noticia-completa-fonte">
                 <a href={noticias[aberta].link} target="_blank" rel="noreferrer">

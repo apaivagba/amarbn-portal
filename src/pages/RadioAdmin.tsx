@@ -298,13 +298,15 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carneDe, anoCarne]);
   const [apagando, setApagando] = useState(false);
+  const [extrasColab, setExtrasColab] = useState<Record<string, { programas?: string[]; valor_operador?: number }>>({});
 
   async function carregar() {
     try {
       await garantirMensalidadesAnoRadio().catch(() => undefined);
-      const [c, p] = await Promise.all([listRadioColaboradores(busca), listRadioProgramas()]);
+      const [c, p, cfg] = await Promise.all([listRadioColaboradores(busca), listRadioProgramas(), getTodasConfigs().catch(() => ({} as Record<string, string>))]);
       setLista(c);
       setProgramas(p);
+      try { setExtrasColab(JSON.parse(cfg.colaborador_programas_valores || '{}')); } catch { setExtrasColab({}); }
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao listar colaboradores.');
     }
@@ -326,15 +328,18 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Código</th><th>Nome</th><th>Programa</th><th>Valor mensal</th><th>Situação</th><th></th></tr>
+                <tr><th>Código</th><th>Nome</th><th>Programas</th><th>Valor p/ Rádio</th><th>Valor p/ Operador</th><th>Situação</th><th></th></tr>
               </thead>
               <tbody>
                 {lista.map((c) => (
                   <tr key={c.id}>
                     <td>{c.codigo}</td>
                     <td>{c.nome}</td>
-                    <td>{c.programa?.nome ?? '—'}</td>
+                    <td>{(extrasColab[c.id]?.programas?.length
+                      ? extrasColab[c.id].programas!.map((id) => programas.find((p) => p.id === id)?.nome).filter(Boolean).join(', ')
+                      : c.programa?.nome) ?? '—'}</td>
                     <td>{brl(c.valor_mensalidade)}</td>
+                    <td>{brl(extrasColab[c.id]?.valor_operador ?? 0)}</td>
                     <td><span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span></td>
                     <td>
                       <button className="btn btn-fantasma-escuro" onClick={() => setVer(c)}>Ver</button>{' '}
@@ -352,11 +357,13 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
 
       {ver && (
         <Modal titulo={`${ver.nome} — ${ver.codigo}`} aoFechar={() => setVer(null)}>
-          <p><b>Programa:</b> {ver.programa?.nome ?? '—'}</p>
+          <p><b>Programas:</b> {(extrasColab[ver.id]?.programas?.length
+            ? extrasColab[ver.id].programas!.map((id) => programas.find((p) => p.id === id)?.nome).filter(Boolean).join(', ')
+            : ver.programa?.nome) ?? '—'}</p>
           <p><b>CPF:</b> {ver.cpf || '—'}</p>
           <p><b>Telefone:</b> {ver.telefone || '—'} • <b>WhatsApp:</b> {ver.whatsapp || '—'}</p>
           <p><b>E-mail:</b> {ver.email || '—'}</p>
-          <p><b>Valor mensal:</b> {brl(ver.valor_mensalidade)} • <b>Vencimento:</b> dia {ver.dia_vencimento}</p>
+          <p><b>Valor mensal p/ Rádio:</b> {brl(ver.valor_mensalidade)} • <b>Valor mensal p/ Operador:</b> {brl(extrasColab[ver.id]?.valor_operador ?? 0)} • <b>Vencimento:</b> dia {ver.dia_vencimento}</p>
           <p><b>Início:</b> {formatarData(ver.data_inicio)} • <b>Situação:</b> {ver.situacao}</p>
           <p><b>Observações:</b> {ver.observacoes || '—'}</p>
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
@@ -554,6 +561,19 @@ function FormularioColaborador({
   aoErro: (t: string) => void;
 }) {
   const [salvando, setSalvando] = useState(false);
+  const [programasMultiplos, setProgramasMultiplos] = useState<string[]>([]);
+  const [valorOperador, setValorOperador] = useState('');
+  useEffect(() => {
+    getTodasConfigs().then((cfg) => {
+      try {
+        const extras = JSON.parse(cfg.colaborador_programas_valores || '{}') as Record<string, { programas?: string[]; valor_operador?: number }>;
+        const meu = colaborador ? extras[colaborador.id] : undefined;
+        setProgramasMultiplos(meu?.programas ?? (colaborador?.programa_id ? [colaborador.programa_id] : []));
+        setValorOperador(meu?.valor_operador ? String(meu.valor_operador) : '');
+      } catch { /* sem extras ainda */ }
+    }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colaborador?.id]);
   const [fotoUrl, setFotoUrl] = useState(colaborador?.foto_url ?? '');
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const inputFotoRef = useRef<HTMLInputElement>(null);
@@ -577,7 +597,7 @@ function FormularioColaborador({
     setSalvando(true);
     try {
       const fd = new FormData(e.currentTarget);
-      await saveRadioColaborador({
+      const salvoColab = await saveRadioColaborador({
         id: c?.id,
         codigo: c?.codigo,
         nome: String(fd.get('nome')),
@@ -594,6 +614,19 @@ function FormularioColaborador({
         data_inicio: String(fd.get('data_inicio') || hoje),
         observacoes: String(fd.get('observacoes') || ''),
       });
+      {
+        const cfg = await getTodasConfigs().catch(() => ({} as Record<string, string>));
+        let extras: Record<string, unknown> = {};
+        try { extras = JSON.parse(cfg.colaborador_programas_valores || '{}'); } catch { extras = {}; }
+        const programaPrincipal = String(fd.get('programa_id') || '');
+        extras[salvoColab.id] = {
+          programas: Array.from(new Set([...(programaPrincipal ? [programaPrincipal] : []), ...programasMultiplos])),
+          valor_radio: Number(fd.get('valor_mensalidade') || 0),
+          valor_operador: Number(String(fd.get('valor_operador') || '').replace(',', '.')) || 0,
+          atualizado_em: new Date().toISOString(),
+        };
+        await saveConfig('colaborador_programas_valores', JSON.stringify(extras));
+      }
       await aoSalvar();
     } catch (err) {
       aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
@@ -621,7 +654,8 @@ function FormularioColaborador({
             <option key={p.id} value={p.id}>{p.nome}</option>
           ))}
         </SelectCampo>
-        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor mensal que paga pelo programa (R$)" defaultValue={c?.valor_mensalidade ?? 0} />
+        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal para a Rádio (R$)" defaultValue={c?.valor_mensalidade ?? 0} />
+        <Campo name="valor_operador" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal para o Operador (R$)" value={valorOperador} onChange={(e) => setValorOperador(e.target.value)} placeholder="Ex.: 50,00" />
         <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={c?.dia_vencimento ?? 10} />
         <Campo name="data_inicio" type="date" rotulo="Data de início" defaultValue={c?.data_inicio ?? hoje} />
         <SelectCampo name="situacao" rotulo="Situação" defaultValue={c?.situacao ?? 'ativo'}>
@@ -631,6 +665,25 @@ function FormularioColaborador({
         </SelectCampo>
         <Campo name="observacoes" rotulo="Observações" defaultValue={c?.observacoes ?? ''} />
       </div>
+      <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
+        <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
+          Programas dos quais participa (operador pode ter vários)
+        </legend>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {programas.map((prog) => (
+            <label key={prog.id} style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 0' }}>
+              <input
+                type="checkbox"
+                checked={programasMultiplos.includes(prog.id)}
+                onChange={(e) => setProgramasMultiplos((atual) => e.target.checked
+                  ? Array.from(new Set([...atual, prog.id]))
+                  : atual.filter((x) => x !== prog.id))}
+              />
+              {prog.nome}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', margin: '4px 0 12px' }}>
         {fotoUrl ? (
           <img src={fotoUrl} alt="Foto do colaborador" style={{ width: 72, height: 90, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--borda)' }} />
