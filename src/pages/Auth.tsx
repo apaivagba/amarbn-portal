@@ -76,11 +76,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 onSubmit={(e) =>
                   enviar(async () => {
                     const fd = new FormData(e.currentTarget);
-                    await auth.entrarAdmin(String(fd.get('email')), String(fd.get('senha')), localStorage.getItem('amarbn_origem_login') === 'radio' ? 'radio' : 'amarbn');
+                    await auth.entrarAdmin(String(fd.get('emailOuCpf')), String(fd.get('senha')), localStorage.getItem('amarbn_origem_login') === 'radio' ? 'radio' : 'amarbn');
                   }, e)
                 }
               >
-                <Campo name="email" type="email" required rotulo="E-mail da diretoria" placeholder="admin@amarbn.org.br" />
+                <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+                  Entre com o seu e-mail ou o seu CPF.
+                </p>
+                <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
                 <Campo name="senha" type="password" required rotulo="Senha" />
                 <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
               </form>
@@ -93,11 +96,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarAssociado(String(fd.get('matriculaOuCpf')), String(fd.get('senha')));
+                await auth.entrarAssociado(String(fd.get('emailOuCpf')), String(fd.get('senha')));
               }, e)
             }
           >
-            <Campo name="matriculaOuCpf" required rotulo="Matrícula ou CPF" placeholder="0001 ou 000.000.000-00" />
+            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+              Entre com o seu e-mail ou o seu CPF (a matrícula também funciona).
+            </p>
+            <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
@@ -117,6 +123,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 await auth.criarCadastro({
                   nome: String(fd.get('nome')),
                   cpf: String(fd.get('cpf')),
+                  email: String(fd.get('email') || ''),
                   telefone: String(fd.get('telefone')),
                   nascimento: String(fd.get('nascimento')),
                   senha: String(fd.get('senha')),
@@ -132,6 +139,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </p>
             <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
+            <Campo name="email" type="email" rotulo="E-mail (opcional, recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" autoComplete="email" />
             <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
@@ -150,7 +158,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarColaborador(String(fd.get('codigoOuCpf')), String(fd.get('senha')));
+                await auth.entrarColaborador(String(fd.get('emailOuCpf')), String(fd.get('senha')));
               }, e)
             }
           >
@@ -158,10 +166,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Acesso dos colaboradores da Rádio Nordeste FM 104,9. Use o seu código (ex.: R001)
-              ou o seu CPF, e sua senha.
+              Acesso dos colaboradores da Rádio Nordeste FM 104,9. Entre com o seu e-mail
+              ou o seu CPF (o código, ex.: R001, também funciona), e sua senha.
             </p>
-            <Campo name="codigoOuCpf" required rotulo="Código ou CPF" placeholder="R001 ou 000.000.000-00" />
+            <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
@@ -181,6 +189,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 await auth.criarCadastroColaborador({
                   nome: String(fd.get('nome')),
                   cpf: String(fd.get('cpf')),
+                  email: String(fd.get('email') || ''),
                   telefone: String(fd.get('telefone')),
                   programaId: String(fd.get('programa') || ''),
                   cargo: String(fd.get('cargo') || ''),
@@ -201,6 +210,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </p>
             <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
+            <Campo name="email" type="email" rotulo="E-mail (opcional, recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" autoComplete="email" />
             <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             {programas.length > 0 ? (
               <SelectCampo name="programa" required rotulo="Programa do qual participa">
