@@ -498,7 +498,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         programa_id: dados.programaId || existente.programa_id || null,
         valor_mensalidade: valorPrograma || undefined,
         dia_vencimento: dados.diaVencimento || undefined,
-        cargo: existente.cargo || dados.cargo.trim() || 'Locutor / Apresentador / Repórter',
+        cargo: existente.cargo || dados.cargo.trim() || 'Apresentador / Repórter / Comentarista',
         situacao: 'ativo',
       });
     } else {
@@ -510,7 +510,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         programa_id: dados.programaId || null,
         valor_mensalidade: valorPrograma,
         dia_vencimento: dados.diaVencimento || 10,
-        cargo: dados.cargo.trim() || 'Locutor / Apresentador / Repórter',
+        cargo: dados.cargo.trim() || 'Apresentador / Repórter / Comentarista',
         situacao: 'ativo',
         data_inicio: new Date().toISOString().slice(0, 10),
       });

@@ -770,7 +770,7 @@ export async function validarCrachaColaborador(
   return {
     nome: c.nome,
     codigo: c.codigo,
-    cargo: c.cargo ?? 'Locutor / Apresentador / Repórter',
+    cargo: c.cargo ?? 'Apresentador / Repórter / Comentarista',
     programa: c.programa?.nome ?? '—',
     situacao: c.situacao,
   };
