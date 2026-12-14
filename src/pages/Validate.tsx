@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { validarCarteirinha, validarCrachaColaborador } from '../lib/db';
+import { validarCarteirinha, validarCrachaColaborador, validarAssinaturaDigital, type AssinaturaDigital } from '../lib/db';
 import { Botao, Campo, Cartao, Aviso } from '../components/ui';
 
 /** Página pública de validação da carteirinha: só nome, matrícula e situações. */
@@ -157,6 +157,64 @@ export function ValidateColaborador({ codigo, aoVoltar }: { codigo: string; aoVo
           <button className="btn btn-fantasma-escuro" onClick={aoVoltar}>
             ← Voltar ao portal
           </button>
+        </div>
+      </Cartao>
+    </main>
+  );
+}
+
+
+/** Página pública de verificação da assinatura digital de Alex Paiva:
+ * aberta pelo QR Code impresso no documento assinado. */
+export function ValidateAssinatura({ codigo, aoVoltar }: { codigo: string; aoVoltar: () => void }) {
+  const [busca, setBusca] = useState(codigo);
+  const [resultado, setResultado] = useState<AssinaturaDigital | null | undefined>(undefined);
+  const [erro, setErro] = useState('');
+
+  async function validar(cod: string) {
+    setErro('');
+    setResultado(undefined);
+    try {
+      setResultado(await validarAssinaturaDigital(cod));
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Não foi possível validar.');
+    }
+  }
+
+  useEffect(() => {
+    if (codigo) validar(codigo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codigo]);
+
+  return (
+    <main className="pagina" style={{ maxWidth: 560 }}>
+      <Cartao titulo="Verificar assinatura digital">
+        <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+          Confira aqui a autenticidade de documentos assinados digitalmente por
+          Alex da Silva Paiva, Diretor Geral da Rádio Nordeste FM 104,9.
+        </p>
+        <form onSubmit={(e) => { e.preventDefault(); validar(busca); }}>
+          <Campo rotulo="Código de verificação" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <Botao>Verificar</Botao>
+        </form>
+        {erro && <Aviso tipo="erro" texto={erro} />}
+        {resultado === null && (
+          <Aviso tipo="erro" texto="Assinatura não encontrada. O documento pode não ser autêntico — confira o código do QR Code." />
+        )}
+        {resultado && (
+          <div style={{ marginTop: 14 }}>
+            <Aviso tipo="sucesso" texto="✅ Assinatura autêntica — documento registrado no portal." />
+            <p><b>Documento:</b> {resultado.documento}</p>
+            <p><b>Resumo:</b> {resultado.resumo}</p>
+            <p><b>Assinante:</b> {resultado.assinante} — {resultado.cargo}</p>
+            <p><b>Assinado em:</b> {new Date(resultado.assinado_em).toLocaleString('pt-BR')}</p>
+            <p style={{ fontSize: '0.8rem', color: 'var(--muted)', overflowWrap: 'anywhere' }}>
+              <b>Código:</b> {resultado.id}<br /><b>Hash:</b> {resultado.hash}
+            </p>
+          </div>
+        )}
+        <div className="acoes">
+          <button className="btn btn-fantasma-escuro" onClick={aoVoltar}>← Voltar ao portal</button>
         </div>
       </Cartao>
     </main>
