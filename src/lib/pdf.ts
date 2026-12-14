@@ -825,6 +825,85 @@ export async function gerarPrestacaoContasPdf(dados: {
   return doc.output('blob');
 }
 
+/** Prestação de contas SEMESTRAL da AMARBN, só valores globais (pedido de
+ * Alex, 14/12/2026): mês a mês do semestre com entradas, saídas e saldo,
+ * e o total dos 6 meses. Timbre da AMARBN, assinatura digital com QR do
+ * presidente José Maurício Evaristo da Silva (como nos recibos de
+ * doação). Devolve Blob para baixar ou compartilhar no WhatsApp. */
+export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
+  periodoRotulo: string; // ex.: "1º semestre de 2026 (janeiro a junho)"
+  meses: { rotulo: string; entradas: number; saidas: number; saldo: number }[];
+  totalEntradas: number;
+  totalSaidas: number;
+  saldo: number;
+}): Promise<Blob> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo('/logo-amarbn.jpg');
+  let y = cabecalhoTimbrado(
+    doc,
+    'PRESTAÇÃO DE CONTAS SEMESTRAL — VALORES GLOBAIS',
+    logo ? { ...logo, formato: 'JPEG' } : null,
+    'AMARBN',
+    [
+      'Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+      `CNPJ: ${CNPJ}`,
+      'Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
+      `Período: ${dados.periodoRotulo}`,
+    ],
+  );
+  y = paragrafo(doc,
+    'Prestação de contas semestral da AMARBN em valores globais: entradas, saídas e saldo de cada mês do semestre e o total do período.',
+    y);
+  y += 2;
+  // Tabela Mês | Entradas | Saídas | Saldo
+  const colunas = [
+    { rotulo: 'Mês', x: 14, align: 'left' as const },
+    { rotulo: 'Entradas', x: 104, align: 'right' as const },
+    { rotulo: 'Saídas', x: 146, align: 'right' as const },
+    { rotulo: 'Saldo', x: 196, align: 'right' as const },
+  ];
+  doc.setFillColor(30, 90, 168);
+  doc.rect(14, y, 182, 9, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  colunas.forEach((c) => doc.text(c.rotulo, c.align === 'left' ? c.x + 2 : c.x - 2, y + 6.2, { align: c.align }));
+  y += 9;
+  const linhaTabela = (rotulo: string, entradas: number, saidas: number, saldo: number, destaque = false) => {
+    if (destaque) { doc.setFillColor(230, 244, 215); doc.rect(14, y, 182, 10, 'F'); }
+    doc.setFont('helvetica', destaque ? 'bold' : 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(40, 40, 40);
+    doc.text(rotulo, 16, y + 7);
+    doc.text(brl(entradas), 102, y + 7, { align: 'right' });
+    doc.text(brl(saidas), 144, y + 7, { align: 'right' });
+    doc.text(brl(saldo), 194, y + 7, { align: 'right' });
+    doc.setDrawColor(220, 220, 220);
+    doc.setLineWidth(0.2);
+    doc.line(14, y + 10, 196, y + 10);
+    y += 10;
+  };
+  dados.meses.forEach((m, i) => {
+    if (i % 2 === 1) { doc.setFillColor(247, 247, 247); doc.rect(14, y, 182, 10, 'F'); }
+    linhaTabela(m.rotulo, m.entradas, m.saidas, m.saldo);
+  });
+  linhaTabela('TOTAL DO SEMESTRE', dados.totalEntradas, dados.totalSaidas, dados.saldo, true);
+  y += 8;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
+  y += 22;
+  assinatura(doc, y, 'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
+  y += 24;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y,
+    'Prestação de contas semestral (valores globais) — AMARBN',
+    `${dados.periodoRotulo}: total de entradas ${brl(dados.totalEntradas)}, total de saídas ${brl(dados.totalSaidas)}, saldo do semestre ${brl(dados.saldo)}`,
+    'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
+  return doc.output('blob');
+}
+
 /** Contrato de trabalho voluntário do colaborador da Rádio Nordeste FM,
  * em papel timbrado, nos termos da Lei nº 9.608/1998 (serviço voluntário)
  * e da Lei nº 9.612/1998 (radiodifusão comunitária): sem remuneração e sem

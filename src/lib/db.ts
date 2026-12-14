@@ -239,6 +239,82 @@ export async function saveConfig(chave: string, valor: string): Promise<void> {
   if (error) throw error;
 }
 
+/* ------- Caixa da AMARBN (entradas e saídas da associação) ------- */
+/* A AMARBN não tinha caixa de entradas/saídas (só os pagamentos dos
+ * associados). Para a prestação de contas semestral global pedida por
+ * Alex em 14/12/2026, os lançamentos do caixa da associação ficam em
+ * JSON na tabela configuracoes (sem migração SQL), como os demais.
+ * As contribuições dos associados NÃO são lançadas aqui: entram
+ * automaticamente pelos pagamentos registrados, para não duplicar. */
+
+export interface LancamentoAmarbn {
+  id: string;
+  tipo: 'entrada' | 'saida';
+  descricao: string;
+  categoria?: string;
+  valor: number;
+  data: string; // AAAA-MM-DD
+  registrado_por?: string;
+  criado_em: string;
+}
+
+const CHAVE_CAIXA_AMARBN = 'lancamentos_caixa_amarbn';
+
+export async function listLancamentosAmarbn(): Promise<LancamentoAmarbn[]> {
+  const bruto = await getConfig(CHAVE_CAIXA_AMARBN);
+  try {
+    const lista = JSON.parse(bruto || '[]') as LancamentoAmarbn[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+async function salvarLancamentosAmarbn(lista: LancamentoAmarbn[]): Promise<void> {
+  await saveConfig(CHAVE_CAIXA_AMARBN, JSON.stringify(lista));
+}
+
+export async function saveLancamentoAmarbn(dados: {
+  id?: string;
+  tipo: 'entrada' | 'saida';
+  descricao: string;
+  categoria?: string;
+  valor: number;
+  data: string;
+  registrado_por?: string;
+}): Promise<LancamentoAmarbn> {
+  const lista = await listLancamentosAmarbn();
+  const descricaoNorm = dados.descricao.trim().toLowerCase();
+  const categoriaNorm = (dados.categoria ?? '').trim().toLowerCase();
+  const duplicado = lista.some((l) => l.id !== dados.id
+    && l.tipo === dados.tipo
+    && l.descricao.trim().toLowerCase() === descricaoNorm
+    && (l.categoria ?? '').trim().toLowerCase() === categoriaNorm
+    && Number(l.valor).toFixed(2) === Number(dados.valor).toFixed(2)
+    && l.data.slice(0, 10) === dados.data.slice(0, 10));
+  if (duplicado) throw new Error('Já existe um lançamento igual a este no caixa da AMARBN.');
+  if (dados.id) {
+    const atualizado: LancamentoAmarbn = {
+      ...(lista.find((l) => l.id === dados.id) as LancamentoAmarbn),
+      ...dados, id: dados.id,
+    };
+    await salvarLancamentosAmarbn(lista.map((l) => (l.id === dados.id ? atualizado : l)));
+    return atualizado;
+  }
+  const novo: LancamentoAmarbn = {
+    ...dados,
+    id: `cx-${Date.now()}`,
+    criado_em: new Date().toISOString(),
+  };
+  await salvarLancamentosAmarbn([novo, ...lista]);
+  return novo;
+}
+
+export async function deleteLancamentoAmarbn(id: string): Promise<void> {
+  const lista = await listLancamentosAmarbn();
+  await salvarLancamentosAmarbn(lista.filter((l) => l.id !== id));
+}
+
 /* ------------- Declarações solicitadas pelo colaborador ------------- */
 
 export interface SolicitacaoDeclaracao {

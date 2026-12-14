@@ -72,7 +72,7 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       return ['associados', 'comunicados', 'noticias'].includes(aba);
     case 'financeiro':
       // Financeiro da AMARBN apenas: sem aba da rádio.
-      return ['painel', 'mensalidades', 'pagamentos', 'recibos'].includes(aba);
+      return ['painel', 'mensalidades', 'pagamentos', 'recibos', 'prestacao'].includes(aba);
     case 'financeiro_radio':
       // Financeiro da rádio apenas, e só pelo login da Rádio Nordeste.
       return false;
@@ -81,8 +81,9 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       // acesso aos associados até ele alterar o nível.
       return ['associados'].includes(aba);
     case 'relatorio_simples':
-    case 'relatorio_completo':
       return ['painel', 'relatorios'].includes(aba);
+    case 'relatorio_completo':
+      return ['painel', 'relatorios', 'prestacao'].includes(aba);
     case 'leitura':
       return ['associados'].includes(aba);
     default:
