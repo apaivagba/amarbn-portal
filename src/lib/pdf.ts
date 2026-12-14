@@ -128,6 +128,75 @@ export async function gerarCarteirinhaPdf(
   doc.save(`carteirinha-${associado.matricula}.pdf`);
 }
 
+/** Crachá do colaborador em PDF (54 x 86 mm), para baixar no celular. */
+export async function gerarCrachaPdf(dados: {
+  nome: string; cargo: string; programa: string; codigo: string;
+  situacao: string; desde: string; fotoUrl?: string | null; qrDataUrl: string;
+}, compartilhar = false): Promise<void> {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [54, 86] });
+  const foto = dados.fotoUrl ? await carregarLogo(dados.fotoUrl) : null;
+  const logo = await carregarLogo('/logo-nordeste.png');
+  doc.setFillColor(11, 61, 145);
+  doc.rect(0, 0, 54, 14, 'F');
+  if (logo) doc.addImage(logo.dataUrl, 'PNG', 3, 2, 10, 10);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text('Rádio Nordeste FM', 15, 6);
+  doc.setFontSize(6);
+  doc.setFont('helvetica', 'normal');
+  doc.text('104,9 FM • Guarabira/PB', 15, 10);
+  let y = 18;
+  if (foto) {
+    const formato = foto.dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+    doc.addImage(foto.dataUrl, formato, 18, 16, 18, 22.5);
+    y = 42;
+  }
+  doc.setTextColor(11, 61, 145);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  const nomeLinhas = doc.splitTextToSize(dados.nome.toUpperCase(), 48);
+  doc.text(nomeLinhas, 27, y, { align: 'center' });
+  y += nomeLinhas.length * 4 + 1;
+  doc.setTextColor(20, 20, 20);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  [
+    `Cargo: ${dados.cargo}`,
+    `Programa: ${dados.programa || '—'}`,
+    `Código: ${dados.codigo}`,
+    `Situação: ${dados.situacao}`,
+    `Desde: ${dados.desde || '—'}`,
+  ].forEach((l) => {
+    doc.splitTextToSize(l, 48).forEach((parte: string) => {
+      doc.text(parte, 27, y, { align: 'center' });
+      y += 3.4;
+    });
+  });
+  if (dados.qrDataUrl && y < 66) {
+    doc.addImage(dados.qrDataUrl, 'PNG', 22, y + 1, 10, 10);
+    doc.setFontSize(5);
+    doc.text('Validar', 27, y + 13, { align: 'center' });
+  }
+  doc.setFillColor(11, 61, 145);
+  doc.rect(0, 81, 54, 5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(5);
+  doc.text('Crachá digital — Rádio Nordeste FM 104,9', 27, 84.3, { align: 'center' });
+  if (compartilhar) {
+    const arquivo = new File([doc.output('blob')], `cracha-${dados.codigo}.pdf`, { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare?.({ files: [arquivo] })) {
+      await navigator.share({ files: [arquivo], title: 'Meu crachá — Rádio Nordeste FM 104,9' });
+      return;
+    }
+    doc.save(`cracha-${dados.codigo}.pdf`);
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Meu crachá digital — Rádio Nordeste FM 104,9: ${dados.nome}, ${dados.cargo}, código ${dados.codigo}. O PDF foi baixado neste aparelho.`)}`, '_blank');
+    return;
+  }
+  doc.save(`cracha-${dados.codigo}.pdf`);
+}
+
 /* ------------------------------ Carnê em PDF ----------------------------- */
 
 export interface ParcelaCarnePdf {
