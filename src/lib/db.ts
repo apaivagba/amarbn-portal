@@ -1713,7 +1713,7 @@ export async function listNoticias(soAtivas = false): Promise<Noticia[]> {
     .select('*')
     .order('data_publicacao', { ascending: false })
     .order('created_at', { ascending: false })
-    .limit(10);
+    .limit(50);
   if (soAtivas) q = q.eq('ativo', true);
   const { data, error } = await q;
   if (error) throw error;
