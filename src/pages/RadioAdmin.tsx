@@ -1134,10 +1134,11 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 }
 
 /* ------------------------- Prestação de contas ----------------------- */
-/* Mensal ou ANUAL (pedido de Alex, 14/12/2026). Detalhada: lançamentos
- * do período + lista de apresentadores adimplentes x inadimplentes da
- * doação voluntária (prévia e folha A4 anexa ao PDF). Global/simplificada:
- * só valores cheios (no ano, mês a mês + total), SEM lista. */
+/* Igual à da AMARBN (correção de Alex, 14/12/2026): GLOBAL é a que vai
+ * para a associação — entradas - saídas = saldo, mês a mês, 1º semestre,
+ * 2º semestre ou ano todo, só valores cheios, SEM lista. DETALHADA é só
+ * acompanhamento interno — lançamentos (mensal ou anual) + lista de
+ * apresentadores adimplentes x inadimplentes em folha A4 anexa. */
 
 interface ItemListaApresentadores {
   nome: string;
@@ -1199,10 +1200,11 @@ const MESES_PRESTACAO_RADIO = [
 ];
 
 function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
-  const [periodoTipo, setPeriodoTipo] = useState<'mes' | 'ano'>('mes');
+  const [periodoGlobal, setPeriodoGlobal] = useState<'sem1' | 'sem2' | 'ano'>('sem1');
+  const [periodoDetalhado, setPeriodoDetalhado] = useState<'mes' | 'ano'>('mes');
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
   const [ano, setAno] = useState(new Date().getFullYear());
-  const [detalhado, setDetalhado] = useState(true);
+  const [detalhado, setDetalhado] = useState(false);
   const [lancamentos, setLancamentos] = useState<RadioLancamento[]>([]);
   const [saldoInicial, setSaldoInicial] = useState(0);
   const [listaApresentadores, setListaApresentadores] = useState<DadosListaApresentadores | null>(null);
@@ -1211,21 +1213,34 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
   const [previa, setPrevia] = useState(false);
   const [gerando, setGerando] = useState(false);
 
-  const anual = periodoTipo === 'ano';
-  const periodoRotulo = anual ? `ano de ${ano} (janeiro a dezembro)` : competenciaLabel(mes);
+  const anual = detalhado ? periodoDetalhado === 'ano' : periodoGlobal === 'ano';
+  const mesesDoPeriodo = !detalhado && periodoGlobal === 'sem1'
+    ? [0, 1, 2, 3, 4, 5]
+    : !detalhado && periodoGlobal === 'sem2'
+      ? [6, 7, 8, 9, 10, 11]
+      : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const periodoRotulo = detalhado
+    ? (anual ? `ano de ${ano} (janeiro a dezembro)` : competenciaLabel(mes))
+    : periodoGlobal === 'sem1'
+      ? `1º semestre de ${ano} (janeiro a junho)`
+      : periodoGlobal === 'sem2'
+        ? `2º semestre de ${ano} (julho a dezembro)`
+        : `ano de ${ano} (janeiro a dezembro)`;
+  const rotuloTotal = anual ? 'TOTAL DO ANO' : 'TOTAL DO SEMESTRE';
 
   async function carregar() {
     setCarregando(true);
     try {
-      const [lista, inicial] = anual
+      const chavesPeriodo = new Set(mesesDoPeriodo.map((i) => `${ano}-${String(i + 1).padStart(2, '0')}`));
+      const [lista, inicial] = detalhado && !anual
         ? await Promise.all([
-          listRadioFinanceiro({}).then((todos) =>
-            todos.filter((l) => String(l.data).slice(0, 4) === String(ano))),
-          saldoInicialRadio(`${ano}-01-01`),
-        ])
-        : await Promise.all([
           listRadioFinanceiro({ mes }),
           saldoInicialRadio(`${mes}-01`),
+        ])
+        : await Promise.all([
+          listRadioFinanceiro({}).then((todos) =>
+            todos.filter((l) => chavesPeriodo.has(String(l.data).slice(0, 7)))),
+          saldoInicialRadio(`${ano}-${String(mesesDoPeriodo[0] + 1).padStart(2, '0')}-01`),
         ]);
       setLancamentos([...lista].sort((a, b) => a.data.localeCompare(b.data)));
       setSaldoInicial(inicial);
@@ -1247,29 +1262,31 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
       aoErro(e instanceof Error ? e.message : 'Erro ao gerar a prestação de contas.');
     } finally { setCarregando(false); }
   }
-  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [periodoTipo, mes, ano, detalhado]);
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [periodoGlobal, periodoDetalhado, mes, ano, detalhado]);
 
   const entradas = lancamentos.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
   const saidas = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
   const saldoFinal = saldoInicial + entradas - saidas;
 
-  /** Global anual: valores cheios mês a mês. */
-  const mesesAno = useMemo(() => MESES_PRESTACAO_RADIO.map((nomeMes, i) => {
+  /** Global: valores cheios mês a mês do semestre/ano escolhido. */
+  const mesesPeriodo = useMemo(() => mesesDoPeriodo.map((i) => {
+    const nomeMes = MESES_PRESTACAO_RADIO[i];
     const chave = `${ano}-${String(i + 1).padStart(2, '0')}`;
     const doMes = lancamentos.filter((l) => String(l.data).slice(0, 7) === chave);
     const entradasMes = doMes.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
     const saidasMes = doMes.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
     return { chave, rotulo: `${nomeMes}/${ano}`, entradas: entradasMes, saidas: saidasMes, saldo: entradasMes - saidasMes };
-  }), [ano, lancamentos]);
+  }), [ano, lancamentos, periodoGlobal]);
 
   async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
     const blob = await gerarPrestacaoContasPdf({
       mesRotulo: competenciaLabel(mes),
       periodoRotulo,
-      tipoPeriodo: anual ? 'anual' : 'mensal',
+      tipoPeriodo: detalhado ? (anual ? 'anual' : 'mensal') : (anual ? 'anual' : 'semestral'),
+      rotuloTotal,
       detalhado, saldoInicial, entradas, saidas, saldoFinal,
       lancamentos,
-      meses: anual && !detalhado ? mesesAno : undefined,
+      meses: !detalhado ? mesesPeriodo : undefined,
       listaApresentadores: detalhado && listaApresentadores ? {
         emitidoEm: listaApresentadores.emitidoEm,
         adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo })),
@@ -1282,7 +1299,9 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     });
     return {
       blob,
-      nome: `prestacao-de-contas-${detalhado ? 'detalhada' : 'global'}-${anual ? `anual-${ano}` : mes}.pdf`,
+      nome: detalhado
+        ? `prestacao-de-contas-detalhada-${anual ? `anual-${ano}` : mes}.pdf`
+        : `prestacao-de-contas-global-${periodoGlobal === 'ano' ? `anual-${ano}` : `${ano}-${periodoGlobal === 'sem1' ? '1' : '2'}semestre`}.pdf`,
     };
   }
 
@@ -1304,7 +1323,7 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     try {
       const { blob, nome } = await gerarPdf();
       const arquivo = new File([blob], nome, { type: 'application/pdf' });
-      const texto = `Prestação de contas ${detalhado ? 'detalhada' : '(valores globais)'} da Rádio Nordeste FM 104,9 — ${periodoRotulo}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(saldoFinal)}.${detalhado && listaApresentadores ? ` Em anexo, apresentadores: ${listaApresentadores.adimplentes.length} adimplentes e ${listaApresentadores.inadimplentes.length} inadimplentes.` : ''}`;
+      const texto = `Prestação de contas ${detalhado ? 'detalhada (acompanhamento interno)' : 'global (valores globais)'} da Rádio Nordeste FM 104,9 — ${periodoRotulo}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(detalhado ? saldoFinal : entradas - saidas)}.${detalhado && listaApresentadores ? ` Em anexo, apresentadores: ${listaApresentadores.adimplentes.length} adimplentes e ${listaApresentadores.inadimplentes.length} inadimplentes.` : ''}`;
       if (navigator.canShare?.({ files: [arquivo] })) {
         await navigator.share({ files: [arquivo], title: 'Prestação de contas — Rádio Nordeste FM', text: texto });
       } else {
@@ -1342,13 +1361,13 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
       <table className="tabela">
         <thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead>
         <tbody>
-          {mesesAno.map((m) => (
+          {mesesPeriodo.map((m) => (
             <tr key={m.chave}>
               <td>{m.rotulo}</td><td>{brl(m.entradas)}</td><td>{brl(m.saidas)}</td><td>{brl(m.saldo)}</td>
             </tr>
           ))}
           <tr>
-            <td><b>TOTAL DO ANO</b></td>
+            <td><b>{rotuloTotal}</b></td>
             <td><b>{brl(entradas)}</b></td>
             <td><b>{brl(saidas)}</b></td>
             <td><b>{brl(entradas - saidas)}</b></td>
@@ -1362,35 +1381,52 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     <div className="grade">
       <Cartao titulo="Emitir prestação de contas — Rádio Nordeste FM 104,9">
         <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
-          Mensal ou anual. A <b>detalhada</b> traz os lançamentos do período e, junto, a
-          lista de apresentadores adimplentes e inadimplentes da doação voluntária. A{' '}
-          <b>global</b> traz só os valores cheios{anual ? ', mês a mês e o total do ano' : ''}.
+          A <b>global</b> é a prestação para levar à associação: entradas - saídas = saldo,
+          mês a mês, no 1º semestre, 2º semestre ou ano todo, só valores cheios. A{' '}
+          <b>detalhada</b> é só para acompanhamento interno: lançamentos do mês ou do ano e,
+          junto, a lista de apresentadores adimplentes e inadimplentes da doação voluntária.
         </p>
         <div className="form-linha">
-          <SelectCampo rotulo="Período" value={periodoTipo} onChange={(e) => setPeriodoTipo(e.target.value as 'mes' | 'ano')}>
-            <option value="mes">Mês</option>
-            <option value="ano">Ano todo</option>
+          <SelectCampo rotulo="Tipo de relatório" value={detalhado ? 'detalhado' : 'global'} onChange={(e) => setDetalhado(e.target.value === 'detalhado')}>
+            <option value="global">Global — para levar à associação</option>
+            <option value="detalhado">Detalhada — acompanhamento interno</option>
           </SelectCampo>
-          {anual ? (
+          {detalhado ? (
+            <SelectCampo rotulo="Período" value={periodoDetalhado} onChange={(e) => setPeriodoDetalhado(e.target.value as 'mes' | 'ano')}>
+              <option value="mes">Mês</option>
+              <option value="ano">Ano todo</option>
+            </SelectCampo>
+          ) : (
+            <SelectCampo rotulo="Período" value={periodoGlobal} onChange={(e) => setPeriodoGlobal(e.target.value as 'sem1' | 'sem2' | 'ano')}>
+              <option value="sem1">1º semestre (janeiro a junho)</option>
+              <option value="sem2">2º semestre (julho a dezembro)</option>
+              <option value="ano">Ano todo (janeiro a dezembro)</option>
+            </SelectCampo>
+          )}
+          {detalhado && !anual ? (
+            <Campo name="mes" type="month" rotulo="Mês de referência" value={mes} onChange={(e) => setMes(e.target.value)} />
+          ) : (
             <Campo rotulo="Ano" type="number" min={2020} max={2100} value={ano}
               onChange={(e) => setAno(Number(e.target.value) || new Date().getFullYear())} />
-          ) : (
-            <Campo name="mes" type="month" rotulo="Mês de referência" value={mes} onChange={(e) => setMes(e.target.value)} />
           )}
-          <SelectCampo rotulo="Tipo de relatório" value={detalhado ? 'detalhado' : 'global'} onChange={(e) => setDetalhado(e.target.value === 'detalhado')}>
-            <option value="detalhado">Detalhado (lançamentos + lista de apresentadores)</option>
-            <option value="global">{anual ? 'Valor global anual (só valores cheios)' : 'Valor global mensal (entradas - saídas = saldo)'}</option>
-          </SelectCampo>
         </div>
         {carregando ? <p>Carregando…</p> : (
           <>
-            <div className="grade grade-4">
-              <div className="cartao indicador"><div className="valor">{brl(saldoInicial)}</div><div className="rotulo">Saldo inicial</div></div>
-              <div className="cartao indicador destaque"><div className="valor">{brl(entradas)}</div><div className="rotulo">{anual ? 'Entradas no ano' : 'Entradas no mês'}</div></div>
-              <div className="cartao indicador erro"><div className="valor">{brl(saidas)}</div><div className="rotulo">{anual ? 'Saídas no ano' : 'Saídas no mês'}</div></div>
-              <div className="cartao indicador"><div className="valor">{brl(saldoFinal)}</div><div className="rotulo">Saldo final</div></div>
-            </div>
-            {anual && !detalhado && tabelaMeses}
+            {detalhado ? (
+              <div className="grade grade-4">
+                <div className="cartao indicador"><div className="valor">{brl(saldoInicial)}</div><div className="rotulo">Saldo inicial</div></div>
+                <div className="cartao indicador destaque"><div className="valor">{brl(entradas)}</div><div className="rotulo">{anual ? 'Entradas no ano' : 'Entradas no mês'}</div></div>
+                <div className="cartao indicador erro"><div className="valor">{brl(saidas)}</div><div className="rotulo">{anual ? 'Saídas no ano' : 'Saídas no mês'}</div></div>
+                <div className="cartao indicador"><div className="valor">{brl(saldoFinal)}</div><div className="rotulo">Saldo final</div></div>
+              </div>
+            ) : (
+              <div className="grade grade-3">
+                <div className="cartao indicador destaque"><div className="valor">{brl(entradas)}</div><div className="rotulo">Entradas no período</div></div>
+                <div className="cartao indicador erro"><div className="valor">{brl(saidas)}</div><div className="rotulo">Saídas no período</div></div>
+                <div className="cartao indicador"><div className="valor">{brl(entradas - saidas)}</div><div className="rotulo">Saldo (entradas - saídas)</div></div>
+              </div>
+            )}
+            {!detalhado && tabelaMeses}
             {detalhado && listaApresentadores && (
               <p style={{ fontSize: '0.9rem', margin: '10px 0 0' }}>
                 Apresentadores: ✅ <b>{listaApresentadores.adimplentes.length} adimplentes</b> • ⚠️{' '}
@@ -1411,8 +1447,8 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
             <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             <h3 style={{ margin: '8px 0 2px' }}>
               {detalhado
-                ? `Prestação de Contas ${anual ? 'Anual ' : ''}Detalhada`
-                : `Prestação de Contas ${anual ? 'Anual ' : ''}— Valores Globais`}
+                ? `Prestação de Contas ${anual ? 'Anual ' : ''}Detalhada — acompanhamento interno`
+                : `Prestação de Contas ${anual ? 'Anual' : 'Semestral'} — Valores Globais`}
             </h3>
             <p style={{ margin: 0 }}>Rádio Nordeste FM 104,9 • {periodoRotulo}</p>
           </div>
@@ -1435,20 +1471,14 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
               </div>
             )
           )}
-          {anual && !detalhado ? tabelaMeses : (
+          {!detalhado ? tabelaMeses : (
             <div className="tabela-wrap" style={{ marginTop: 12 }}>
               <table className="tabela">
                 <tbody>
-                  {detalhado ? (<>
-                    <tr><td>{anual ? 'Saldo inicial do ano' : 'Saldo inicial do mês'}</td><td>{brl(saldoInicial)}</td></tr>
-                    <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
-                    <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
-                    <tr><td><b>{anual ? 'Saldo final do ano' : 'Saldo final do mês'}</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
-                  </>) : (<>
-                    <tr><td>Entradas</td><td>{brl(entradas)}</td></tr>
-                    <tr><td>Saídas</td><td>{brl(saidas)}</td></tr>
-                    <tr><td><b>Saldo (entradas - saídas)</b></td><td><b>{brl(entradas - saidas)}</b></td></tr>
-                  </>)}
+                  <tr><td>{anual ? 'Saldo inicial do ano' : 'Saldo inicial do mês'}</td><td>{brl(saldoInicial)}</td></tr>
+                  <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
+                  <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
+                  <tr><td><b>{anual ? 'Saldo final do ano' : 'Saldo final do mês'}</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
                 </tbody>
               </table>
             </div>
