@@ -31,6 +31,7 @@ export default function RadioArea() {
   const [okMsg, setOkMsg] = useState('');
   const [confirmacoes, setConfirmacoes] = useState<ConfirmacaoPagamento[]>([]);
   const [remuneracoes, setRemuneracoes] = useState<RemuneracaoOperador[]>([]);
+  const [contribuicaoParaPagar, setContribuicaoParaPagar] = useState('');
 
   const colaboradorId = sessao?.colaboradorId ?? '';
 
@@ -285,7 +286,7 @@ export default function RadioArea() {
           {!ehOperador && (
           <>
           <Cartao
-            titulo="Meu carnê — Rádio Nordeste FM 104,9"
+            titulo="Minhas contribuições — Rádio Nordeste FM 104,9"
             acao={
               <Botao
                 variante="secundario"
@@ -302,18 +303,21 @@ export default function RadioArea() {
               <b>Programa:</b> {colaborador.programa?.nome ?? '—'} •{' '}
               <b>Vencimento:</b> dia {colaborador.dia_vencimento}
             </p>
+            <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+              Todos os meses de contribuição (doação voluntária à AMARBN). Toque em <b>Pagar</b> no
+              mês pendente para ir direto ao Pix daquela competência; depois de pagar, confirme no
+              botão "Já fiz o Pix — confirmar pagamento" para a diretoria verificar o recebimento.
+            </p>
             {mensalidades.length === 0 ? (
-              <p>Nenhuma doação voluntária gerada ainda. A diretoria gera o carnê do ano com o valor mensal informado.</p>
-            ) : pendentesCarne.length === 0 ? (
-              <p>Todas as doações voluntárias já foram registradas. Os recibos ficam logo abaixo.</p>
+              <p>Nenhuma contribuição gerada ainda. A diretoria gera o carnê do ano com o valor mensal informado.</p>
             ) : (
               <div className="tabela-wrap">
                 <table className="tabela">
                   <thead>
-                    <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>
+                    <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr>
                   </thead>
                   <tbody>
-                    {pendentesCarne.map((m) => (
+                    {mensalidades.map((m) => (
                       <tr key={m.id}>
                         <td>{competenciaLabel(m.competencia)}</td>
                         <td>{formatarData(m.vencimento)}</td>
@@ -329,6 +333,22 @@ export default function RadioArea() {
                           <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>
                             {rotuloStatusConfirmacao(confirmacaoPorMensalidade(confirmacoes)[m.id], m.situacao === 'pago')}
                           </div>
+                        </td>
+                        <td>
+                          {m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status !== 'aguardando' && (
+                            <button
+                              className="btn btn-primario"
+                              onClick={() => {
+                                setContribuicaoParaPagar(m.id);
+                                document.getElementById('doacao-pix-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                            >
+                              Pagar
+                            </button>
+                          )}
+                          {m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status === 'aguardando' && (
+                            <span className="etiqueta etiqueta-pendente">aguardando confirmação da diretoria</span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -386,13 +406,16 @@ export default function RadioArea() {
           </>
           )}
           {!ehOperador && (
-            <PagarRadioPix
-              pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
-              colaborador={colaborador}
-              config={config}
-              confirmacoes={confirmacaoPorMensalidade(confirmacoes)}
-              aoConfirmar={carregar}
-            />
+            <div id="doacao-pix-radio" style={{ scrollMarginTop: 12 }}>
+              <PagarRadioPix
+                pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
+                colaborador={colaborador}
+                config={config}
+                confirmacoes={confirmacaoPorMensalidade(confirmacoes)}
+                aoConfirmar={carregar}
+                selecionadaInicial={contribuicaoParaPagar}
+              />
+            </div>
           )}
 
           {!ehOperador && (mensalidades.some((m) => m.situacao === 'pago') || confirmacoes.some((c) => c.status !== 'confirmado')) && (
@@ -622,15 +645,19 @@ function CrachaColaborador({
 /** Doação voluntária via Pix do apresentador, com a chave Pix própria da
  * rádio (radio_pix_*). Espelha o pagamento do associado. */
 function PagarRadioPix({
-  pendentes, colaborador, config, confirmacoes, aoConfirmar,
+  pendentes, colaborador, config, confirmacoes, aoConfirmar, selecionadaInicial,
 }: {
   pendentes: RadioMensalidade[];
   colaborador: RadioColaborador;
   config: Record<string, string>;
   confirmacoes: Record<string, ConfirmacaoPagamento>;
   aoConfirmar: () => Promise<void>;
+  selecionadaInicial?: string;
 }) {
-  const [selecionada, setSelecionada] = useState<string>(pendentes[0]?.id ?? '');
+  const [selecionada, setSelecionada] = useState<string>(selecionadaInicial || pendentes[0]?.id || '');
+  useEffect(() => {
+    if (selecionadaInicial) setSelecionada(selecionadaInicial);
+  }, [selecionadaInicial]);
   const [payload, setPayload] = useState('');
   const [qr, setQr] = useState('');
   const [copiado, setCopiado] = useState(false);
@@ -695,7 +722,7 @@ function PagarRadioPix({
   return (
     <Cartao titulo="Doação voluntária via Pix">
       <SelectCampo
-        rotulo="Escolha a competência da doação"
+        rotulo="Escolha a contribuição (competência da doação)"
         value={selecionada}
         onChange={(e) => setSelecionada(e.target.value)}
       >
@@ -746,6 +773,7 @@ function PagarRadioPix({
               <div className="acoes">
                 <Botao
                   variante="secundario"
+                  style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
                     if (!window.confirm(`Você já fez o Pix da doação voluntária de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;

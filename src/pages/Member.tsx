@@ -26,7 +26,7 @@ type Aba =
 const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
   { id: 'cadastro', rotulo: 'Meu cadastro' },
-  { id: 'mensalidades', rotulo: 'Minhas mensalidades' },
+  { id: 'mensalidades', rotulo: 'Minhas contribuições' },
   { id: 'carne', rotulo: 'Meu carnê' },
   { id: 'pagar', rotulo: 'Pagar contribuição' },
   { id: 'recibos', rotulo: 'Meus recibos' },
@@ -47,6 +47,7 @@ export default function MemberArea() {
   const [carteirinha, setCarteirinha] = useState<Carteirinha | null>(null);
   const [config, setConfig] = useState<Record<string, string>>({});
   const [confirmacoes, setConfirmacoes] = useState<ConfirmacaoPagamento[]>([]);
+  const [contribuicaoParaPagar, setContribuicaoParaPagar] = useState('');
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
 
@@ -169,8 +170,8 @@ export default function MemberArea() {
               <div>
                 <p><b>Matrícula:</b> {associado.matricula}</p>
                 <p><b>Situação cadastral:</b> <span className={`etiqueta etiqueta-${situacaoEfetiva}`}>{situacaoEfetiva}</span>{inativoPorContribuicao ? ' (2+ contribuições vencidas em aberto)' : ''}</p>
-                <p><b>Situação financeira:</b> {pendentes.length === 0 ? 'em dia' : `${pendentes.length} mensalidade(s) pendente(s)`}</p>
-                <p><b>Valor da mensalidade:</b> {brl(associado.valor_mensalidade)}</p>
+                <p><b>Situação financeira:</b> {pendentes.length === 0 ? 'em dia' : `${pendentes.length} contribuição(ões) pendente(s)`}</p>
+                <p><b>Valor da contribuição:</b> {brl(associado.valor_mensalidade)}</p>
                 <p><b>Próximo vencimento:</b> {proximoVencimento ? `${competenciaLabel(proximoVencimento.competencia)} — ${formatarData(proximoVencimento.vencimento)}` : 'nenhum pendente'}</p>
                 <p><b>Último pagamento:</b> {ultimoPagamento ? `${brl(ultimoPagamento.valor)} em ${formatarDataHora(ultimoPagamento.data_pagamento)}` : 'nenhum registrado'}</p>
               </div>
@@ -189,8 +190,17 @@ export default function MemberArea() {
       )}
 
       {aba === 'mensalidades' && (
-        <Cartao titulo="Minhas mensalidades">
-          <TabelaMensalidades lista={mensalidades} confirmacoes={confirmacaoPorMensalidade(confirmacoes)} />
+        <Cartao titulo="Minhas contribuições">
+          <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+            Todos os meses de contribuição. Toque em <b>Pagar</b> no mês pendente para ir
+            direto ao Pix daquela competência; depois de pagar, confirme no botão
+            "Já fiz o Pix — confirmar pagamento" para a diretoria verificar o recebimento.
+          </p>
+          <TabelaMensalidades
+            lista={mensalidades}
+            confirmacoes={confirmacaoPorMensalidade(confirmacoes)}
+            onPagar={(m) => { setContribuicaoParaPagar(m.id); setAba('pagar'); window.scrollTo({ top: 0 }); }}
+          />
         </Cartao>
       )}
 
@@ -205,6 +215,7 @@ export default function MemberArea() {
           config={config}
           confirmacoes={confirmacaoPorMensalidade(confirmacoes)}
           aoConfirmar={carregar}
+          selecionadaInicial={contribuicaoParaPagar}
         />
       )}
 
@@ -389,7 +400,7 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
     ['CEP', associado.cep ?? '—'],
     ['Data de filiação', formatarData(associado.data_filiacao)],
     ['Categoria', associado.categoria ?? '—'],
-    ['Valor da mensalidade', brl(associado.valor_mensalidade)],
+    ['Valor da contribuição', brl(associado.valor_mensalidade)],
     ['Dia de vencimento', String(associado.dia_vencimento)],
     ['Situação', associado.situacao],
   ];
@@ -412,13 +423,13 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
   );
 }
 
-export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado, confirmacoes }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean; confirmacoes?: Record<string, ConfirmacaoPagamento> }) {
-  if (lista.length === 0) return <p>Nenhuma mensalidade gerada ainda.</p>;
+export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado, confirmacoes, onPagar }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean; confirmacoes?: Record<string, ConfirmacaoPagamento>; onPagar?: (m: Mensalidade) => void }) {
+  if (lista.length === 0) return <p>Nenhuma contribuição gerada ainda.</p>;
   return (
     <div className="tabela-wrap">
       <table className="tabela">
         <thead>
-          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{(onExcluir || onEditar) && <th></th>}</tr>
+          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{(onExcluir || onEditar || onPagar) && <th></th>}</tr>
         </thead>
         <tbody>
           {lista.map((m) => (
@@ -435,8 +446,14 @@ export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociad
                   </div>
                 )}
               </td>
-              {(onExcluir || onEditar) && (
+              {(onExcluir || onEditar || onPagar) && (
                 <td>
+                  {onPagar && m.situacao !== 'pago' && confirmacoes?.[m.id]?.status !== 'aguardando' && (
+                    <button className="btn btn-primario" onClick={() => onPagar(m)}>Pagar</button>
+                  )}
+                  {onPagar && m.situacao !== 'pago' && confirmacoes?.[m.id]?.status === 'aguardando' && (
+                    <span className="etiqueta etiqueta-pendente">aguardando confirmação da diretoria</span>
+                  )}
                   {onEditar && <button className="btn btn-fantasma-escuro" onClick={() => onEditar(m)}>Editar</button>}{' '}
                   {onExcluir && <button className="btn btn-perigo" onClick={() => onExcluir(m)}>Excluir</button>}
                 </td>
@@ -450,15 +467,19 @@ export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociad
 }
 
 function PagarContribuicao({
-  pendentes, associado, config, confirmacoes, aoConfirmar,
+  pendentes, associado, config, confirmacoes, aoConfirmar, selecionadaInicial,
 }: {
   pendentes: Mensalidade[];
   associado: Associado;
   config: Record<string, string>;
   confirmacoes: Record<string, ConfirmacaoPagamento>;
   aoConfirmar: () => Promise<void>;
+  selecionadaInicial?: string;
 }) {
-  const [selecionada, setSelecionada] = useState<string>(pendentes[0]?.id ?? '');
+  const [selecionada, setSelecionada] = useState<string>(selecionadaInicial || pendentes[0]?.id || '');
+  useEffect(() => {
+    if (selecionadaInicial) setSelecionada(selecionadaInicial);
+  }, [selecionadaInicial]);
   const [payload, setPayload] = useState('');
   const [qr, setQr] = useState('');
   const [copiado, setCopiado] = useState(false);
@@ -491,7 +512,7 @@ function PagarContribuicao({
   if (pendentes.length === 0) {
     return (
       <Cartao titulo="Pagar contribuição">
-        <p>Você está em dia. Nenhuma mensalidade pendente no momento.</p>
+        <p>Você está em dia. Nenhuma contribuição pendente no momento.</p>
       </Cartao>
     );
   }
@@ -507,7 +528,7 @@ function PagarContribuicao({
   return (
     <Cartao titulo="Pagar contribuição via Pix">
       <SelectCampo
-        rotulo="Escolha a mensalidade"
+        rotulo="Escolha a contribuição"
         value={selecionada}
         onChange={(e) => setSelecionada(e.target.value)}
       >
@@ -558,6 +579,7 @@ function PagarContribuicao({
               <div className="acoes">
                 <Botao
                   variante="secundario"
+                  style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
                     if (!window.confirm(`Você já fez o Pix de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
@@ -698,9 +720,9 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
           ))}
         </SelectCampo>
         {doAno.length === 0 ? (
-          <p>Nenhuma mensalidade gerada ainda. A administração gera as mensalidades.</p>
+          <p>Nenhuma contribuição gerada ainda. A administração gera as contribuições.</p>
         ) : pendentes.length === 0 ? (
-          <p>Todas as mensalidades deste ano já foram pagas.</p>
+          <p>Todas as contribuições deste ano já foram pagas.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
