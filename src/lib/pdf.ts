@@ -618,6 +618,7 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   endereco?: string;
   telefone?: string;
   dataInicio?: string | null;
+  cargaHoraria?: string;
   dataEmissao: string;
 }): Promise<void> {
   const doc = new jsPDF();
@@ -635,7 +636,7 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   );
   y = paragrafo(
     doc,
-    `A Rádio Nordeste FM 104,9, com endereço na Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB, telefone (83) 93300-5455, e-mail nordestefmgba1@gmail.com, DECLARA, para os devidos fins, que ${dados.nome}, CPF ${cpf}${dados.rg ? `, RG ${dados.rg}` : ''}${dados.endereco ? `, residente e domiciliado(a) em ${dados.endereco}` : ''}${dados.telefone ? `, telefone ${dados.telefone}` : ''}, código de colaborador ${dados.codigo}, atua nesta emissora${dados.programa ? ` no programa "${dados.programa}"` : ''}, na função de ${dados.cargo}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}, exercendo a seguinte atividade: ${dados.descricao}.`,
+    `A Rádio Nordeste FM 104,9, com endereço na Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB, telefone (83) 93300-5455, e-mail nordestefmgba1@gmail.com, DECLARA, para os devidos fins, que ${dados.nome}, CPF ${cpf}${dados.rg ? `, RG ${dados.rg}` : ''}${dados.endereco ? `, residente e domiciliado(a) em ${dados.endereco}` : ''}${dados.telefone ? `, telefone ${dados.telefone}` : ''}, código de colaborador ${dados.codigo}, atua nesta emissora${dados.programa ? ` no programa "${dados.programa}"` : ''}, na função de ${dados.cargo}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)} (data de início)` : ''}${dados.cargaHoraria ? `, com carga horária de ${dados.cargaHoraria} horas semanais` : ''}, exercendo a seguinte atividade: ${dados.descricao}.`,
     y,
   );
   y = paragrafo(doc, 'Por ser verdade, firmamos a presente declaração.', y);
