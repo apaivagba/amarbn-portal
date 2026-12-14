@@ -214,8 +214,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 Nenhum programa cadastrado ainda — você pode informar o seu programa depois, com a diretoria.
               </p>
             )}
-            <SelectCampo name="cargo" rotulo="Categoria / cargo" defaultValue="Locutor / Apresentador / Repórter">
-              <option value="Locutor / Apresentador / Repórter">Locutor / Apresentador / Repórter</option>
+            <SelectCampo name="cargo" rotulo="Categoria / cargo" defaultValue="Apresentador / Repórter / Comentarista">
+              <option value="Apresentador / Repórter / Comentarista">Apresentador / Repórter / Comentarista</option>
               <option value="Operador de Áudio">Operador de Áudio (sem custo)</option>
               <option value="Diretor">Diretor</option>
             </SelectCampo>

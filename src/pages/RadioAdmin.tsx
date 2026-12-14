@@ -509,7 +509,7 @@ function FormularioColaborador({
         id: c?.id,
         codigo: c?.codigo,
         nome: String(fd.get('nome')),
-        cargo: String(fd.get('cargo') || 'Locutor / Apresentador / Repórter'),
+        cargo: String(fd.get('cargo') || 'Apresentador / Repórter / Comentarista'),
         foto_url: fotoUrl || null,
         cpf: String(fd.get('cpf') || '') || null,
         telefone: String(fd.get('telefone') || ''),
@@ -534,8 +534,8 @@ function FormularioColaborador({
     <form onSubmit={enviar}>
       <div className="form-linha">
         <Campo name="nome" required rotulo="Nome completo" defaultValue={c?.nome ?? ''} />
-        <SelectCampo name="cargo" rotulo="Categoria / cargo (aparece no crachá)" defaultValue={c?.cargo ?? 'Locutor / Apresentador / Repórter'}>
-          <option value="Locutor / Apresentador / Repórter">Locutor / Apresentador / Repórter</option>
+        <SelectCampo name="cargo" rotulo="Categoria / cargo (aparece no crachá)" defaultValue={c?.cargo ?? 'Apresentador / Repórter / Comentarista'}>
+          <option value="Apresentador / Repórter / Comentarista">Apresentador / Repórter / Comentarista</option>
           <option value="Operador de Áudio">Operador de Áudio</option>
           <option value="Diretor">Diretor</option>
         </SelectCampo>
@@ -1221,7 +1221,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
   const [atividades, setAtividades] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [cargaHoraria, setCargaHoraria] = useState('');
-  const [funcao, setFuncao] = useState('Locutor / Apresentador / Repórter');
+  const [funcao, setFuncao] = useState('Apresentador / Repórter / Comentarista');
   const [dataEmissao, setDataEmissao] = useState(new Date().toISOString().slice(0, 10));
 
   useEffect(() => {
@@ -1239,7 +1239,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
       setDataInicio(c.data_inicio ?? new Date().toISOString().slice(0, 10));
       setAtividades('');
       setCargaHoraria('');
-      setFuncao(/operador/i.test(c.cargo ?? '') ? 'Operador de Áudio' : 'Locutor / Apresentador / Repórter');
+      setFuncao(/operador/i.test(c.cargo ?? '') ? 'Operador de Áudio' : 'Apresentador / Repórter / Comentarista');
     }
   }
 
@@ -1305,7 +1305,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
               <Aviso tipo="erro" texto="Este colaborador não está ativo. A declaração só pode ser gerada para colaboradores ativos." />
             )}
             <SelectCampo rotulo="Função na declaração" value={funcao} onChange={(e) => setFuncao(e.target.value)}>
-              <option value="Locutor / Apresentador / Repórter">Locutor / Apresentador / Repórter</option>
+              <option value="Apresentador / Repórter / Comentarista">Apresentador / Repórter / Comentarista</option>
               <option value="Operador de Áudio">Operador de Áudio</option>
             </SelectCampo>
             <div className="form-linha">
