@@ -275,7 +275,7 @@ export default function MemberArea() {
                       <td>{brl(r.valor)}</td>
                       <td>{formatarData(r.data_pagamento)}</td>
                       <td>
-                        <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboPdf(r, associado)}>
+                        <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboPdf(r, associado, { chaveArquivo: `recibo-associado-${r.id}`, pessoaId: associado.id })}>
                           Baixar PDF
                         </button>
                       </td>

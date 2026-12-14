@@ -19,13 +19,14 @@ import {
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarContratoVoluntarioPdf, gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf, gerarReciboDoacaoVoluntariaPdf, gerarReciboRemuneracaoOperadorPdf } from '../lib/pdf';
+import { gerarContratoVoluntarioPdf, gerarDeclaracaoVoluntarioPdf, gerarListaApresentadoresRadioPdf, gerarPrestacaoContasPdf, gerarReciboDoacaoVoluntariaPdf, gerarReciboRemuneracaoOperadorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
-import { podeVerFinanceiroRadio, podeVerApoiadores, podeGerenciarEnquetes } from '../lib/permissoes';
+import { podeVerFinanceiroRadio, podeVerApoiadores, podeGerenciarEnquetes, podeVerArquivoDocumentos } from '../lib/permissoes';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
+import { ArquivoDocumentos } from '../components/arquivo';
 
-type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'apoiadores' | 'enquetes';
+type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'programas', rotulo: 'Programas' },
@@ -35,6 +36,7 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'remuneracoes', rotulo: 'Remunerações (operadores)' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'declaracoes', rotulo: 'Declarações' },
+  { id: 'arquivo', rotulo: '🗂️ Arquivo de documentos' },
   { id: 'apoiadores', rotulo: 'Apoiadores culturais' },
   { id: 'enquetes', rotulo: '🗳️ Enquetes' },
 ];
@@ -48,6 +50,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
     if (s.id === 'apoiadores') return podeVerApoiadores(nivel);
     if (nivel === 'apoiadores_radio') return false;
     if (s.id === 'enquetes') return podeGerenciarEnquetes(nivel, 'radio');
+    if (s.id === 'arquivo') return podeVerArquivoDocumentos(nivel, 'radio');
     if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes', 'remuneracoes'].includes(s.id);
     if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao' || s.id === 'remuneracoes') return podeVerFinanceiroRadio(nivel);
     return false;
@@ -96,6 +99,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
       {subPermitida && sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
 
       {subPermitida && sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'arquivo' && <ArquivoDocumentos origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'apoiadores' && <ApoiadoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'enquetes' && <EnquetesAdmin origem="radio" nomeDiretor={sessao?.nome ?? 'Diretoria da Rádio'} aoAvisar={aoAvisar} aoErro={aoErro} />}
     </div>
@@ -1244,19 +1248,16 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
         ]);
       setLancamentos([...lista].sort((a, b) => a.data.localeCompare(b.data)));
       setSaldoInicial(inicial);
-      // A lista de apresentadores só existe na DETALHADA; na global nem
-      // é buscada (só valores cheios, como Alex pediu).
-      if (detalhado) {
-        try {
-          setListaApresentadores(await montarListaApresentadores());
-          setErroLista('');
-        } catch (e) {
-          setListaApresentadores(null);
-          setErroLista(e instanceof Error ? e.message : 'Não foi possível montar a lista de apresentadores.');
-        }
-      } else {
-        setListaApresentadores(null);
+      // A lista de apresentadores acompanha as duas: na DETALHADA vai em
+      // folha anexa; na GLOBAL (para a associação) o PDF da prestação
+      // segue só com os valores e a lista sai como SEGUNDO PDF separado
+      // (Alex, 14/12/2026 01:08).
+      try {
+        setListaApresentadores(await montarListaApresentadores());
         setErroLista('');
+      } catch (e) {
+        setListaApresentadores(null);
+        setErroLista(e instanceof Error ? e.message : 'Não foi possível montar a lista de apresentadores.');
       }
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao gerar a prestação de contas.');
@@ -1305,32 +1306,67 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     };
   }
 
-  async function baixar() {
+  function baixarBlob(blob: Blob, nome: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = nome; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /** Segundo documento (Alex, 14/12/2026 01:08): PDF separado só com a
+   * lista de apresentadores adimplentes e inadimplentes. Na global, o
+   * PDF da prestação continua só com os valores. */
+  async function gerarPdfLista(): Promise<{ blob: Blob; nome: string }> {
+    if (!listaApresentadores) throw new Error('A lista de apresentadores ainda não foi montada.');
+    const blob = await gerarListaApresentadoresRadioPdf({
+      emitidoEm: listaApresentadores.emitidoEm,
+      adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo })),
+      inadimplentes: listaApresentadores.inadimplentes.map((a) => ({
+        nome: a.nome, identificacao: a.codigo,
+        vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+      })),
+      foraDaLista: listaApresentadores.foraDaLista,
+    });
+    return {
+      blob,
+      nome: detalhado
+        ? `lista-adimplentes-inadimplentes-apresentadores-${anual ? `anual-${ano}` : mes}.pdf`
+        : `lista-adimplentes-inadimplentes-apresentadores-${periodoGlobal === 'ano' ? `anual-${ano}` : `${ano}-${periodoGlobal === 'sem1' ? '1' : '2'}semestre`}.pdf`,
+    };
+  }
+
+  async function baixar(qual: 'prestacao' | 'lista' = 'prestacao') {
     setGerando(true);
     try {
-      const { blob, nome } = await gerarPdf();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = nome; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const { blob, nome } = qual === 'lista' ? await gerarPdfLista() : await gerarPdf();
+      baixarBlob(blob, nome);
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o PDF.');
     } finally { setGerando(false); }
   }
 
-  async function compartilharWhatsApp() {
+  async function compartilharWhatsApp(qual: 'ambos' | 'prestacao' | 'lista' = 'ambos') {
     setGerando(true);
     try {
-      const { blob, nome } = await gerarPdf();
-      const arquivo = new File([blob], nome, { type: 'application/pdf' });
-      const texto = `Prestação de contas ${detalhado ? 'detalhada (acompanhamento interno)' : 'global (valores globais)'} da Rádio Nordeste FM 104,9 — ${periodoRotulo}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(detalhado ? saldoFinal : entradas - saidas)}.${detalhado && listaApresentadores ? ` Em anexo, apresentadores: ${listaApresentadores.adimplentes.length} adimplentes e ${listaApresentadores.inadimplentes.length} inadimplentes.` : ''}`;
-      if (navigator.canShare?.({ files: [arquivo] })) {
-        await navigator.share({ files: [arquivo], title: 'Prestação de contas — Rádio Nordeste FM', text: texto });
+      const arquivos: File[] = [];
+      if (qual !== 'lista') {
+        const { blob, nome } = await gerarPdf();
+        arquivos.push(new File([blob], nome, { type: 'application/pdf' }));
+      }
+      if (qual !== 'prestacao' && listaApresentadores) {
+        const { blob, nome } = await gerarPdfLista();
+        arquivos.push(new File([blob], nome, { type: 'application/pdf' }));
+      }
+      const texto = `Prestação de contas ${detalhado ? 'detalhada (acompanhamento interno)' : 'global (valores globais)'} da Rádio Nordeste FM 104,9 — ${periodoRotulo}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(detalhado ? saldoFinal : entradas - saidas)}.${listaApresentadores ? ` Acompanha a lista de apresentadores: ${listaApresentadores.adimplentes.length} adimplentes e ${listaApresentadores.inadimplentes.length} inadimplentes.` : ''}`;
+      if (arquivos.length > 0 && navigator.canShare?.({ files: arquivos })) {
+        await navigator.share({ files: arquivos, title: 'Prestação de contas — Rádio Nordeste FM', text: texto });
       } else {
-        window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+        // Sem compartilhamento de arquivos: baixa os PDFs e abre o WhatsApp.
+        for (const arquivo of arquivos) baixarBlob(arquivo, arquivo.name);
+        window.open(`https://wa.me/?text=${encodeURIComponent(texto + ' (PDFs baixados neste aparelho, anexe na conversa.)')}`, '_blank');
       }
     } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe o PDF e envie pelo WhatsApp.');
+      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe os PDFs e envie pelo WhatsApp.');
     } finally { setGerando(false); }
   }
 
@@ -1382,7 +1418,9 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
       <Cartao titulo="Emitir prestação de contas — Rádio Nordeste FM 104,9">
         <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
           A <b>global</b> é a prestação para levar à associação: entradas - saídas = saldo,
-          mês a mês, no 1º semestre, 2º semestre ou ano todo, só valores cheios. A{' '}
+          mês a mês, no 1º semestre, 2º semestre ou ano todo, só valores cheios no PDF da
+          prestação, acompanhada de um segundo PDF separado com a lista de apresentadores
+          adimplentes e inadimplentes. A{' '}
           <b>detalhada</b> é só para acompanhamento interno: lançamentos do mês ou do ano e,
           junto, a lista de apresentadores adimplentes e inadimplentes da doação voluntária.
         </p>
@@ -1427,11 +1465,11 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
               </div>
             )}
             {!detalhado && tabelaMeses}
-            {detalhado && listaApresentadores && (
+            {listaApresentadores && (
               <p style={{ fontSize: '0.9rem', margin: '10px 0 0' }}>
                 Apresentadores: ✅ <b>{listaApresentadores.adimplentes.length} adimplentes</b> • ⚠️{' '}
                 <b>{listaApresentadores.inadimplentes.length} inadimplentes</b> (lista completa na
-                prévia e no PDF).
+                prévia{detalhado ? ' e em folha anexa ao PDF' : ' e em segundo PDF separado'}).
               </p>
             )}
             <div className="acoes" style={{ marginTop: 12 }}>
@@ -1483,17 +1521,18 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
               </table>
             </div>
           )}
-          {detalhado && (
+          {(
             <>
               <h4 style={{ margin: '16px 0 2px' }}>Apresentadores — adimplentes e inadimplentes</h4>
               {erroLista ? (
-                <Aviso tipo="erro" texto={`A lista de apresentadores não pôde ser montada (${erroLista}). O PDF sai sem o anexo.`} />
+                <Aviso tipo="erro" texto={`A lista de apresentadores não pôde ser montada (${erroLista}). ${detalhado ? 'O PDF sai sem o anexo.' : 'O segundo PDF da lista não sai.'}`} />
               ) : listaApresentadores ? (
                 <>
                   <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '2px 0 0' }}>
                     Emitida em {listaApresentadores.emitidoEm} • {listaApresentadores.adimplentes.length} adimplentes •{' '}
-                    {listaApresentadores.inadimplentes.length} inadimplentes. No PDF, a lista sai em
-                    folha A4 anexa, logo após a prestação.
+                    {listaApresentadores.inadimplentes.length} inadimplentes. {detalhado
+                      ? 'No PDF, a lista sai em folha A4 anexa, logo após a prestação, e também como segundo PDF separado.'
+                      : 'O PDF da prestação global sai só com os valores; a lista vai como segundo PDF separado, no botão abaixo.'}
                   </p>
                   <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                     {secaoLista('✅ Adimplentes', listaApresentadores.adimplentes, false)}
@@ -1508,8 +1547,15 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
             para verificar a autenticidade.
           </p>
           <div className="botoes">
-            <Botao disabled={gerando} onClick={baixar}>{gerando ? 'Gerando…' : 'Baixar PDF'}</Botao>
-            <Botao variante="secundario" disabled={gerando} onClick={compartilharWhatsApp}>Compartilhar no WhatsApp</Botao>
+            <Botao disabled={gerando} onClick={() => baixar('prestacao')}>{gerando ? 'Gerando…' : 'Baixar prestação (PDF)'}</Botao>
+            <Botao variante="secundario" disabled={gerando || !listaApresentadores} onClick={() => baixar('lista')}>
+              Baixar lista de adimplentes/inadimplentes (PDF)
+            </Botao>
+            <Botao variante="secundario" disabled={gerando} onClick={() => compartilharWhatsApp('ambos')}>
+              Compartilhar os dois no WhatsApp
+            </Botao>
+            <Botao variante="secundario" disabled={gerando} onClick={() => compartilharWhatsApp('prestacao')}>WhatsApp: só a prestação</Botao>
+            <Botao variante="secundario" disabled={gerando || !listaApresentadores} onClick={() => compartilharWhatsApp('lista')}>WhatsApp: só a lista</Botao>
             <Botao variante="secundario" onClick={() => setPrevia(false)}>Fechar</Botao>
           </div>
         </Modal>
@@ -1577,8 +1623,8 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
           cnpj: config.cnpj || '08.582.678/0001-31',
           endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
         },
-      });
-      aoAvisar('Declaração de trabalho voluntário gerada em PDF.');
+      }, { pessoaId: colaborador.id, geradoPor: 'Diretoria da Rádio' });
+      aoAvisar('Declaração de trabalho voluntário gerada em PDF e arquivada.');
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Não foi possível gerar a declaração.');
     }
@@ -1821,7 +1867,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
 
       dataEmissao: (c.decidido_em ?? c.solicitado_em).slice(0, 10),
       assinaturaDataUrl: c.assinatura_url, selfieDataUrl: c.selfie_url,
-    });
+    }, false, { chaveArquivo: `contrato-voluntario-${c.id}`, pessoaId: c.colaborador_id, geradoPor: c.nome, aprovadoPor: 'Diretoria da Rádio' });
   }
   function item(c: SolicitacaoContrato) {
     return (

@@ -1071,7 +1071,7 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
                     dataInicio: s.data_inicio ?? colaborador.data_inicio,
                     cargaHoraria: s.carga_horaria,
                     dataEmissao: (s.decidido_em ?? s.solicitado_em).slice(0, 10),
-                  })}
+                  }, { chaveArquivo: `declaracao-colaborador-${s.id}`, pessoaId: colaborador.id, geradoPor: colaborador.nome, aprovadoPor: 'Diretoria da Rádio' })}
                 >
                   Baixar declaração em PDF
                 </Botao>
@@ -1196,7 +1196,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
       dataEmissao: (c.decidido_em ?? c.solicitado_em).slice(0, 10),
       assinaturaDataUrl: c.assinatura_url,
       selfieDataUrl: c.selfie_url,
-    }, compartilhar);
+    }, compartilhar, { chaveArquivo: `contrato-voluntario-${c.id}`, pessoaId: colaborador.id, geradoPor: c.nome, aprovadoPor: 'Diretoria da Rádio' });
   }
 
   return (

@@ -21,10 +21,11 @@ import { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
+import { ArquivoDocumentos } from '../components/arquivo';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
-  | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
+  | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -36,6 +37,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'relatorios', rotulo: 'Relatórios' },
   { id: 'noticias', rotulo: 'Notícias' },
   { id: 'enquetes', rotulo: '🗳️ Enquetes' },
+  { id: 'arquivo', rotulo: '🗂️ Arquivo de documentos' },
   { id: 'configuracoes', rotulo: 'Configurações' },
 ];
 
@@ -93,6 +95,7 @@ export default function Admin() {
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'enquetes' && <EnquetesAdmin origem="amarbn" nomeDiretor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'arquivo' && <ArquivoDocumentos origem="amarbn" podeEditar={!somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'logs' && <LogsAdmin />}
@@ -821,7 +824,7 @@ function RecibosAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bo
                       className="btn btn-fantasma-escuro"
                       onClick={() => {
                         const a = r.associado ?? associados[r.associado_id];
-                        if (a) gerarReciboPdf(r, a);
+                        if (a) gerarReciboPdf(r, a, { chaveArquivo: `recibo-associado-${r.id}`, pessoaId: a.id });
                       }}
                     >
                       PDF
@@ -983,32 +986,57 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
     };
   }
 
-  async function baixar() {
+  function baixarBlob(blob: Blob, nome: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = nome; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /** Segundo documento (Alex, 14/12/2026 01:08): PDF separado só com a
+   * lista de associados adimplentes e inadimplentes, além do anexo que
+   * já vai na prestação. */
+  async function gerarPdfLista(): Promise<{ blob: Blob; nome: string }> {
+    if (!listaAdimplencia) throw new Error('A lista de associados ainda não foi montada.');
+    const blob = await gerarListaAdimplenciaAmarbnPdf(listaAdimplencia);
+    return {
+      blob,
+      nome: `lista-adimplentes-inadimplentes-amarbn-${anual ? `anual-${ano}` : `${ano}-${periodo === 'sem1' ? '1' : '2'}semestre`}.pdf`,
+    };
+  }
+
+  async function baixar(qual: 'prestacao' | 'lista' = 'prestacao') {
     setGerando(true);
     try {
-      const { blob, nome } = await gerarPdf();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = nome; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const { blob, nome } = qual === 'lista' ? await gerarPdfLista() : await gerarPdf();
+      baixarBlob(blob, nome);
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o PDF.');
     } finally { setGerando(false); }
   }
 
-  async function compartilharWhatsApp() {
+  async function compartilharWhatsApp(qual: 'ambos' | 'prestacao' | 'lista' = 'ambos') {
     setGerando(true);
     try {
-      const { blob, nome } = await gerarPdf();
-      const arquivo = new File([blob], nome, { type: 'application/pdf' });
-      const texto = `Prestação de contas ${anual ? 'anual' : 'semestral'} (valores globais) da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(saldoPeriodo)}.${listaAdimplencia ? ` Em anexo, associados: ${listaAdimplencia.adimplentes.length} adimplentes e ${listaAdimplencia.inadimplentes.length} inadimplentes.` : ''}`;
-      if (navigator.canShare?.({ files: [arquivo] })) {
-        await navigator.share({ files: [arquivo], title: `Prestação de contas ${anual ? 'anual' : 'semestral'} — AMARBN`, text: texto });
+      const arquivos: File[] = [];
+      if (qual !== 'lista') {
+        const { blob, nome } = await gerarPdf();
+        arquivos.push(new File([blob], nome, { type: 'application/pdf' }));
+      }
+      if (qual !== 'prestacao' && listaAdimplencia) {
+        const { blob, nome } = await gerarPdfLista();
+        arquivos.push(new File([blob], nome, { type: 'application/pdf' }));
+      }
+      const texto = `Prestação de contas ${anual ? 'anual' : 'semestral'} (valores globais) da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(saldoPeriodo)}.${listaAdimplencia ? ` Acompanha a lista de associados: ${listaAdimplencia.adimplentes.length} adimplentes e ${listaAdimplencia.inadimplentes.length} inadimplentes.` : ''}`;
+      if (arquivos.length > 0 && navigator.canShare?.({ files: arquivos })) {
+        await navigator.share({ files: arquivos, title: `Prestação de contas ${anual ? 'anual' : 'semestral'} — AMARBN`, text: texto });
       } else {
-        window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+        // Sem compartilhamento de arquivos: baixa os PDFs e abre o WhatsApp.
+        for (const arquivo of arquivos) baixarBlob(arquivo, arquivo.name);
+        window.open(`https://wa.me/?text=${encodeURIComponent(texto + ' (PDFs baixados neste aparelho, anexe na conversa.)')}`, '_blank');
       }
     } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe o PDF e envie pelo WhatsApp.');
+      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe os PDFs e envie pelo WhatsApp.');
     } finally { setGerando(false); }
   }
 
@@ -1189,8 +1217,8 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
             <>
               <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '2px 0 0' }}>
                 Emitida em {listaAdimplencia.emitidoEm} • {listaAdimplencia.adimplentes.length} adimplentes •{' '}
-                {listaAdimplencia.inadimplentes.length} inadimplentes. No PDF, a lista sai em folha
-                A4 anexa, logo após a prestação.
+                {listaAdimplencia.inadimplentes.length} inadimplentes. A lista sai em folha
+                A4 anexa à prestação e também como segundo PDF separado, no botão abaixo.
               </p>
               <SecoesListaAdimplencia dados={listaAdimplencia} />
             </>
@@ -1200,8 +1228,15 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
             José Maurício Evaristo da Silva, com QR Code para verificar a autenticidade.
           </p>
           <div className="acoes">
-            <Botao disabled={gerando} onClick={baixar}>{gerando ? 'Gerando…' : 'Baixar PDF'}</Botao>
-            <Botao variante="secundario" disabled={gerando} onClick={compartilharWhatsApp}>Compartilhar no WhatsApp</Botao>
+            <Botao disabled={gerando} onClick={() => baixar('prestacao')}>{gerando ? 'Gerando…' : 'Baixar prestação (PDF)'}</Botao>
+            <Botao variante="secundario" disabled={gerando || !listaAdimplencia} onClick={() => baixar('lista')}>
+              Baixar lista de adimplentes/inadimplentes (PDF)
+            </Botao>
+            <Botao variante="secundario" disabled={gerando} onClick={() => compartilharWhatsApp('ambos')}>
+              Compartilhar os dois no WhatsApp
+            </Botao>
+            <Botao variante="secundario" disabled={gerando} onClick={() => compartilharWhatsApp('prestacao')}>WhatsApp: só a prestação</Botao>
+            <Botao variante="secundario" disabled={gerando || !listaAdimplencia} onClick={() => compartilharWhatsApp('lista')}>WhatsApp: só a lista</Botao>
             <Botao variante="secundario" onClick={() => setPrevia(false)}>Fechar</Botao>
           </div>
         </Modal>
@@ -1464,7 +1499,7 @@ function DeclaracaoAdimplencia() {
         endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
         telefone: config.telefone || undefined,
         email: config.email || undefined,
-      });
+      }, { pessoaId: associado.id, geradoPor: 'Diretoria da AMARBN' });
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível gerar a declaração.');
     }
