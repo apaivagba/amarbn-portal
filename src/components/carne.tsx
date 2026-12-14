@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Aviso, Botao, Modal } from './ui';
 import QRCode from 'qrcode';
 import { gerarPayloadPix } from '../lib/pix';
 import { brl, competenciaLabel, formatarData } from '../lib/format';
@@ -152,5 +153,111 @@ export function FichaCarne(props: FichaCarneProps) {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * Prévia do carnê (Alex, 14/12/2026): antes de baixar ou imprimir, a pessoa
+ * vê exatamente como sai — capa + fichas das parcelas pendentes — rolando
+ * no celular. Dentro da prévia: "Baixar carnê em PDF" (caminho principal,
+ * funciona no celular/PWA) e "Imprimir" (imprime só a área `.impressao` da
+ * prévia). Fechar volta sem baixar nada. Erros mostram mensagem clara.
+ */
+export function PreviaCarne({
+  titulo,
+  capa,
+  fichas,
+  totalPendente,
+  aoBaixarPdf,
+  aoFechar,
+}: {
+  titulo: string;
+  capa: ReactNode;
+  fichas: FichaCarneProps[];
+  totalPendente: number;
+  aoBaixarPdf: () => Promise<void>;
+  aoFechar: () => void;
+}) {
+  const [gerando, setGerando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
+
+  async function baixarPdf() {
+    setGerando(true);
+    setErro('');
+    setOk('');
+    try {
+      await aoBaixarPdf();
+      setOk('PDF do carnê gerado! Confira nos downloads do seu aparelho.');
+    } catch (e) {
+      setErro(
+        e instanceof Error && e.message
+          ? `Não foi possível gerar o PDF: ${e.message}`
+          : 'Não foi possível gerar o PDF do carnê. Tente novamente; se continuar, use o botão Imprimir ou procure a administração.',
+      );
+    } finally {
+      setGerando(false);
+    }
+  }
+
+  function imprimir() {
+    setErro('');
+    try {
+      window.print();
+    } catch {
+      setErro('A impressão direta não abriu neste aparelho. Use "Baixar carnê em PDF" e imprima o arquivo baixado.');
+    }
+  }
+
+  const botoes = (
+    <div className="acoes previa-carne-acoes nao-imprimir">
+      <Botao
+        variante="secundario"
+        style={{ flex: '1 1 200px', padding: '14px 16px', fontSize: '1.05rem' }}
+        disabled={gerando}
+        onClick={baixarPdf}
+      >
+        {gerando ? 'Gerando PDF…' : '⬇️ Baixar carnê em PDF'}
+      </Botao>
+      <Botao
+        style={{ flex: '1 1 140px', padding: '14px 16px', fontSize: '1.05rem' }}
+        disabled={gerando}
+        onClick={imprimir}
+      >
+        🖨️ Imprimir
+      </Botao>
+      <Botao
+        variante="fantasma"
+        style={{ flex: '1 1 100px', padding: '14px 16px', color: 'var(--azul)', borderColor: 'var(--borda)' }}
+        disabled={gerando}
+        onClick={aoFechar}
+      >
+        Fechar
+      </Botao>
+    </div>
+  );
+
+  return (
+    <Modal titulo={titulo} aoFechar={aoFechar}>
+      <p className="nao-imprimir" style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+        Confira abaixo como o carnê vai sair. Role para ver todas as fichas e,
+        quando estiver tudo certo, baixe o PDF ou imprima.
+      </p>
+      {erro && <div className="nao-imprimir"><Aviso tipo="erro" texto={erro} /></div>}
+      {ok && <div className="nao-imprimir"><Aviso tipo="sucesso" texto={ok} /></div>}
+      {botoes}
+      <div className="impressao" style={{ marginTop: 12 }}>
+        {capa}
+        <div style={{ marginTop: 16 }}>
+          {fichas.map((f) => (
+            <FichaCarne key={f.competencia} {...f} />
+          ))}
+        </div>
+        <p style={{ fontSize: '0.85rem' }}>
+          Total pendente: {brl(totalPendente)} • Emitido em {formatarData(new Date().toISOString().slice(0, 10))}
+        </p>
+      </div>
+      {botoes}
+    </Modal>
   );
 }
