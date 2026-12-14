@@ -862,12 +862,14 @@ function RecibosAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bo
 
 /* ----------------------------- Relatórios ---------------------------- */
 
-/* ------------- Prestação de contas semestral da AMARBN ------------- */
-/* Pedido de Alex (14/12/2026): a prestação da AMARBN é de 6 em 6 meses,
- * global (só valores cheios): mês a mês com entradas, saídas e saldo, e
- * o total dos 6 meses. Entradas = contribuições dos associados pagas no
- * mês (data do pagamento) + outras entradas lançadas no caixa da AMARBN;
- * saídas = lançamentos de saída do caixa. */
+/* -------- Prestação de contas semestral/anual da AMARBN -------- */
+/* Pedidos de Alex (14/12/2026): a prestação da AMARBN é de 6 em 6 meses
+ * (ou anual, ano todo), global (só valores cheios): mês a mês com
+ * entradas, saídas e saldo, e o total do período. Junto vai a lista de
+ * associados adimplentes x inadimplentes, na prévia e em folha A4 anexa
+ * ao PDF. Entradas = contribuições dos associados pagas no mês (data do
+ * pagamento) + outras entradas lançadas no caixa da AMARBN; saídas =
+ * lançamentos de saída do caixa. */
 
 const MESES_PRESTACAO = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
@@ -877,9 +879,11 @@ const MESES_PRESTACAO = [
 function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const hoje = new Date();
   const [ano, setAno] = useState(hoje.getFullYear());
-  const [semestre, setSemestre] = useState<1 | 2>(hoje.getMonth() < 6 ? 1 : 2);
+  const [periodo, setPeriodo] = useState<'sem1' | 'sem2' | 'ano'>(hoje.getMonth() < 6 ? 'sem1' : 'sem2');
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [lancamentos, setLancamentos] = useState<LancamentoAmarbn[]>([]);
+  const [listaAdimplencia, setListaAdimplencia] = useState<DadosListaAdimplencia | null>(null);
+  const [erroLista, setErroLista] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [previa, setPrevia] = useState(false);
   const [gerando, setGerando] = useState(false);
@@ -899,15 +903,25 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
       const [pags, lancs] = await Promise.all([listPagamentos({}), listLancamentosAmarbn()]);
       setPagamentos(pags);
       setLancamentos(lancs);
+      // Lista de adimplentes x inadimplentes que acompanha a prestação;
+      // se ela falhar, a prestação continua e o erro aparece na prévia.
+      try {
+        setListaAdimplencia(await montarListaAdimplenciaAssociados());
+        setErroLista('');
+      } catch (e) {
+        setListaAdimplencia(null);
+        setErroLista(e instanceof Error ? e.message : 'Não foi possível montar a lista de associados.');
+      }
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao carregar a prestação de contas.');
     } finally { setCarregando(false); }
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line */ }, []);
 
+  const anual = periodo === 'ano';
   const meses = useMemo(() => {
-    const primeiro = semestre === 1 ? 1 : 7;
-    return Array.from({ length: 6 }, (_, i) => {
+    const primeiro = periodo === 'sem2' ? 7 : 1;
+    return Array.from({ length: anual ? 12 : 6 }, (_, i) => {
       const mesNum = primeiro + i;
       const chave = `${ano}-${String(mesNum).padStart(2, '0')}`;
       const contribuicoes = pagamentos
@@ -923,21 +937,39 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
         entradas, saidas, saldo: entradas - saidas,
       };
     });
-  }, [ano, semestre, pagamentos, lancamentos]);
+  }, [ano, periodo, anual, pagamentos, lancamentos]);
 
   const totalEntradas = meses.reduce((s, m) => s + m.entradas, 0);
   const totalSaidas = meses.reduce((s, m) => s + m.saidas, 0);
-  const saldoSemestre = totalEntradas - totalSaidas;
-  const periodoRotulo = `${semestre}º semestre de ${ano} (${MESES_PRESTACAO[semestre === 1 ? 0 : 6]} a ${MESES_PRESTACAO[semestre === 1 ? 5 : 11]})`;
-  const lancamentosSemestre = lancamentos
+  const saldoPeriodo = totalEntradas - totalSaidas;
+  const periodoRotulo = anual
+    ? `ano de ${ano} (janeiro a dezembro)`
+    : `${periodo === 'sem1' ? 1 : 2}º semestre de ${ano} (${MESES_PRESTACAO[periodo === 'sem1' ? 0 : 6]} a ${MESES_PRESTACAO[periodo === 'sem1' ? 5 : 11]})`;
+  const lancamentosPeriodo = lancamentos
     .filter((l) => meses.some((m) => m.chave === l.data.slice(0, 7)))
     .sort((a, b) => b.data.localeCompare(a.data));
 
   async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
     const blob = await gerarPrestacaoSemestralAmarbnPdf({
-      periodoRotulo, meses, totalEntradas, totalSaidas, saldo: saldoSemestre,
+      periodoRotulo,
+      tipoPeriodo: anual ? 'anual' : 'semestral',
+      meses, totalEntradas, totalSaidas, saldo: saldoPeriodo,
+      listaAssociados: listaAdimplencia ? {
+        emitidoEm: listaAdimplencia.emitidoEm,
+        adimplentes: listaAdimplencia.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.matricula })),
+        inadimplentes: listaAdimplencia.inadimplentes.map((a) => ({
+          nome: a.nome, identificacao: a.matricula,
+          vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+        })),
+        foraDaLista: listaAdimplencia.foraDaLista,
+      } : undefined,
     });
-    return { blob, nome: `prestacao-semestral-amarbn-${ano}-${semestre}semestre.pdf` };
+    return {
+      blob,
+      nome: anual
+        ? `prestacao-anual-amarbn-${ano}.pdf`
+        : `prestacao-semestral-amarbn-${ano}-${periodo === 'sem1' ? 1 : 2}semestre.pdf`,
+    };
   }
 
   async function baixar() {
@@ -958,9 +990,9 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
     try {
       const { blob, nome } = await gerarPdf();
       const arquivo = new File([blob], nome, { type: 'application/pdf' });
-      const texto = `Prestação de contas semestral (valores globais) da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(saldoSemestre)}.`;
+      const texto = `Prestação de contas ${anual ? 'anual' : 'semestral'} (valores globais) da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(saldoPeriodo)}.${listaAdimplencia ? ` Em anexo, associados: ${listaAdimplencia.adimplentes.length} adimplentes e ${listaAdimplencia.inadimplentes.length} inadimplentes.` : ''}`;
       if (navigator.canShare?.({ files: [arquivo] })) {
-        await navigator.share({ files: [arquivo], title: 'Prestação de contas semestral — AMARBN', text: texto });
+        await navigator.share({ files: [arquivo], title: `Prestação de contas ${anual ? 'anual' : 'semestral'} — AMARBN`, text: texto });
       } else {
         window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
       }
@@ -1005,10 +1037,10 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
             </tr>
           ))}
           <tr>
-            <td><b>TOTAL DO SEMESTRE</b></td>
+            <td><b>{anual ? 'TOTAL DO ANO' : 'TOTAL DO SEMESTRE'}</b></td>
             <td><b>{brl(totalEntradas)}</b></td>
             <td><b>{brl(totalSaidas)}</b></td>
-            <td><b>{brl(saldoSemestre)}</b></td>
+            <td><b>{brl(saldoPeriodo)}</b></td>
           </tr>
         </tbody>
       </table>
@@ -1017,26 +1049,35 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
 
   return (
     <div className="grade">
-      <Cartao titulo="Prestação de contas semestral — AMARBN">
+      <Cartao titulo="Prestação de contas — AMARBN">
         <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
-          Prestação global de 6 em 6 meses, só valores cheios: entradas, saídas e saldo de
-          cada mês e o total do semestre. As contribuições dos associados entram
+          Prestação global semestral ou anual, só valores cheios: entradas, saídas e saldo de
+          cada mês e o total do período, com a lista de associados adimplentes e
+          inadimplentes na prévia e em folha anexa ao PDF. As contribuições dos associados entram
           automaticamente pela data do pagamento; outras entradas e as saídas são lançadas
           no caixa da AMARBN abaixo (não lance contribuição de associado de novo, para não duplicar).
         </p>
         <div className="form-linha">
           <Campo rotulo="Ano" type="number" min={2020} max={2100} value={ano}
             onChange={(e) => setAno(Number(e.target.value) || hoje.getFullYear())} />
-          <SelectCampo rotulo="Semestre" value={semestre} onChange={(e) => setSemestre(Number(e.target.value) as 1 | 2)}>
-            <option value={1}>1º semestre (janeiro a junho)</option>
-            <option value={2}>2º semestre (julho a dezembro)</option>
+          <SelectCampo rotulo="Período" value={periodo} onChange={(e) => setPeriodo(e.target.value as 'sem1' | 'sem2' | 'ano')}>
+            <option value="sem1">1º semestre (janeiro a junho)</option>
+            <option value="sem2">2º semestre (julho a dezembro)</option>
+            <option value="ano">Ano todo (janeiro a dezembro)</option>
           </SelectCampo>
         </div>
         {carregando ? <p>Carregando…</p> : (
           <>
             {tabela}
+            {listaAdimplencia && (
+              <p style={{ fontSize: '0.9rem', margin: '10px 0 0' }}>
+                Associados: ✅ <b>{listaAdimplencia.adimplentes.length} adimplentes</b> • ⚠️{' '}
+                <b>{listaAdimplencia.inadimplentes.length} inadimplentes</b> (lista completa na
+                prévia e no PDF).
+              </p>
+            )}
             <div className="acoes" style={{ marginTop: 12 }}>
-              <Botao onClick={() => setPrevia(true)}>Emitir prestação semestral (ver prévia)</Botao>
+              <Botao onClick={() => setPrevia(true)}>Emitir prestação (ver prévia)</Botao>
             </div>
           </>
         )}
@@ -1066,9 +1107,9 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
             </div>
           </>
         )}
-        {lancamentosSemestre.length === 0 ? (
+        {lancamentosPeriodo.length === 0 ? (
           <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-            Nenhum lançamento do caixa neste semestre. Sem lançamentos, as saídas saem R$ 0,00
+            Nenhum lançamento do caixa neste período. Sem lançamentos, as saídas saem R$ 0,00
             e as entradas são só as contribuições dos associados.
           </p>
         ) : (
@@ -1076,7 +1117,7 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
             <table className="tabela">
               <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th>{!somenteLeitura && <th></th>}</tr></thead>
               <tbody>
-                {lancamentosSemestre.map((l) => (
+                {lancamentosPeriodo.map((l) => (
                   <tr key={l.id}>
                     <td>{formatarData(l.data)}</td>
                     <td>{l.descricao}{l.categoria ? ` (${l.categoria})` : ''}</td>
@@ -1123,13 +1164,26 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
       )}
 
       {previa && (
-        <Modal titulo="Prévia da prestação semestral" aoFechar={() => setPrevia(false)}>
+        <Modal titulo={`Prévia da prestação ${anual ? 'anual' : 'semestral'}`} aoFechar={() => setPrevia(false)}>
           <div style={{ textAlign: 'center' }}>
             <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" style={{ maxWidth: 220, width: '100%' }} />
-            <h3 style={{ margin: '8px 0 2px' }}>Prestação de Contas Semestral — Valores Globais</h3>
+            <h3 style={{ margin: '8px 0 2px' }}>Prestação de Contas {anual ? 'Anual' : 'Semestral'} — Valores Globais</h3>
             <p style={{ margin: 0 }}>AMARBN • {periodoRotulo}</p>
           </div>
           {tabela}
+          <h4 style={{ margin: '16px 0 2px' }}>Associados — adimplentes e inadimplentes</h4>
+          {erroLista ? (
+            <Aviso tipo="erro" texto={`A lista de associados não pôde ser montada (${erroLista}). O PDF sai sem o anexo.`} />
+          ) : listaAdimplencia ? (
+            <>
+              <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '2px 0 0' }}>
+                Emitida em {listaAdimplencia.emitidoEm} • {listaAdimplencia.adimplentes.length} adimplentes •{' '}
+                {listaAdimplencia.inadimplentes.length} inadimplentes. No PDF, a lista sai em folha
+                A4 anexa, logo após a prestação.
+              </p>
+              <SecoesListaAdimplencia dados={listaAdimplencia} />
+            </>
+          ) : <p>Montando a lista de associados…</p>}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
             O PDF sai no timbre da AMARBN, assinado digitalmente pelo presidente
             José Maurício Evaristo da Silva, com QR Code para verificar a autenticidade.
@@ -1449,6 +1503,81 @@ interface ItemListaAdimplencia {
   desdeCompetencia: string;
 }
 
+interface DadosListaAdimplencia {
+  emitidoEm: string;
+  adimplentes: ItemListaAdimplencia[];
+  inadimplentes: ItemListaAdimplencia[];
+  foraDaLista: number;
+}
+
+/** Monta a lista de associados adimplentes x inadimplentes (critério no
+ * comentário de ListaAdimplencia). Usada no botão da assembleia/reunião
+ * e junto da prestação de contas da AMARBN. */
+async function montarListaAdimplenciaAssociados(): Promise<DadosListaAdimplencia> {
+  const [associados, mensalidades] = await Promise.all([listAssociados(), listMensalidades({})]);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const porAssociado = new Map<string, Mensalidade[]>();
+  mensalidades.forEach((m) => {
+    const lista = porAssociado.get(m.associado_id) ?? [];
+    lista.push(m);
+    porAssociado.set(m.associado_id, lista);
+  });
+  const adimplentes: ItemListaAdimplencia[] = [];
+  const inadimplentes: ItemListaAdimplencia[] = [];
+  let foraDaLista = 0;
+  associados.forEach((a) => {
+    if (a.situacao !== 'ativo') { foraDaLista += 1; return; }
+    const suas = porAssociado.get(a.id) ?? [];
+    const vencidas = contribuicoesVencidasEmAberto(suas);
+    const maisAntiga = suas
+      .filter((m) => m.situacao !== 'pago' && m.vencimento < hoje)
+      .sort((x, y) => x.vencimento.localeCompare(y.vencimento))[0];
+    const item: ItemListaAdimplencia = {
+      nome: a.nome, matricula: a.matricula, vencidas,
+      desdeCompetencia: maisAntiga?.competencia ?? '',
+    };
+    (vencidas > 0 ? inadimplentes : adimplentes).push(item);
+  });
+  const porNome = (x: ItemListaAdimplencia, y: ItemListaAdimplencia) => x.nome.localeCompare(y.nome, 'pt-BR');
+  adimplentes.sort(porNome);
+  inadimplentes.sort(porNome);
+  return {
+    emitidoEm: formatarDataHora(new Date().toISOString()),
+    adimplentes, inadimplentes, foraDaLista,
+  };
+}
+
+/** As duas seções da lista (prévia na tela), lado a lado. */
+function SecoesListaAdimplencia({ dados }: { dados: DadosListaAdimplencia }) {
+  const secao = (titulo: string, itens: ItemListaAdimplencia[], inadimplente: boolean) => (
+    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+      <h4 style={{ margin: '8px 0 6px', color: inadimplente ? 'var(--erro)' : '#2e7d32' }}>
+        {titulo} ({itens.length})
+      </h4>
+      {itens.length === 0 ? (
+        <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>Nenhum associado nesta situação.</p>
+      ) : (
+        <ol style={{ margin: 0, paddingLeft: 22, fontSize: '0.88rem', lineHeight: 1.5 }}>
+          {itens.map((a) => (
+            <li key={a.matricula}>
+              {a.nome} <span style={{ color: 'var(--muted)' }}>({a.matricula})</span>
+              {inadimplente && (
+                <> — {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+  return (
+    <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+      {secao('✅ Adimplentes', dados.adimplentes, false)}
+      {secao('⚠️ Inadimplentes', dados.inadimplentes, true)}
+    </div>
+  );
+}
+
 /** Botão + prévia da lista de associados separando ADIMPLENTES e
  * INADIMPLENTES, em PDF de uma folha A4 (pedido de Alex, 14/12/2026).
  * `abrirSinal` > 0 abre a prévia sozinho (após publicar aviso de
@@ -1461,49 +1590,14 @@ function ListaAdimplencia({ aoErro, abrirSinal = 0 }: { aoErro: (t: string) => v
   const [carregando, setCarregando] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [erroLista, setErroLista] = useState('');
-  const [dados, setDados] = useState<{
-    emitidoEm: string;
-    adimplentes: ItemListaAdimplencia[];
-    inadimplentes: ItemListaAdimplencia[];
-    foraDaLista: number;
-  } | null>(null);
+  const [dados, setDados] = useState<DadosListaAdimplencia | null>(null);
 
   async function abrir() {
     setAberto(true);
     setCarregando(true);
     setErroLista('');
     try {
-      const [associados, mensalidades] = await Promise.all([listAssociados(), listMensalidades({})]);
-      const hoje = new Date().toISOString().slice(0, 10);
-      const porAssociado = new Map<string, Mensalidade[]>();
-      mensalidades.forEach((m) => {
-        const lista = porAssociado.get(m.associado_id) ?? [];
-        lista.push(m);
-        porAssociado.set(m.associado_id, lista);
-      });
-      const adimplentes: ItemListaAdimplencia[] = [];
-      const inadimplentes: ItemListaAdimplencia[] = [];
-      let foraDaLista = 0;
-      associados.forEach((a) => {
-        if (a.situacao !== 'ativo') { foraDaLista += 1; return; }
-        const suas = porAssociado.get(a.id) ?? [];
-        const vencidas = contribuicoesVencidasEmAberto(suas);
-        const maisAntiga = suas
-          .filter((m) => m.situacao !== 'pago' && m.vencimento < hoje)
-          .sort((x, y) => x.vencimento.localeCompare(y.vencimento))[0];
-        const item: ItemListaAdimplencia = {
-          nome: a.nome, matricula: a.matricula, vencidas,
-          desdeCompetencia: maisAntiga?.competencia ?? '',
-        };
-        (vencidas > 0 ? inadimplentes : adimplentes).push(item);
-      });
-      const porNome = (x: ItemListaAdimplencia, y: ItemListaAdimplencia) => x.nome.localeCompare(y.nome, 'pt-BR');
-      adimplentes.sort(porNome);
-      inadimplentes.sort(porNome);
-      setDados({
-        emitidoEm: formatarDataHora(new Date().toISOString()),
-        adimplentes, inadimplentes, foraDaLista,
-      });
+      setDados(await montarListaAdimplenciaAssociados());
     } catch (e) {
       setErroLista(e instanceof Error ? e.message : 'Não foi possível montar a lista de associados.');
     } finally {
@@ -1553,27 +1647,6 @@ function ListaAdimplencia({ aoErro, abrirSinal = 0 }: { aoErro: (t: string) => v
   }
 
   const total = dados ? dados.adimplentes.length + dados.inadimplentes.length : 0;
-  const secao = (titulo: string, itens: ItemListaAdimplencia[], inadimplente: boolean) => (
-    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-      <h4 style={{ margin: '8px 0 6px', color: inadimplente ? 'var(--erro)' : '#2e7d32' }}>
-        {titulo} ({itens.length})
-      </h4>
-      {itens.length === 0 ? (
-        <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>Nenhum associado nesta situação.</p>
-      ) : (
-        <ol style={{ margin: 0, paddingLeft: 22, fontSize: '0.88rem', lineHeight: 1.5 }}>
-          {itens.map((a) => (
-            <li key={a.matricula}>
-              {a.nome} <span style={{ color: 'var(--muted)' }}>({a.matricula})</span>
-              {inadimplente && (
-                <> — {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  );
 
   return (
     <>
@@ -1604,10 +1677,7 @@ function ListaAdimplencia({ aoErro, abrirSinal = 0 }: { aoErro: (t: string) => v
               {total > 120 && (
                 <Aviso tipo="info" texto="Lista grande (mais de 120 nomes): no PDF a fonte fica no tamanho mínimo para caber em uma folha A4." />
               )}
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                {secao('✅ Adimplentes', dados.adimplentes, false)}
-                {secao('⚠️ Inadimplentes', dados.inadimplentes, true)}
-              </div>
+              <SecoesListaAdimplencia dados={dados} />
               <div className="acoes" style={{ marginTop: 14 }}>
                 <Botao disabled={gerando} onClick={baixar}>{gerando ? 'Gerando…' : 'Baixar PDF (1 folha A4)'}</Botao>
                 <Botao variante="secundario" disabled={gerando} onClick={compartilharWhatsApp}>Compartilhar no WhatsApp</Botao>

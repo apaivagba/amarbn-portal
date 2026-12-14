@@ -13,6 +13,7 @@ import {
   decidirRemuneracaoOperador, definirValorRemuneracaoOperador, editarRemuneracaoOperador,
   excluirRemuneracaoOperador, lancarRemuneracaoOperador, listRemuneracoesOperadores, marcarRemuneracaoComoPaga, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS,
   listValoresRemuneracaoOperadores, type RemuneracaoOperador,
+  contribuicoesVencidasEmAberto,
   type SolicitacaoDeclaracao, type SolicitacaoContrato,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
@@ -1123,41 +1124,156 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 }
 
 /* ------------------------- Prestação de contas ----------------------- */
+/* Mensal ou ANUAL (pedido de Alex, 14/12/2026). Detalhada: lançamentos
+ * do período + lista de apresentadores adimplentes x inadimplentes da
+ * doação voluntária (prévia e folha A4 anexa ao PDF). Global/simplificada:
+ * só valores cheios (no ano, mês a mês + total), SEM lista. */
+
+interface ItemListaApresentadores {
+  nome: string;
+  codigo: string;
+  vencidas: number;
+  desdeCompetencia: string;
+}
+
+interface DadosListaApresentadores {
+  emitidoEm: string;
+  adimplentes: ItemListaApresentadores[];
+  inadimplentes: ItemListaApresentadores[];
+  foraDaLista: number;
+}
+
+/** Apresentadores (operador de áudio fora) com cadastro ativo, separados
+ * pela doação voluntária: sem vencida em aberto = adimplente; 1+ vencida
+ * = inadimplente, com quantidade e desde quando. */
+async function montarListaApresentadores(): Promise<DadosListaApresentadores> {
+  const [colaboradores, mensalidades] = await Promise.all([
+    listRadioColaboradores(''),
+    listRadioMensalidades({}),
+  ]);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const porColaborador = new Map<string, RadioMensalidade[]>();
+  mensalidades.forEach((m) => {
+    const lista = porColaborador.get(m.colaborador_id) ?? [];
+    lista.push(m);
+    porColaborador.set(m.colaborador_id, lista);
+  });
+  const adimplentes: ItemListaApresentadores[] = [];
+  const inadimplentes: ItemListaApresentadores[] = [];
+  let foraDaLista = 0;
+  colaboradores.forEach((c) => {
+    if (/operador/i.test(c.cargo ?? '') || c.situacao !== 'ativo') { foraDaLista += 1; return; }
+    const suas = porColaborador.get(c.id) ?? [];
+    const vencidas = contribuicoesVencidasEmAberto(suas);
+    const maisAntiga = suas
+      .filter((m) => m.situacao !== 'pago' && m.vencimento < hoje)
+      .sort((x, y) => x.vencimento.localeCompare(y.vencimento))[0];
+    const item: ItemListaApresentadores = {
+      nome: c.nome, codigo: c.codigo, vencidas,
+      desdeCompetencia: maisAntiga?.competencia ?? '',
+    };
+    (vencidas > 0 ? inadimplentes : adimplentes).push(item);
+  });
+  const porNome = (x: ItemListaApresentadores, y: ItemListaApresentadores) => x.nome.localeCompare(y.nome, 'pt-BR');
+  adimplentes.sort(porNome);
+  inadimplentes.sort(porNome);
+  return {
+    emitidoEm: formatarDataHora(new Date().toISOString()),
+    adimplentes, inadimplentes, foraDaLista,
+  };
+}
+
+const MESES_PRESTACAO_RADIO = [
+  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
+];
 
 function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
+  const [periodoTipo, setPeriodoTipo] = useState<'mes' | 'ano'>('mes');
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
+  const [ano, setAno] = useState(new Date().getFullYear());
   const [detalhado, setDetalhado] = useState(true);
   const [lancamentos, setLancamentos] = useState<RadioLancamento[]>([]);
   const [saldoInicial, setSaldoInicial] = useState(0);
+  const [listaApresentadores, setListaApresentadores] = useState<DadosListaApresentadores | null>(null);
+  const [erroLista, setErroLista] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [previa, setPrevia] = useState(false);
   const [gerando, setGerando] = useState(false);
 
+  const anual = periodoTipo === 'ano';
+  const periodoRotulo = anual ? `ano de ${ano} (janeiro a dezembro)` : competenciaLabel(mes);
+
   async function carregar() {
     setCarregando(true);
     try {
-      const [lista, inicial] = await Promise.all([
-        listRadioFinanceiro({ mes }),
-        saldoInicialRadio(`${mes}-01`),
-      ]);
+      const [lista, inicial] = anual
+        ? await Promise.all([
+          listRadioFinanceiro({}).then((todos) =>
+            todos.filter((l) => String(l.data).slice(0, 4) === String(ano))),
+          saldoInicialRadio(`${ano}-01-01`),
+        ])
+        : await Promise.all([
+          listRadioFinanceiro({ mes }),
+          saldoInicialRadio(`${mes}-01`),
+        ]);
       setLancamentos([...lista].sort((a, b) => a.data.localeCompare(b.data)));
       setSaldoInicial(inicial);
+      // A lista de apresentadores só existe na DETALHADA; na global nem
+      // é buscada (só valores cheios, como Alex pediu).
+      if (detalhado) {
+        try {
+          setListaApresentadores(await montarListaApresentadores());
+          setErroLista('');
+        } catch (e) {
+          setListaApresentadores(null);
+          setErroLista(e instanceof Error ? e.message : 'Não foi possível montar a lista de apresentadores.');
+        }
+      } else {
+        setListaApresentadores(null);
+        setErroLista('');
+      }
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao gerar a prestação de contas.');
     } finally { setCarregando(false); }
   }
-  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [mes]);
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [periodoTipo, mes, ano, detalhado]);
 
-  const entradas = lancamentos.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0);
-  const saidas = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0);
+  const entradas = lancamentos.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
+  const saidas = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
   const saldoFinal = saldoInicial + entradas - saidas;
+
+  /** Global anual: valores cheios mês a mês. */
+  const mesesAno = useMemo(() => MESES_PRESTACAO_RADIO.map((nomeMes, i) => {
+    const chave = `${ano}-${String(i + 1).padStart(2, '0')}`;
+    const doMes = lancamentos.filter((l) => String(l.data).slice(0, 7) === chave);
+    const entradasMes = doMes.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
+    const saidasMes = doMes.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
+    return { chave, rotulo: `${nomeMes}/${ano}`, entradas: entradasMes, saidas: saidasMes, saldo: entradasMes - saidasMes };
+  }), [ano, lancamentos]);
 
   async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
     const blob = await gerarPrestacaoContasPdf({
-      mesRotulo: competenciaLabel(mes), detalhado, saldoInicial, entradas, saidas, saldoFinal,
+      mesRotulo: competenciaLabel(mes),
+      periodoRotulo,
+      tipoPeriodo: anual ? 'anual' : 'mensal',
+      detalhado, saldoInicial, entradas, saidas, saldoFinal,
       lancamentos,
+      meses: anual && !detalhado ? mesesAno : undefined,
+      listaApresentadores: detalhado && listaApresentadores ? {
+        emitidoEm: listaApresentadores.emitidoEm,
+        adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo })),
+        inadimplentes: listaApresentadores.inadimplentes.map((a) => ({
+          nome: a.nome, identificacao: a.codigo,
+          vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+        })),
+        foraDaLista: listaApresentadores.foraDaLista,
+      } : undefined,
     });
-    return { blob, nome: `prestacao-de-contas-${detalhado ? 'detalhada' : 'global'}-${mes}.pdf` };
+    return {
+      blob,
+      nome: `prestacao-de-contas-${detalhado ? 'detalhada' : 'global'}-${anual ? `anual-${ano}` : mes}.pdf`,
+    };
   }
 
   async function baixar() {
@@ -1178,7 +1294,7 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     try {
       const { blob, nome } = await gerarPdf();
       const arquivo = new File([blob], nome, { type: 'application/pdf' });
-      const texto = `Prestação de contas ${detalhado ? 'detalhada' : '(valores globais)'} da Rádio Nordeste FM 104,9 — ${competenciaLabel(mes)}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(saldoFinal)}.`;
+      const texto = `Prestação de contas ${detalhado ? 'detalhada' : '(valores globais)'} da Rádio Nordeste FM 104,9 — ${periodoRotulo}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(saldoFinal)}.${detalhado && listaApresentadores ? ` Em anexo, apresentadores: ${listaApresentadores.adimplentes.length} adimplentes e ${listaApresentadores.inadimplentes.length} inadimplentes.` : ''}`;
       if (navigator.canShare?.({ files: [arquivo] })) {
         await navigator.share({ files: [arquivo], title: 'Prestação de contas — Rádio Nordeste FM', text: texto });
       } else {
@@ -1189,24 +1305,89 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     } finally { setGerando(false); }
   }
 
+  const secaoLista = (titulo: string, itens: ItemListaApresentadores[], inadimplente: boolean) => (
+    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+      <h4 style={{ margin: '8px 0 6px', color: inadimplente ? 'var(--erro)' : '#2e7d32' }}>
+        {titulo} ({itens.length})
+      </h4>
+      {itens.length === 0 ? (
+        <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>Nenhum apresentador nesta situação.</p>
+      ) : (
+        <ol style={{ margin: 0, paddingLeft: 22, fontSize: '0.88rem', lineHeight: 1.5 }}>
+          {itens.map((a) => (
+            <li key={a.codigo}>
+              {a.nome} <span style={{ color: 'var(--muted)' }}>({a.codigo})</span>
+              {inadimplente && (
+                <> — {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+
+  const tabelaMeses = (
+    <div className="tabela-wrap" style={{ marginTop: 12 }}>
+      <table className="tabela">
+        <thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead>
+        <tbody>
+          {mesesAno.map((m) => (
+            <tr key={m.chave}>
+              <td>{m.rotulo}</td><td>{brl(m.entradas)}</td><td>{brl(m.saidas)}</td><td>{brl(m.saldo)}</td>
+            </tr>
+          ))}
+          <tr>
+            <td><b>TOTAL DO ANO</b></td>
+            <td><b>{brl(entradas)}</b></td>
+            <td><b>{brl(saidas)}</b></td>
+            <td><b>{brl(entradas - saidas)}</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <div className="grade">
       <Cartao titulo="Emitir prestação de contas — Rádio Nordeste FM 104,9">
+        <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
+          Mensal ou anual. A <b>detalhada</b> traz os lançamentos do período e, junto, a
+          lista de apresentadores adimplentes e inadimplentes da doação voluntária. A{' '}
+          <b>global</b> traz só os valores cheios{anual ? ', mês a mês e o total do ano' : ''}.
+        </p>
         <div className="form-linha">
-          <Campo name="mes" type="month" rotulo="Mês de referência" value={mes} onChange={(e) => setMes(e.target.value)} />
+          <SelectCampo rotulo="Período" value={periodoTipo} onChange={(e) => setPeriodoTipo(e.target.value as 'mes' | 'ano')}>
+            <option value="mes">Mês</option>
+            <option value="ano">Ano todo</option>
+          </SelectCampo>
+          {anual ? (
+            <Campo rotulo="Ano" type="number" min={2020} max={2100} value={ano}
+              onChange={(e) => setAno(Number(e.target.value) || new Date().getFullYear())} />
+          ) : (
+            <Campo name="mes" type="month" rotulo="Mês de referência" value={mes} onChange={(e) => setMes(e.target.value)} />
+          )}
           <SelectCampo rotulo="Tipo de relatório" value={detalhado ? 'detalhado' : 'global'} onChange={(e) => setDetalhado(e.target.value === 'detalhado')}>
-            <option value="detalhado">Detalhado (todos os lançamentos)</option>
-            <option value="global">Valor global mensal (entradas - saídas = saldo)</option>
+            <option value="detalhado">Detalhado (lançamentos + lista de apresentadores)</option>
+            <option value="global">{anual ? 'Valor global anual (só valores cheios)' : 'Valor global mensal (entradas - saídas = saldo)'}</option>
           </SelectCampo>
         </div>
         {carregando ? <p>Carregando…</p> : (
           <>
             <div className="grade grade-4">
               <div className="cartao indicador"><div className="valor">{brl(saldoInicial)}</div><div className="rotulo">Saldo inicial</div></div>
-              <div className="cartao indicador destaque"><div className="valor">{brl(entradas)}</div><div className="rotulo">Entradas no mês</div></div>
-              <div className="cartao indicador erro"><div className="valor">{brl(saidas)}</div><div className="rotulo">Saídas no mês</div></div>
+              <div className="cartao indicador destaque"><div className="valor">{brl(entradas)}</div><div className="rotulo">{anual ? 'Entradas no ano' : 'Entradas no mês'}</div></div>
+              <div className="cartao indicador erro"><div className="valor">{brl(saidas)}</div><div className="rotulo">{anual ? 'Saídas no ano' : 'Saídas no mês'}</div></div>
               <div className="cartao indicador"><div className="valor">{brl(saldoFinal)}</div><div className="rotulo">Saldo final</div></div>
             </div>
+            {anual && !detalhado && tabelaMeses}
+            {detalhado && listaApresentadores && (
+              <p style={{ fontSize: '0.9rem', margin: '10px 0 0' }}>
+                Apresentadores: ✅ <b>{listaApresentadores.adimplentes.length} adimplentes</b> • ⚠️{' '}
+                <b>{listaApresentadores.inadimplentes.length} inadimplentes</b> (lista completa na
+                prévia e no PDF).
+              </p>
+            )}
             <div className="acoes" style={{ marginTop: 12 }}>
               <Botao onClick={() => setPrevia(true)}>Emitir prestação de contas (ver prévia)</Botao>
             </div>
@@ -1219,12 +1400,14 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
           <div style={{ textAlign: 'center' }}>
             <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             <h3 style={{ margin: '8px 0 2px' }}>
-              {detalhado ? 'Prestação de Contas Detalhada' : 'Prestação de Contas — Valores Globais'}
+              {detalhado
+                ? `Prestação de Contas ${anual ? 'Anual ' : ''}Detalhada`
+                : `Prestação de Contas ${anual ? 'Anual ' : ''}— Valores Globais`}
             </h3>
-            <p style={{ margin: 0 }}>Rádio Nordeste FM 104,9 • {competenciaLabel(mes)}</p>
+            <p style={{ margin: 0 }}>Rádio Nordeste FM 104,9 • {periodoRotulo}</p>
           </div>
           {detalhado && (
-            lancamentos.length === 0 ? <p>Sem lançamentos neste mês.</p> : (
+            lancamentos.length === 0 ? <p>{anual ? 'Sem lançamentos neste ano.' : 'Sem lançamentos neste mês.'}</p> : (
               <div className="tabela-wrap" style={{ marginTop: 12 }}>
                 <table className="tabela">
                   <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead>
@@ -1242,22 +1425,44 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
               </div>
             )
           )}
-          <div className="tabela-wrap" style={{ marginTop: 12 }}>
-            <table className="tabela">
-              <tbody>
-                {detalhado ? (<>
-                  <tr><td>Saldo inicial do mês</td><td>{brl(saldoInicial)}</td></tr>
-                  <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
-                  <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
-                  <tr><td><b>Saldo final do mês</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
-                </>) : (<>
-                  <tr><td>Entradas</td><td>{brl(entradas)}</td></tr>
-                  <tr><td>Saídas</td><td>{brl(saidas)}</td></tr>
-                  <tr><td><b>Saldo (entradas - saídas)</b></td><td><b>{brl(entradas - saidas)}</b></td></tr>
-                </>)}
-              </tbody>
-            </table>
-          </div>
+          {anual && !detalhado ? tabelaMeses : (
+            <div className="tabela-wrap" style={{ marginTop: 12 }}>
+              <table className="tabela">
+                <tbody>
+                  {detalhado ? (<>
+                    <tr><td>{anual ? 'Saldo inicial do ano' : 'Saldo inicial do mês'}</td><td>{brl(saldoInicial)}</td></tr>
+                    <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
+                    <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
+                    <tr><td><b>{anual ? 'Saldo final do ano' : 'Saldo final do mês'}</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
+                  </>) : (<>
+                    <tr><td>Entradas</td><td>{brl(entradas)}</td></tr>
+                    <tr><td>Saídas</td><td>{brl(saidas)}</td></tr>
+                    <tr><td><b>Saldo (entradas - saídas)</b></td><td><b>{brl(entradas - saidas)}</b></td></tr>
+                  </>)}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {detalhado && (
+            <>
+              <h4 style={{ margin: '16px 0 2px' }}>Apresentadores — adimplentes e inadimplentes</h4>
+              {erroLista ? (
+                <Aviso tipo="erro" texto={`A lista de apresentadores não pôde ser montada (${erroLista}). O PDF sai sem o anexo.`} />
+              ) : listaApresentadores ? (
+                <>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '2px 0 0' }}>
+                    Emitida em {listaApresentadores.emitidoEm} • {listaApresentadores.adimplentes.length} adimplentes •{' '}
+                    {listaApresentadores.inadimplentes.length} inadimplentes. No PDF, a lista sai em
+                    folha A4 anexa, logo após a prestação.
+                  </p>
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                    {secaoLista('✅ Adimplentes', listaApresentadores.adimplentes, false)}
+                    {secaoLista('⚠️ Inadimplentes', listaApresentadores.inadimplentes, true)}
+                  </div>
+                </>
+              ) : <p>Montando a lista de apresentadores…</p>}
+            </>
+          )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
             O PDF sai assinado digitalmente por Alex da Silva Paiva, com QR Code
             para verificar a autenticidade.
