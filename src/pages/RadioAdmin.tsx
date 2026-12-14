@@ -13,7 +13,7 @@ import {
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarDeclaracaoVoluntarioPdf } from '../lib/pdf';
+import { gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { podeVerFinanceiroRadio, podeVerApoiadores } from '../lib/permissoes';
 
@@ -1061,152 +1061,144 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 /* ------------------------- Prestação de contas ----------------------- */
 
 function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
-  const [ano, setAno] = useState(String(new Date().getFullYear()));
-  const [resumo, setResumo] = useState<ResumoRadioFinanceiro | null>(null);
-  const [arrecadado, setArrecadado] = useState(0);
-  const [pendente, setPendente] = useState(0);
+  const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
+  const [detalhado, setDetalhado] = useState(true);
+  const [lancamentos, setLancamentos] = useState<RadioLancamento[]>([]);
+  const [saldoInicial, setSaldoInicial] = useState(0);
+  const [carregando, setCarregando] = useState(false);
+  const [previa, setPrevia] = useState(false);
+  const [gerando, setGerando] = useState(false);
 
   async function carregar() {
+    setCarregando(true);
     try {
-      const [r, pagamentos, mensalidades] = await Promise.all([
-        resumoRadioFinanceiro(Number(ano)),
-        listRadioPagamentos({}),
-        listRadioMensalidades({ ano: Number(ano) }),
+      const [lista, inicial] = await Promise.all([
+        listRadioFinanceiro({ mes }),
+        saldoInicialRadio(`${mes}-01`),
       ]);
-      setResumo(r);
-      setArrecadado(
-        pagamentos
-          .filter((p) => Number(p.data_pagamento.slice(0, 4)) === Number(ano))
-          .reduce((s, p) => s + p.valor, 0),
-      );
-      setPendente(
-        mensalidades.filter((m) => m.situacao !== 'pago').reduce((s, m) => s + m.valor, 0),
-      );
+      setLancamentos([...lista].sort((a, b) => a.data.localeCompare(b.data)));
+      setSaldoInicial(inicial);
     } catch (e) {
-      aoErro(e instanceof Error ? e.message : 'Erro ao gerar o relatório.');
-    }
+      aoErro(e instanceof Error ? e.message : 'Erro ao gerar a prestação de contas.');
+    } finally { setCarregando(false); }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [mes]);
+
+  const entradas = lancamentos.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0);
+  const saidas = lancamentos.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0);
+  const saldoFinal = saldoInicial + entradas - saidas;
+
+  async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
+    const blob = await gerarPrestacaoContasPdf({
+      mesRotulo: competenciaLabel(mes), detalhado, saldoInicial, entradas, saidas, saldoFinal,
+      lancamentos,
+    });
+    return { blob, nome: `prestacao-de-contas-${detalhado ? 'detalhada' : 'global'}-${mes}.pdf` };
   }
 
-  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [ano]);
+  async function baixar() {
+    setGerando(true);
+    try {
+      const { blob, nome } = await gerarPdf();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = nome; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o PDF.');
+    } finally { setGerando(false); }
+  }
+
+  async function compartilharWhatsApp() {
+    setGerando(true);
+    try {
+      const { blob, nome } = await gerarPdf();
+      const arquivo = new File([blob], nome, { type: 'application/pdf' });
+      const texto = `Prestação de contas ${detalhado ? 'detalhada' : '(valores globais)'} da Rádio Nordeste FM 104,9 — ${competenciaLabel(mes)}: entradas ${brl(entradas)}, saídas ${brl(saidas)}, saldo ${brl(saldoFinal)}.`;
+      if (navigator.canShare?.({ files: [arquivo] })) {
+        await navigator.share({ files: [arquivo], title: 'Prestação de contas — Rádio Nordeste FM', text: texto });
+      } else {
+        window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+      }
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') aoErro('Não foi possível compartilhar. Baixe o PDF e envie pelo WhatsApp.');
+    } finally { setGerando(false); }
+  }
 
   return (
     <div className="grade">
-      <Cartao titulo="Prestação de contas — Rádio Nordeste FM 104,9">
-        <Campo
-          name="ano"
-          type="number"
-          min="2020"
-          max="2100"
-          rotulo="Ano"
-          value={ano}
-          onChange={(e) => setAno(e.target.value)}
-        />
-        {!resumo ? (
-          <p>Carregando…</p>
-        ) : (
+      <Cartao titulo="Emitir prestação de contas — Rádio Nordeste FM 104,9">
+        <div className="form-linha">
+          <Campo name="mes" type="month" rotulo="Mês de referência" value={mes} onChange={(e) => setMes(e.target.value)} />
+          <SelectCampo rotulo="Tipo de relatório" value={detalhado ? 'detalhado' : 'global'} onChange={(e) => setDetalhado(e.target.value === 'detalhado')}>
+            <option value="detalhado">Detalhado (todos os lançamentos)</option>
+            <option value="global">Valor global mensal (entrada, saída e saldo)</option>
+          </SelectCampo>
+        </div>
+        {carregando ? <p>Carregando…</p> : (
           <>
             <div className="grade grade-4">
-              <div className="cartao indicador destaque"><div className="valor">{brl(resumo.entradas)}</div><div className="rotulo">Entradas no ano</div></div>
-              <div className="cartao indicador erro"><div className="valor">{brl(resumo.saidas)}</div><div className="rotulo">Saídas no ano</div></div>
-              <div className="cartao indicador"><div className="valor">{brl(resumo.saldo)}</div><div className="rotulo">Saldo no ano</div></div>
-              <div className="cartao indicador"><div className="valor">{brl(arrecadado)}</div><div className="rotulo">Arrecadado de colaboradores</div></div>
+              <div className="cartao indicador"><div className="valor">{brl(saldoInicial)}</div><div className="rotulo">Saldo inicial</div></div>
+              <div className="cartao indicador destaque"><div className="valor">{brl(entradas)}</div><div className="rotulo">Entradas no mês</div></div>
+              <div className="cartao indicador erro"><div className="valor">{brl(saidas)}</div><div className="rotulo">Saídas no mês</div></div>
+              <div className="cartao indicador"><div className="valor">{brl(saldoFinal)}</div><div className="rotulo">Saldo final</div></div>
             </div>
-            <p style={{ marginTop: 12 }}>
-              <b>Mensalidades de colaboradores ainda pendentes em {ano}:</b> {brl(pendente)}
-            </p>
-
-            <h4 style={{ color: 'var(--azul)' }}>Resumo por mês</h4>
-            {resumo.porMes.length === 0 ? (
-              <p>Sem lançamentos em {ano}.</p>
-            ) : (
-              <div className="tabela-wrap">
-                <table className="tabela">
-                  <thead>
-                    <tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr>
-                  </thead>
-                  <tbody>
-                    {resumo.porMes.map((m) => (
-                      <tr key={m.mes}>
-                        <td>{competenciaLabel(m.mes)}</td>
-                        <td>{brl(m.entradas)}</td>
-                        <td>{brl(m.saidas)}</td>
-                        <td>{brl(m.entradas - m.saidas)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <h4 style={{ color: 'var(--azul)' }}>Resumo por categoria</h4>
-            {resumo.porCategoria.length === 0 ? (
-              <p>Sem lançamentos em {ano}.</p>
-            ) : (
-              <div className="tabela-wrap">
-                <table className="tabela">
-                  <thead>
-                    <tr><th>Categoria</th><th>Entradas</th><th>Saídas</th></tr>
-                  </thead>
-                  <tbody>
-                    {resumo.porCategoria.map((c) => (
-                      <tr key={c.categoria}>
-                        <td>{c.categoria}</td>
-                        <td>{brl(c.entradas)}</td>
-                        <td>{brl(c.saidas)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            <div className="impressao" style={{ marginTop: 16 }}>
-              <div style={{ textAlign: 'center' }}>
-                <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 240, width: '100%' }} />
-                <h2 style={{ margin: '8px 0 2px' }}>Prestação de Contas — Rádio Nordeste FM 104,9</h2>
-                <p style={{ margin: 0 }}>Exercício de {ano}</p>
-              </div>
-              <p><b>Entradas:</b> {brl(resumo.entradas)} • <b>Saídas:</b> {brl(resumo.saidas)} • <b>Saldo:</b> {brl(resumo.saldo)}</p>
-              <p><b>Arrecadado de colaboradores:</b> {brl(arrecadado)} • <b>Mensalidades pendentes no ano:</b> {brl(pendente)}</p>
-              <h4>Por mês</h4>
-              <table className="tabela">
-                <thead>
-                  <tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr>
-                </thead>
-                <tbody>
-                  {resumo.porMes.map((m) => (
-                    <tr key={m.mes}>
-                      <td>{competenciaLabel(m.mes)}</td>
-                      <td>{brl(m.entradas)}</td>
-                      <td>{brl(m.saidas)}</td>
-                      <td>{brl(m.entradas - m.saidas)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <h4>Por categoria</h4>
-              <table className="tabela">
-                <thead>
-                  <tr><th>Categoria</th><th>Entradas</th><th>Saídas</th></tr>
-                </thead>
-                <tbody>
-                  {resumo.porCategoria.map((c) => (
-                    <tr key={c.categoria}>
-                      <td>{c.categoria}</td>
-                      <td>{brl(c.entradas)}</td>
-                      <td>{brl(c.saidas)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p style={{ fontSize: '0.85rem' }}>Emitido em {formatarData(new Date().toISOString().slice(0, 10))}</p>
-            </div>
-            <div className="acoes">
-              <Botao onClick={() => window.print()}>Imprimir prestação de contas</Botao>
+            <div className="acoes" style={{ marginTop: 12 }}>
+              <Botao onClick={() => setPrevia(true)}>Emitir prestação de contas (ver prévia)</Botao>
             </div>
           </>
         )}
       </Cartao>
+
+      {previa && (
+        <Modal titulo="Prévia da prestação de contas" aoFechar={() => setPrevia(false)}>
+          <div style={{ textAlign: 'center' }}>
+            <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
+            <h3 style={{ margin: '8px 0 2px' }}>
+              {detalhado ? 'Prestação de Contas Detalhada' : 'Prestação de Contas — Valores Globais'}
+            </h3>
+            <p style={{ margin: 0 }}>Rádio Nordeste FM 104,9 • {competenciaLabel(mes)}</p>
+          </div>
+          {detalhado && (
+            lancamentos.length === 0 ? <p>Sem lançamentos neste mês.</p> : (
+              <div className="tabela-wrap" style={{ marginTop: 12 }}>
+                <table className="tabela">
+                  <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead>
+                  <tbody>
+                    {lancamentos.map((l) => (
+                      <tr key={l.id}>
+                        <td>{formatarData(l.data)}</td>
+                        <td>{l.descricao}{l.categoria ? ` (${l.categoria})` : ''}</td>
+                        <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                        <td>{brl(l.valor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
+          <div className="tabela-wrap" style={{ marginTop: 12 }}>
+            <table className="tabela">
+              <tbody>
+                <tr><td>Saldo inicial do mês</td><td>{brl(saldoInicial)}</td></tr>
+                <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
+                <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
+                <tr><td><b>Saldo final do mês</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            O PDF sai assinado digitalmente por Alex da Silva Paiva, com QR Code
+            para verificar a autenticidade.
+          </p>
+          <div className="botoes">
+            <Botao disabled={gerando} onClick={baixar}>{gerando ? 'Gerando…' : 'Baixar PDF'}</Botao>
+            <Botao variante="secundario" disabled={gerando} onClick={compartilharWhatsApp}>Compartilhar no WhatsApp</Botao>
+            <Botao variante="secundario" onClick={() => setPrevia(false)}>Fechar</Botao>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
