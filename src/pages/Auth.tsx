@@ -3,6 +3,7 @@ import { useAuth } from '../lib/auth';
 import { requireSupabase } from '../lib/supabase';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { listRadioProgramas, type RadioPrograma } from '../lib/db';
+import { PopupContratoCadastro, registrarAceiteContrato, type TipoAceiteContrato } from '../components/aceite-contrato';
 import type { TelaPublica } from '../App';
 
 const TITULOS: Record<TelaPublica, string> = {
@@ -24,6 +25,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [carregando, setCarregando] = useState(false);
   const [temAdmin, setTemAdmin] = useState(true);
   const [programas, setProgramas] = useState<RadioPrograma[]>([]);
+  const [contratoAberto, setContratoAberto] = useState<TipoAceiteContrato | null>(null);
+  const [aceitouContrato, setAceitouContrato] = useState<Record<TipoAceiteContrato, boolean>>({ associado: false, colaborador: false });
 
   useEffect(() => {
     if (tela !== 'login-admin') return;
@@ -38,6 +41,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
         setTemAdmin(true);
       }
     })();
+  }, [tela]);
+
+  useEffect(() => {
+    if (tela === 'criar-cadastro') setContratoAberto('associado');
+    if (tela === 'criar-cadastro-colaborador') setContratoAberto('colaborador');
   }, [tela]);
 
   useEffect(() => {
@@ -120,6 +128,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
+                if (!aceitouContrato.associado) {
+                  setContratoAberto('associado');
+                  throw new Error('Leia o contrato de associação e marque a caixinha concordando para finalizar o cadastro.');
+                }
                 await auth.criarCadastro({
                   nome: String(fd.get('nome')),
                   cpf: String(fd.get('cpf')),
@@ -128,6 +140,13 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   nascimento: String(fd.get('nascimento')),
                   senha: String(fd.get('senha')),
                 });
+                await registrarAceiteContrato({
+                  tipo: 'associado',
+                  nome: String(fd.get('nome')),
+                  cpf: String(fd.get('cpf')),
+                  telefone: String(fd.get('telefone')),
+                  email: String(fd.get('email') || ''),
+                }).catch(() => undefined);
                 setOk('Cadastro criado com sucesso. Você já está logado na área do associado.');
               }, e)
             }
@@ -143,6 +162,15 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={aceitouContrato.associado}
+                onChange={(e) => e.target.checked ? setContratoAberto('associado') : setAceitouContrato((a) => ({ ...a, associado: false }))}
+                style={{ width: 20, height: 20, marginTop: 2, flexShrink: 0 }}
+              />
+              <span>Li e concordo com o <b>contrato de associação</b> e vou seguir o que determina o Estatuto da AMARBN.</span>
+            </label>
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
@@ -186,6 +214,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
+                if (!aceitouContrato.colaborador) {
+                  setContratoAberto('colaborador');
+                  throw new Error('Leia o contrato de colaborador voluntário e marque a caixinha concordando para finalizar o cadastro.');
+                }
                 await auth.criarCadastroColaborador({
                   nome: String(fd.get('nome')),
                   cpf: String(fd.get('cpf')),
@@ -197,6 +229,15 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   diaVencimento: 10,
                   senha: String(fd.get('senha')),
                 });
+                await registrarAceiteContrato({
+                  tipo: 'colaborador',
+                  nome: String(fd.get('nome')),
+                  cpf: String(fd.get('cpf')),
+                  telefone: String(fd.get('telefone')),
+                  email: String(fd.get('email') || ''),
+                  programa: programas.find((p) => p.id === String(fd.get('programa') || ''))?.nome ?? '',
+                  cargo: String(fd.get('cargo') || ''),
+                }).catch(() => undefined);
                 setOk('Cadastro criado com sucesso. Você já está logado na área do colaborador.');
               }, e)
             }
@@ -248,6 +289,15 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               programa inteiro e não é duplicado.
             </p>
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={aceitouContrato.colaborador}
+                onChange={(e) => e.target.checked ? setContratoAberto('colaborador') : setAceitouContrato((a) => ({ ...a, colaborador: false }))}
+                style={{ width: 20, height: 20, marginTop: 2, flexShrink: 0 }}
+              />
+              <span>Li e concordo com o <b>contrato de colaborador voluntário</b> da Rádio Nordeste FM 104,9.</span>
+            </label>
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
@@ -314,6 +364,16 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             ← Voltar à página inicial
           </button>
         </div>
+        {contratoAberto && (
+          <PopupContratoCadastro
+            tipo={contratoAberto}
+            aoFechar={() => setContratoAberto(null)}
+            aoConcordar={() => {
+              setAceitouContrato((a) => ({ ...a, [contratoAberto]: true }));
+              setContratoAberto(null);
+            }}
+          />
+        )}
       </Cartao>
     </main>
   );

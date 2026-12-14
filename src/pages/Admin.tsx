@@ -1979,8 +1979,11 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                     <td>{formatarData(n.data_publicacao)}</td>
                     <td>{n.titulo}</td>
                     <td>{n.autor || '—'}</td>
-                    <td>{n.ativo ? 'publicada' : 'oculta'}</td>
+                    <td>{n.ativo ? 'publicada' : (n.autor_ref && n.autor_ref !== 'diretoria' ? 'aguardando aprovação' : 'oculta')}</td>
                     <td>
+                      {!n.ativo && n.autor_ref && n.autor_ref !== 'diretoria' && (
+                        <><button className="btn btn-primario" onClick={async () => { try { await saveNoticia({ id: n.id, ativo: true }); await carregar(); aoAvisar('Matéria aprovada e publicada no portal.'); } catch (err) { aoErro(err instanceof Error ? err.message : 'Não foi possível aprovar.'); } }}>Aprovar e publicar</button>{' '}</>
+                      )}
                       <button className="btn btn-fantasma-escuro" onClick={() => setEditando(n)}>Editar</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(n)}>Excluir</button>
                     </td>
