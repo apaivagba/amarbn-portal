@@ -307,6 +307,15 @@ export async function decidirSolicitacaoDeclaracao(
   );
 }
 
+/** Editar a declaração solicitada antes de aprovar (pedido de Alex). */
+export async function editarSolicitacaoDeclaracao(
+  id: string,
+  dados: Partial<Pick<SolicitacaoDeclaracao, 'nome' | 'programa' | 'descricao' | 'rg' | 'endereco' | 'telefone' | 'carga_horaria' | 'data_inicio'>>,
+): Promise<void> {
+  const lista = await listSolicitacoesDeclaracao();
+  await salvarSolicitacoes(lista.map((s) => (s.id === id ? { ...s, ...dados } : s)));
+}
+
 export async function excluirSolicitacaoDeclaracao(id: string): Promise<void> {
   const lista = await listSolicitacoesDeclaracao();
   await salvarSolicitacoes(lista.filter((s) => s.id !== id));
