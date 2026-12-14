@@ -736,10 +736,17 @@ export async function gerarPrestacaoContasPdf(dados: {
       y += 4;
     }
   }
-  linha('Saldo inicial do mês', dados.saldoInicial);
-  linha('Total de entradas', dados.entradas);
-  linha('Total de saídas', dados.saidas);
-  linha('Saldo final do mês', dados.saldoFinal, true);
+  if (dados.detalhado) {
+    linha('Saldo inicial do mês', dados.saldoInicial);
+    linha('Total de entradas', dados.entradas);
+    linha('Total de saídas', dados.saidas);
+    linha('Saldo final do mês', dados.saldoFinal, true);
+  } else {
+    // Valor global mensal: apenas entradas - saídas = saldo.
+    linha('Entradas', dados.entradas);
+    linha('Saídas', dados.saidas);
+    linha('Saldo (entradas - saídas)', dados.entradas - dados.saidas, true);
+  }
   y += 8;
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
