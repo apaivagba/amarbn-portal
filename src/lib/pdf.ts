@@ -208,10 +208,16 @@ export interface ParcelaCarnePdf {
   payload: string;
 }
 
-/** Carnê em PDF para impressão: capa com a logomarca e os dados essenciais
- * (associado/colaborador e instituição) e, nas páginas seguintes, os boletos
- * das parcelas pendentes, cada um com o seu QR Code Pix e o código
- * copia e cola. Até 3 boletos por página. */
+/**
+ * Carnê em PDF numa ÚNICA folha A4 (Alex, 14/12/2026): capa compacta no
+ * topo (logo, nome, matrícula/código, ano/período, valor mensal,
+ * vencimento) + grade 2 colunas x 6 linhas com todas as parcelas
+ * pendentes do ano (até 12), cada ficha com competência, vencimento,
+ * valor, QR Pix e código copia e cola, separadas por linhas tracejadas
+ * de corte. Mesmo layout da prévia/impressão (src/components/carne.tsx).
+ * Com mais de 12 pendentes, entram as 12 mais antigas e a folha avisa —
+ * nunca quebra em 2 folhas sem avisar.
+ */
 export async function gerarCarnePdf(dados: {
   titulo: string;
   logoUrl: string;
@@ -233,170 +239,153 @@ export async function gerarCarnePdf(dados: {
   chaveConfigurada: boolean;
   arquivo: string;
 }): Promise<void> {
-  const doc = new jsPDF();
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const logo = await carregarLogo(dados.logoUrl);
   const hoje = formatarData(new Date().toISOString().slice(0, 10));
 
-  // ---------- Capa ----------
+  const ordenadas = [...dados.parcelas].sort((a, b) => a.competencia.localeCompare(b.competencia));
+  const naFolha = ordenadas.slice(0, 12);
+  const foraDaFolha = ordenadas.length - naFolha.length;
+  const totalFolha = naFolha.reduce((s, p) => s + p.valor, 0);
+  const periodoFolha = naFolha.length
+    ? `${competenciaLabel(naFolha[0].competencia)} a ${competenciaLabel(naFolha[naFolha.length - 1].competencia)}`
+    : dados.periodo;
+
+  const M = 8; // margem (mm)
+  const LARG = 210 - M * 2; // 194
+
+  // ---------- Capa compacta ----------
+  let xTexto = M;
   if (logo) {
-    const alturaLogo = 26;
-    const larguraLogo = Math.min(70, (alturaLogo * logo.largura) / logo.altura);
-    doc.addImage(logo.dataUrl, dados.logoFormato, (210 - larguraLogo) / 2, 18, larguraLogo, alturaLogo);
+    const alturaLogo = 20;
+    const larguraLogo = Math.min(48, (alturaLogo * logo.largura) / logo.altura);
+    doc.addImage(logo.dataUrl, dados.logoFormato, M, M, larguraLogo, alturaLogo);
+    xTexto = M + larguraLogo + 5;
   }
   doc.setTextColor(30, 90, 168);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text('CARNÊ DE PAGAMENTO', 105, 58, { align: 'center' });
-  doc.setFontSize(12);
-  doc.text(dados.titulo, 105, 66, { align: 'center' });
-  doc.setDrawColor(245, 130, 32);
-  doc.setLineWidth(1);
-  doc.line(14, 72, 196, 72);
-
-  let y = 82;
-  const blocoRotulos = (tituloBloco: string, linhas: { rotulo: string; valor: string }[]) => {
-    doc.setTextColor(30, 90, 168);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text(tituloBloco, 14, y);
-    y += 7;
-    doc.setFontSize(10);
-    doc.setTextColor(40, 40, 40);
-    linhas.forEach(({ rotulo, valor }) => {
-      doc.setFont('helvetica', 'bold');
-      doc.text(rotulo, 14, y);
-      doc.setFont('helvetica', 'normal');
-      doc.text(valor, 62, y);
-      y += 7;
-    });
-    y += 4;
-  };
-  const blocoTexto = (tituloBloco: string, linhas: string[]) => {
-    doc.setTextColor(30, 90, 168);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text(tituloBloco, 14, y);
-    y += 7;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(10);
-    doc.setTextColor(40, 40, 40);
-    linhas.forEach((l) => {
-      const partes = doc.splitTextToSize(l, 182);
-      doc.text(partes, 14, y);
-      y += partes.length * 6;
-    });
-    y += 4;
-  };
-  blocoRotulos(dados.pessoaTitulo, dados.pessoaLinhas);
-  blocoTexto('Dados da instituição', [dados.instituicaoNome, ...dados.instituicaoLinhas]);
-  blocoRotulos('Resumo do carnê', [
-    { rotulo: 'Período:', valor: dados.periodo },
-    { rotulo: 'Quantidade de parcelas:', valor: String(dados.quantidade) },
-    { rotulo: 'Valor total:', valor: brl(dados.total) },
-    { rotulo: 'Total pendente:', valor: brl(dados.totalPendente) },
-  ]);
-  y = paragrafo(
-    doc,
-    'Pague com Pix usando o QR Code de cada boleto. Os boletos a seguir trazem o QR Code e o código copia e cola de cada parcela pendente.',
-    y,
-    9.5,
-  );
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
+  doc.setFontSize(14);
+  doc.text(dados.titulo, xTexto, M + 6, { maxWidth: 210 - M - xTexto - 38 });
   doc.setTextColor(40, 40, 40);
-  doc.text(`Emitido em ${hoje}.`, 14, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  const linhaCapa = (texto: string, yy: number) => {
+    doc.text(doc.splitTextToSize(texto, 210 - M - xTexto - 38)[0] ?? texto, xTexto, yy);
+  };
+  linhaCapa(`${dados.sacadoNome} — ${dados.sacadoId}`, M + 12);
+  const valorMensal = dados.pessoaLinhas.find((l) => /mensal/i.test(l.rotulo))?.valor;
+  const vencimento = dados.pessoaLinhas.find((l) => /vencimento/i.test(l.rotulo))?.valor;
+  linhaCapa(
+    [
+      `Período: ${periodoFolha}`,
+      valorMensal ? `Valor mensal: ${valorMensal}` : '',
+      vencimento ? `Vencimento: ${vencimento}` : '',
+    ].filter(Boolean).join(' • '),
+    M + 17.5,
+  );
+  // Total pendente à direita da capa
+  doc.setFontSize(8);
+  doc.setTextColor(90, 90, 90);
+  doc.text(foraDaFolha > 0 ? 'Total pendente nesta folha' : 'Total pendente', 210 - M, M + 6, { align: 'right' });
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(30, 90, 168);
+  doc.text(brl(foraDaFolha > 0 ? totalFolha : dados.totalPendente), 210 - M, M + 13, { align: 'right' });
+  doc.setDrawColor(245, 130, 32);
+  doc.setLineWidth(0.8);
+  doc.line(M, M + 23, 210 - M, M + 23);
 
-  // ---------- Boletos ----------
-  const desenharFicha = (p: ParcelaCarnePdf, yy: number): number => {
-    const x = 14;
-    let yF = yy;
-    if (logo) {
-      const larguraLogo = Math.min(22, (9 * logo.largura) / logo.altura);
-      doc.addImage(logo.dataUrl, dados.logoFormato, x, yF, larguraLogo, 9);
-    }
+  // ---------- Grade 2 x 6 ----------
+  const gradeY = M + 26;
+  const rodapeY = 297 - M;
+  const gradeAltura = rodapeY - 6 - gradeY;
+  const colLarg = LARG / 2;
+  const linhaAltura = gradeAltura / 6;
+
+  const desenharFicha = (p: ParcelaCarnePdf, x: number, y: number) => {
+    const pad = 2.5;
+    const ix = x + pad;
+    const iLarg = colLarg - pad * 2;
+    // Linha de corte tracejada
+    doc.setDrawColor(140, 140, 140);
+    doc.setLineWidth(0.25);
+    doc.setLineDashPattern([1.6, 1.6], 0);
+    doc.rect(x, y, colLarg, linhaAltura);
+    doc.setLineDashPattern([], 0);
+
+    let yy = y + 5.2;
     doc.setTextColor(30, 90, 168);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text(dados.titulo, x + 24, yF + 6);
+    const comp = competenciaLabel(p.competencia);
+    const compTitulo = comp.charAt(0).toUpperCase() + comp.slice(1);
+    doc.text(compTitulo, ix, yy);
+    const compLarg = doc.getTextWidth(compTitulo);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(60, 60, 60);
+    doc.text(
+      `Venc. ${formatarData(p.vencimento)}${p.situacao === 'atrasado' ? ' • atrasado' : ''}`,
+      ix + compLarg + 4,
+      yy,
+    );
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
     doc.setTextColor(20, 20, 20);
-    doc.setFontSize(13);
-    doc.text(brl(p.valor), 196, yF + 6, { align: 'right' });
-    yF += 11;
-    doc.setDrawColor(180, 180, 180);
-    doc.setLineWidth(0.3);
-    doc.line(x, yF, 196, yF);
-    yF += 6;
-    const linhaCampo = (texto: string) => {
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.setTextColor(40, 40, 40);
-      const partes = doc.splitTextToSize(texto, 182);
-      doc.text(partes, x, yF);
-      yF += partes.length * 5;
-    };
-    linhaCampo(`Beneficiário: ${dados.beneficiarioNome}${dados.beneficiarioDoc ? ` — ${dados.beneficiarioDoc}` : ''}`);
-    linhaCampo(`Sacado: ${dados.sacadoNome} — ${dados.sacadoId}${dados.sacadoCpf ? ` • CPF ${dados.sacadoCpf}` : ''}`);
-    linhaCampo(`Referência: ${competenciaLabel(p.competencia)} • Vencimento: ${formatarData(p.vencimento)} • Situação: ${p.situacao} • Valor: ${brl(p.valor)}`);
-    yF += 2;
-    doc.setDrawColor(150, 150, 150);
-    doc.setLineWidth(0.3);
-    doc.setLineDashPattern([2, 2], 0);
-    doc.line(x, yF, 196, yF);
-    doc.setLineDashPattern([], 0);
-    yF += 6;
+    doc.text(brl(p.valor), x + colLarg - pad, yy, { align: 'right' });
+    yy += 4.2;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(80, 80, 80);
+    const quem = `${dados.sacadoNome} — ${dados.sacadoId} • ${dados.beneficiarioNome}${dados.beneficiarioDoc ? ` — ${dados.beneficiarioDoc}` : ''}`;
+    doc.text(doc.splitTextToSize(quem, iLarg)[0] ?? quem, ix, yy);
+    yy += 2.2;
+
     if (dados.chaveConfigurada && p.qr) {
-      doc.addImage(p.qr, 'PNG', x, yF, 25, 25);
+      const qrTam = Math.min(24, y + linhaAltura - pad - yy);
+      doc.addImage(p.qr, 'PNG', ix, yy, qrTam, qrTam);
+      const tx = ix + qrTam + 3;
+      const tLarg = x + colLarg - pad - tx;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
+      doc.setFontSize(7.5);
       doc.setTextColor(40, 40, 40);
-      doc.text('Pague com Pix — escaneie o QR Code', x + 29, yF + 4);
+      doc.text(doc.splitTextToSize('Pague com Pix — escaneie o QR Code ou copie o código:', tLarg), tx, yy + 3);
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.text('Ou copie o código Pix:', x + 29, yF + 9);
-      doc.setFontSize(6.5);
-      const partes = doc.splitTextToSize(p.payload, 153);
-      doc.text(partes, x + 29, yF + 13);
-      yF += Math.max(25, 13 + partes.length * 3);
+      doc.setFontSize(6);
+      doc.text(doc.splitTextToSize(p.payload, tLarg), tx, yy + 9.5);
     } else {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.setTextColor(40, 40, 40);
-      doc.text('Chave Pix não configurada — pague na sede ou procure a administração.', x, yF + 4);
-      yF += 8;
+      doc.text(
+        doc.splitTextToSize('Chave Pix não configurada — pague na sede ou procure a administração.', iLarg),
+        ix,
+        yy + 4,
+      );
     }
-    return yF;
   };
 
-  doc.addPage();
-  let ySlip = 14;
-  let naPagina = 0;
-  dados.parcelas.forEach((p) => {
-    if (naPagina >= 3 || ySlip + 62 > 282) {
-      doc.addPage();
-      ySlip = 14;
-      naPagina = 0;
-    }
-    const fim = desenharFicha(p, ySlip);
-    ySlip = fim + 6;
-    naPagina++;
-    if (naPagina < 3 && ySlip < 275) {
-      doc.setDrawColor(150, 150, 150);
-      doc.setLineWidth(0.3);
-      doc.setLineDashPattern([3, 3], 0);
-      doc.line(14, ySlip - 3, 196, ySlip - 3);
-      doc.setLineDashPattern([], 0);
-    }
+  naFolha.forEach((p, i) => {
+    const col = i % 2;
+    const lin = Math.floor(i / 2);
+    desenharFicha(p, M + col * colLarg, gradeY + lin * linhaAltura);
   });
 
-  const totalPaginas = doc.getNumberOfPages();
-  for (let pg = 1; pg <= totalPaginas; pg++) {
-    doc.setPage(pg);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(120, 120, 120);
-    doc.text(`Emitido em ${hoje}`, 14, 290);
-    doc.text(`Página ${pg} de ${totalPaginas}`, 196, 290, { align: 'right' });
-  }
+  // ---------- Rodapé da folha ----------
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(110, 110, 110);
+  doc.text(
+    `Emitido em ${hoje}` +
+      (foraDaFolha > 0
+        ? ` • Mostrando ${naFolha.length} de ${ordenadas.length} parcelas pendentes (as mais antigas); as outras ${foraDaFolha} ficam para a próxima folha`
+        : ` • ${naFolha.length} parcela(s) pendente(s)`) +
+      ' • Pague com Pix pelo QR Code de cada ficha e confirme o pagamento no aplicativo.',
+    M,
+    rodapeY,
+    { maxWidth: LARG },
+  );
+
   doc.save(dados.arquivo);
 }
 
