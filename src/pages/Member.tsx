@@ -14,7 +14,7 @@ import { hashSenha } from '../lib/auth';
 import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf, gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
-import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
+import { Botao, Campo, Cartao, Aviso, SelectCampo, PopupContribuicao } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
@@ -112,6 +112,21 @@ export default function MemberArea() {
 
   return (
     <main className="pagina">
+      <PopupContribuicao chave={`popup-contribuicao-associado-${associado.id}`} titulo="💚 Por que contribuir regularmente?">
+        <p style={{ marginTop: 0 }}>
+          Contribua para melhorar a infraestrutura da <b>Rádio Nordeste FM 104,9</b>,
+          nossa rádio comunitária, e para trabalharmos para melhorar a infraestrutura
+          da <b>AMARBN</b> — sede, equipamentos e espaço físico —, mantendo a
+          associação e a emissora funcionando e prestando serviços à comunidade do
+          Bairro do Nordeste I e de Guarabira.
+        </p>
+        <p>
+          Contribua regularmente e mantenha suas credenciais ativas:
+          carteirinha digital válida, cadastro em dia e acesso aos documentos e
+          benefícios da associação. Assim, a AMARBN e a rádio continuam de portas
+          abertas para todos. Obrigado por fazer parte! 💚
+        </p>
+      </PopupContribuicao>
       <div className="menu-lateral">
         {ABAS.map((a) => (
           <button
@@ -146,21 +161,6 @@ export default function MemberArea() {
 
       {aba === 'painel' && (
         <div className="grade">
-          <Cartao titulo="💚 Por que contribuir regularmente?">
-            <p style={{ marginTop: 0 }}>
-              Contribua para melhorar a infraestrutura da <b>Rádio Nordeste FM 104,9</b>,
-              nossa rádio comunitária, e para trabalharmos para melhorar a infraestrutura
-              da <b>AMARBN</b> — sede, equipamentos e espaço físico —, mantendo a
-              associação e a emissora funcionando e prestando serviços à comunidade do
-              Bairro do Nordeste I e de Guarabira.
-            </p>
-            <p>
-              Contribua regularmente e mantenha suas credenciais ativas:
-              carteirinha digital válida, cadastro em dia e acesso aos documentos e
-              benefícios da associação. Assim, a AMARBN e a rádio continuam de portas
-              abertas para todos. Obrigado por fazer parte! 💚
-            </p>
-          </Cartao>
           <Cartao titulo={`Olá, ${associado.nome.split(' ')[0]}!`}>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
               {associado.foto_url && (

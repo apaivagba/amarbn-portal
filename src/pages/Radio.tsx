@@ -14,7 +14,7 @@ import { requireSupabase } from '../lib/supabase';
 import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, numeroWhatsApp } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf, gerarContratoVoluntarioPdf, gerarCrachaPdf, gerarDeclaracaoColaboradorPdf, gerarReciboDoacaoVoluntariaPdf, gerarReciboRemuneracaoOperadorPdf } from '../lib/pdf';
-import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
+import { Botao, Campo, Cartao, Aviso, SelectCampo, PopupContribuicao } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
@@ -169,6 +169,21 @@ export default function RadioArea() {
     <div>
       <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
       <main className="pagina">
+        {!ehOperador && (
+          <PopupContribuicao chave={`popup-contribuicao-colaborador-${colaborador.id}`} titulo="💚 Por que doar regularmente?">
+            <p style={{ marginTop: 0 }}>
+              Contribua para melhorar a infraestrutura da <b>Rádio Nordeste FM 104,9</b>,
+              nossa rádio comunitária, e para trabalharmos para melhorar a infraestrutura
+              da <b>AMARBN</b> — sede, equipamentos e espaço físico —, mantendo a
+              associação e a emissora no ar e prestando serviços à comunidade.
+            </p>
+            <p>
+              Contribua regularmente e mantenha suas credenciais ativas:
+              crachá digital válido e acesso aos documentos da rádio.
+              Obrigado pelo apoio! 💚
+            </p>
+          </PopupContribuicao>
+        )}
         {erro && <Aviso tipo="erro" texto={erro} />}
         {bloqueado && (
           <Aviso
@@ -212,16 +227,6 @@ export default function RadioArea() {
                 ? 'Você é operador de áudio da Rádio Nordeste FM: não há valor a pagar. Informe o programa em que você atua.'
                 : 'Como apresentador, você faz uma doação voluntária mensal à AMARBN, associação mantenedora da Rádio Nordeste FM, em forma de apoio à manutenção da infraestrutura e do espaço físico da emissora. Informe o seu programa; o valor é um só para o programa inteiro: quem é o responsável pela doação informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.'}
             </p>
-            {!ehOperador && (
-              <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-                💚 <b>Por que doar regularmente?</b> Contribua para melhorar a
-                infraestrutura da Rádio Nordeste FM 104,9, nossa rádio comunitária, e
-                para trabalharmos para melhorar a infraestrutura da AMARBN — sede,
-                equipamentos e espaço físico —, mantendo a associação e a emissora no
-                ar e prestando serviços à comunidade. Contribua regularmente e mantenha suas credenciais ativas: crachá digital
-                válido e acesso aos documentos da rádio. Obrigado pelo apoio!
-              </p>
-            )}
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
               onSubmit={async (e) => {
