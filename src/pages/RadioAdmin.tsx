@@ -1241,7 +1241,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
 
   const colaborador = colaboradores.find((c) => c.id === selecionado);
   const ativo = colaborador?.situacao === 'ativo';
-  const podeGerar = !!colaborador && ativo && programa.trim() !== '' && atividades.trim() !== '' && dataInicio !== '';
+  const podeGerar = !!colaborador && ativo && programa.trim() !== '' && atividades.trim() !== '' && dataInicio !== '' && cargaHoraria.trim() !== '';
 
   async function gerar() {
     if (!colaborador || !podeGerar) return;
@@ -1306,7 +1306,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
             </SelectCampo>
             <div className="form-linha">
               <Campo name="programa" required rotulo="Programa" value={programa} onChange={(e) => setPrograma(e.target.value)} placeholder="Ex.: Programa Tapete Rosa" />
-              <Campo name="dataInicio" type="date" required rotulo="Voluntário desde" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
+              <Campo name="dataInicio" type="date" required rotulo="Data de início (voluntário desde)" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
             </div>
             <label className="campo">
               <span>Atividades exercidas</span>
@@ -1319,7 +1319,7 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
               />
             </label>
             <div className="form-linha">
-              <Campo name="cargaHoraria" rotulo="Carga horária semanal (horas)" value={cargaHoraria} onChange={(e) => setCargaHoraria(e.target.value)} placeholder="Ex.: 4 (opcional)" />
+              <Campo name="cargaHoraria" required rotulo="Carga horária semanal (horas)" value={cargaHoraria} onChange={(e) => setCargaHoraria(e.target.value)} placeholder="Ex.: 4" />
               <Campo name="dataEmissao" type="date" required rotulo="Data de emissão" value={dataEmissao} onChange={(e) => setDataEmissao(e.target.value)} />
             </div>
             <div className="acoes" style={{ marginTop: 12 }}>

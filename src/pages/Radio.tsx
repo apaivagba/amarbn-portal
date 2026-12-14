@@ -678,6 +678,8 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
   const [descricao, setDescricao] = useState('');
   const [rg, setRg] = useState('');
   const [endereco, setEndereco] = useState('');
+  const [cargaHoraria, setCargaHoraria] = useState('');
+  const [dataInicio, setDataInicio] = useState(colaborador.data_inicio ?? '');
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoDeclaracao[]>([]);
   const [msg, setMsg] = useState('');
   const [erro, setErro] = useState('');
@@ -694,6 +696,7 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
   async function solicitar() {
     if (!descricao.trim()) { setErro('Descreva a atividade para solicitar a declaração.'); return; }
     if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo: são dados essenciais para a declaração ser válida.'); return; }
+    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início: têm que constar na declaração.'); return; }
     setEnviando(true); setErro(''); setMsg('');
     try {
       await solicitarDeclaracao({
@@ -705,6 +708,8 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
         rg: rg.trim(),
         endereco: endereco.trim(),
         telefone: colaborador.telefone ?? colaborador.whatsapp ?? '',
+        carga_horaria: cargaHoraria.trim(),
+        data_inicio: dataInicio,
       });
       setDescricao('');
       setMsg('Declaração solicitada! Ela está aguardando a aprovação do Diretor Geral. Assim que for aprovada, o PDF fica disponível aqui para baixar.');
@@ -726,9 +731,13 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
         <Campo name="rg" required rotulo="RG (com órgão expedidor)" value={rg} onChange={(e) => setRg(e.target.value)} placeholder="Ex.: 1234567 SSP/PB" />
         <Campo name="endereco" required rotulo="Endereço completo (rua, nº, bairro, cidade/UF, CEP)" value={endereco} onChange={(e) => setEndereco(e.target.value)} placeholder="Ex.: Rua X, 100, Centro, Guarabira/PB, CEP 58200-000" />
       </div>
+      <div className="form-linha">
+        <Campo name="cargaHoraria" required rotulo="Carga horária semanal (horas)" value={cargaHoraria} onChange={(e) => setCargaHoraria(e.target.value)} placeholder="Ex.: 4" />
+        <Campo name="dataInicio" type="date" required rotulo="Data de início na rádio" value={dataInicio} onChange={(e) => setDataInicio(e.target.value)} />
+      </div>
       <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
         Na declaração constam: nome, CPF, RG, endereço, telefone, código, cargo, programa,
-        atividade e data de início — os dados essenciais para ela ser válida.
+        atividade, carga horária e data de início — os dados essenciais para ela ser válida.
       </p>
       <label className="campo">
         <span>Descrição da atividade</span>
@@ -768,7 +777,8 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
                     rg: s.rg,
                     endereco: s.endereco,
                     telefone: s.telefone,
-                    dataInicio: colaborador.data_inicio,
+                    dataInicio: s.data_inicio ?? colaborador.data_inicio,
+                    cargaHoraria: s.carga_horaria,
                     dataEmissao: (s.decidido_em ?? s.solicitado_em).slice(0, 10),
                   })}
                 >
