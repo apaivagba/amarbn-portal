@@ -69,7 +69,8 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
     case 'admin':
       // Diretoria: gestão geral, mas financeiro e relatórios não existem
       // para ela, salvo liberação expressa de Alex mudando o nível.
-      return ['associados', 'comunicados', 'noticias'].includes(aba);
+      // Enquetes: a diretoria avalia, libera a votação e publica o resultado.
+      return ['associados', 'comunicados', 'noticias', 'enquetes'].includes(aba);
     case 'financeiro':
       // Financeiro da AMARBN apenas: sem aba da rádio.
       return ['painel', 'mensalidades', 'pagamentos', 'recibos', 'prestacao'].includes(aba);
@@ -96,6 +97,14 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
  * relatórios e nível indefinido não editam. */
 export function podeEditarDados(nivel: string | null | undefined): boolean {
   return nivel === 'master' || nivel === 'admin' || nivel === 'financeiro' || nivel === 'financeiro_radio' || nivel === 'diretoria_radio' || nivel === 'cadastro';
+}
+
+/** Gerencia as enquetes (votações e resultados): avaliar/liberar a
+ * votação e publicar o resultado é papel da diretoria. AMARBN: master ou
+ * nível 'admin' (Diretoria). Rádio: master ou 'diretoria_radio'. */
+export function podeGerenciarEnquetes(nivel: string | null | undefined, origem: 'amarbn' | 'radio'): boolean {
+  if (nivel === 'master') return true;
+  return origem === 'amarbn' ? nivel === 'admin' : nivel === 'diretoria_radio';
 }
 
 /** Vê todos os tipos de relatório e a declaração de adimplência. */

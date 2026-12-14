@@ -588,6 +588,279 @@ export async function excluirConfirmacaoPagamento(origem: OrigemConfirmacao, id:
   await salvarConfirmacoes(origem, lista.filter((c) => c.id !== id));
 }
 
+/* ------- Votações e resultados / enquetes (Alex, 14/12/2026) -------
+ * Qualquer associado (AMARBN) ou colaborador (rádio) pode CRIAR uma
+ * enquete, mas ela é SUBMETIDA À DIRETORIA: só entra em votação depois
+ * de liberada. Encerrada a votação, o RESULTADO só é publicado depois
+ * que a diretoria libera — antes disso nem o autor vê o resultado
+ * (a diretoria vê). Quem cria escolhe: pergunta única, opções (2+),
+ * resposta única ou múltiplas respostas, prazo de encerramento e se o
+ * resultado parcial fica oculto durante a votação (padrão: oculto).
+ * Um voto por pessoa; pode ALTERAR o voto até o encerramento.
+ * JSON em configuracoes, chaves separadas AMARBN x Rádio, sem migração. */
+
+export type OrigemEnquete = 'amarbn' | 'radio';
+
+export type StatusEnquete =
+  | 'aguardando_aprovacao'
+  | 'em_votacao'
+  | 'encerrada_aguardando_resultado'
+  | 'resultado_publicado'
+  | 'recusada';
+
+export interface VotoEnquete {
+  /** associado_id (AMARBN) ou colaborador_id (rádio). */
+  votante_id: string;
+  nome: string;
+  /** Matrícula do associado ou código do colaborador. */
+  identificacao: string;
+  /** Índices das opções escolhidas (1 na resposta única; 1+ na múltipla). */
+  opcoes: number[];
+  em: string;
+}
+
+export interface Enquete {
+  id: string;
+  origem: OrigemEnquete;
+  autor_id: string;
+  autor_nome: string;
+  /** Matrícula do associado ou código do colaborador. */
+  autor_identificacao: string;
+  pergunta: string;
+  opcoes: string[];
+  /** false = resposta única; true = pode escolher várias opções. */
+  multipla: boolean;
+  /** Resultado parcial oculto durante a votação (padrão true). Mesmo
+   * visível no parcial, ao encerrar o resultado volta a ficar oculto até
+   * a diretoria liberar a publicação. */
+  resultado_parcial_oculto: boolean;
+  criada_em: string;
+  /** Data/hora limite da votação (ISO). */
+  encerra_em: string;
+  status: StatusEnquete;
+  votos: VotoEnquete[];
+  aprovado_por?: string;
+  aprovado_em?: string;
+  recusado_por?: string;
+  recusado_em?: string;
+  encerrada_por?: string;
+  encerrada_em?: string;
+  resultado_liberado_por?: string;
+  resultado_liberado_em?: string;
+}
+
+const CHAVES_ENQUETES: Record<OrigemEnquete, string> = {
+  amarbn: 'enquetes_amarbn',
+  radio: 'enquetes_radio',
+};
+
+/** Status efetivo: votação cujo prazo já passou conta como encerrada
+ * aguardando a diretoria liberar o resultado, mesmo sem a diretoria ter
+ * clicado em encerrar. */
+export function statusEfetivoEnquete(e: Enquete, agora = new Date()): StatusEnquete {
+  if (e.status === 'em_votacao' && new Date(e.encerra_em).getTime() <= agora.getTime()) {
+    return 'encerrada_aguardando_resultado';
+  }
+  return e.status;
+}
+
+/** O resultado pode ser mostrado a associados/colaboradores? Só depois de
+ * publicado pela diretoria — ou, durante a votação, se quem criou deixou
+ * o resultado parcial visível. */
+export function resultadoVisivelEnquete(e: Enquete): boolean {
+  const status = statusEfetivoEnquete(e);
+  if (status === 'resultado_publicado') return true;
+  return status === 'em_votacao' && !e.resultado_parcial_oculto;
+}
+
+/** Contagem por opção: votos e percentual sobre o total de votantes. */
+export function apurarEnquete(e: Enquete): { votos: number; percentual: number }[] {
+  const totalVotantes = e.votos.length;
+  return e.opcoes.map((_, i) => {
+    const votos = e.votos.filter((v) => v.opcoes.includes(i)).length;
+    return { votos, percentual: totalVotantes > 0 ? (votos / totalVotantes) * 100 : 0 };
+  });
+}
+
+export async function listEnquetes(origem: OrigemEnquete): Promise<Enquete[]> {
+  const bruto = await getConfig(CHAVES_ENQUETES[origem]);
+  try {
+    const lista = JSON.parse(bruto || '[]') as Enquete[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+async function salvarEnquetes(origem: OrigemEnquete, lista: Enquete[]): Promise<void> {
+  await saveConfig(CHAVES_ENQUETES[origem], JSON.stringify(lista));
+}
+
+function validarDadosEnquete(dados: { pergunta: string; opcoes: string[]; encerra_em: string }): string[] {
+  if (!dados.pergunta.trim()) throw new Error('Escreva a pergunta da enquete.');
+  const opcoes = dados.opcoes.map((o) => o.trim()).filter(Boolean);
+  if (opcoes.length < 2) throw new Error('A enquete precisa de pelo menos 2 opções de resposta.');
+  const repetida = opcoes.some((o, i) => opcoes.findIndex((x) => x.toLowerCase() === o.toLowerCase()) !== i);
+  if (repetida) throw new Error('Há opções repetidas na enquete. Deixe cada opção diferente.');
+  if (!dados.encerra_em || Number.isNaN(new Date(dados.encerra_em).getTime())) {
+    throw new Error('Informe a data e a hora de encerramento da votação.');
+  }
+  return opcoes;
+}
+
+/** Cria a enquete AGUARDANDO aprovação da diretoria (não entra em votação
+ * até a diretoria liberar). */
+export async function criarEnquete(
+  origem: OrigemEnquete,
+  dados: {
+    autor_id: string;
+    autor_nome: string;
+    autor_identificacao: string;
+    pergunta: string;
+    opcoes: string[];
+    multipla: boolean;
+    resultado_parcial_oculto: boolean;
+    encerra_em: string;
+  },
+): Promise<Enquete> {
+  const opcoes = validarDadosEnquete(dados);
+  if (new Date(dados.encerra_em).getTime() <= Date.now()) {
+    throw new Error('O encerramento precisa ser uma data/hora futura.');
+  }
+  const nova: Enquete = {
+    id: `enq-${Date.now()}`,
+    origem,
+    autor_id: dados.autor_id,
+    autor_nome: dados.autor_nome,
+    autor_identificacao: dados.autor_identificacao,
+    pergunta: dados.pergunta.trim(),
+    opcoes,
+    multipla: dados.multipla,
+    resultado_parcial_oculto: dados.resultado_parcial_oculto,
+    criada_em: new Date().toISOString(),
+    encerra_em: new Date(dados.encerra_em).toISOString(),
+    status: 'aguardando_aprovacao',
+    votos: [],
+  };
+  const lista = await listEnquetes(origem);
+  await salvarEnquetes(origem, [nova, ...lista]);
+  return nova;
+}
+
+/** Edita pergunta/opções/tipo/prazo. Se já houver votos e as opções
+ * mudarem, os votos são descartados (índices deixariam de valer). */
+export async function editarEnquete(
+  origem: OrigemEnquete,
+  id: string,
+  dados: {
+    pergunta: string;
+    opcoes: string[];
+    multipla: boolean;
+    resultado_parcial_oculto: boolean;
+    encerra_em: string;
+  },
+): Promise<void> {
+  const opcoes = validarDadosEnquete(dados);
+  const lista = await listEnquetes(origem);
+  const atual = lista.find((e) => e.id === id);
+  if (!atual) throw new Error('Enquete não encontrada.');
+  const opcoesMudaram = JSON.stringify(atual.opcoes) !== JSON.stringify(opcoes)
+    || atual.multipla !== dados.multipla;
+  await salvarEnquetes(origem, lista.map((e) => (e.id === id ? {
+    ...e,
+    pergunta: dados.pergunta.trim(),
+    opcoes,
+    multipla: dados.multipla,
+    resultado_parcial_oculto: dados.resultado_parcial_oculto,
+    encerra_em: new Date(dados.encerra_em).toISOString(),
+    votos: opcoesMudaram ? [] : e.votos,
+  } : e)));
+}
+
+export async function excluirEnquete(origem: OrigemEnquete, id: string): Promise<void> {
+  const lista = await listEnquetes(origem);
+  await salvarEnquetes(origem, lista.filter((e) => e.id !== id));
+}
+
+/** Diretoria libera a enquete para votação ou recusa. */
+export async function decidirEnquete(
+  origem: OrigemEnquete,
+  id: string,
+  aprovar: boolean,
+  decididoPor: string,
+): Promise<void> {
+  const lista = await listEnquetes(origem);
+  const atual = lista.find((e) => e.id === id);
+  if (!atual) throw new Error('Enquete não encontrada.');
+  if (aprovar && new Date(atual.encerra_em).getTime() <= Date.now()) {
+    throw new Error('O prazo desta enquete já passou. Edite o encerramento para uma data futura antes de liberar.');
+  }
+  const agora = new Date().toISOString();
+  await salvarEnquetes(origem, lista.map((e) => (e.id === id ? {
+    ...e,
+    status: aprovar ? 'em_votacao' as StatusEnquete : 'recusada' as StatusEnquete,
+    ...(aprovar
+      ? { aprovado_por: decididoPor, aprovado_em: agora }
+      : { recusado_por: decididoPor, recusado_em: agora }),
+  } : e)));
+}
+
+/** Vota (ou altera o voto, até o encerramento). Um voto por pessoa. */
+export async function votarEnquete(
+  origem: OrigemEnquete,
+  id: string,
+  voto: { votante_id: string; nome: string; identificacao: string; opcoes: number[] },
+): Promise<void> {
+  const lista = await listEnquetes(origem);
+  const atual = lista.find((e) => e.id === id);
+  if (!atual) throw new Error('Enquete não encontrada.');
+  if (statusEfetivoEnquete(atual) !== 'em_votacao') {
+    throw new Error('Esta enquete não está em votação (aguardando liberação da diretoria ou já encerrada).');
+  }
+  const opcoes = [...new Set(voto.opcoes)].filter((i) => i >= 0 && i < atual.opcoes.length);
+  if (opcoes.length === 0) throw new Error('Escolha pelo menos uma opção para votar.');
+  if (!atual.multipla && opcoes.length > 1) {
+    throw new Error('Esta enquete é de resposta única: escolha só uma opção.');
+  }
+  const novoVoto: VotoEnquete = { ...voto, opcoes, em: new Date().toISOString() };
+  const votos = [...atual.votos.filter((v) => v.votante_id !== voto.votante_id), novoVoto];
+  await salvarEnquetes(origem, lista.map((e) => (e.id === id ? { ...e, votos } : e)));
+}
+
+/** Diretoria encerra a votação antes do prazo. O resultado continua
+ * oculto até a liberação. */
+export async function encerrarEnquete(origem: OrigemEnquete, id: string, encerradaPor: string): Promise<void> {
+  const lista = await listEnquetes(origem);
+  const atual = lista.find((e) => e.id === id);
+  if (!atual) throw new Error('Enquete não encontrada.');
+  if (statusEfetivoEnquete(atual) !== 'em_votacao') {
+    throw new Error('Esta enquete não está em votação.');
+  }
+  await salvarEnquetes(origem, lista.map((e) => (e.id === id ? {
+    ...e,
+    status: 'encerrada_aguardando_resultado' as StatusEnquete,
+    encerrada_por: encerradaPor,
+    encerrada_em: new Date().toISOString(),
+  } : e)));
+}
+
+/** Diretoria libera a publicação do resultado (só com a votação encerrada,
+ * pelo prazo ou pela diretoria). */
+export async function liberarResultadoEnquete(origem: OrigemEnquete, id: string, liberadoPor: string): Promise<void> {
+  const lista = await listEnquetes(origem);
+  const atual = lista.find((e) => e.id === id);
+  if (!atual) throw new Error('Enquete não encontrada.');
+  if (statusEfetivoEnquete(atual) !== 'encerrada_aguardando_resultado') {
+    throw new Error('O resultado só pode ser liberado depois que a votação encerrar.');
+  }
+  await salvarEnquetes(origem, lista.map((e) => (e.id === id ? {
+    ...e,
+    status: 'resultado_publicado' as StatusEnquete,
+    resultado_liberado_por: liberadoPor,
+    resultado_liberado_em: new Date().toISOString(),
+  } : e)));
+}
+
 /* ----- Remuneração dos operadores de áudio (Alex, 14/12/2026) -----
  * Fluxo inverso: a diretoria define o valor mensal de cada operador e
  * lança as remunerações; quando o valor cai, o operador confirma o
