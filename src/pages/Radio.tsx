@@ -33,11 +33,14 @@ export default function RadioArea() {
   const [confirmacoes, setConfirmacoes] = useState<ConfirmacaoPagamento[]>([]);
   const [remuneracoes, setRemuneracoes] = useState<RemuneracaoOperador[]>([]);
   const [contribuicaoParaPagar, setContribuicaoParaPagar] = useState('');
+  const [aba, setAba] = useState<'painel' | 'contribuicoes'>('painel');
+  const [anoContribuicoes, setAnoContribuicoes] = useState(new Date().getFullYear());
 
   const colaboradorId = sessao?.colaboradorId ?? '';
 
   /** A "página inicial" do colaborador: fecha o carnê e volta ao topo. */
   function voltarInicio() {
+    setAba('painel');
     setMostrarCarne(false);
     window.scrollTo({ top: 0 });
   }
@@ -202,13 +205,31 @@ export default function RadioArea() {
 
         <div className="menu-lateral">
           <button
+            className={`btn ${aba === 'painel' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
+            onClick={() => setAba('painel')}
+          >
+            Painel
+          </button>
+          {!ehOperador && (
+            <button
+              className={`btn ${aba === 'contribuicoes' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
+              onClick={() => { setAba('contribuicoes'); window.scrollTo({ top: 0 }); }}
+            >
+              Minhas contribuições
+            </button>
+          )}
+          <button
             className="btn btn-fantasma-escuro"
-            onClick={() => document.getElementById('votacoes-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onClick={() => {
+              setAba('painel');
+              setTimeout(() => document.getElementById('votacoes-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+            }}
           >
             🗳️ Votações e resultados
           </button>
         </div>
 
+        {aba === 'painel' && (<>
         <div className="grade grade-4">
           <div className="cartao indicador">
             <div className="valor">{colaborador.codigo}</div>
@@ -233,11 +254,6 @@ export default function RadioArea() {
 
         <div style={{ marginTop: 14 }}>
           <Cartao titulo={ehOperador ? "Meu programa" : "Meu programa e doação voluntária"}>
-            <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-{ehOperador
-                ? 'Você é operador de áudio da Rádio Nordeste FM: não há valor a pagar. Informe o programa em que você atua.'
-                : 'Como apresentador, você faz uma doação voluntária mensal à AMARBN, associação mantenedora da Rádio Nordeste FM, em forma de apoio à manutenção da infraestrutura e do espaço físico da emissora. Informe o seu programa; o valor é um só para o programa inteiro: quem é o responsável pela doação informa o valor no cadastro (ou a diretoria define), sem duplicar para os demais participantes.'}
-            </p>
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
             <form
               onSubmit={async (e) => {
@@ -291,23 +307,24 @@ export default function RadioArea() {
             <RemuneracoesOperador colaborador={colaborador} lista={remuneracoes} aoRecarregar={carregar} />
           </div>
         )}
+        </>)}
 
         <div className="grade" style={{ marginTop: 14 }}>
-          {!ehOperador && (
+          {!ehOperador && aba === 'contribuicoes' && (
           <>
-          <Cartao titulo="Minhas contribuições — Rádio Nordeste FM 104,9">
+          <Cartao titulo="Minhas contribuições">
             <p>
               <b>Colaborador:</b> {colaborador.nome} • <b>Código:</b> {colaborador.codigo} •{' '}
               <b>Programa:</b> {colaborador.programa?.nome ?? '—'} •{' '}
               <b>Vencimento:</b> dia {colaborador.dia_vencimento}
             </p>
-            <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-              Todos os meses de contribuição (doação voluntária à AMARBN). Toque em <b>Pagar</b> no
-              mês pendente para ir direto ao Pix daquela competência; depois de pagar, confirme no
-              botão "Já fiz o Pix — confirmar pagamento" para a diretoria verificar o recebimento.
-            </p>
-            {mensalidades.length === 0 ? (
-              <p>Nenhuma contribuição gerada ainda. A diretoria gera o carnê do ano com o valor mensal informado.</p>
+            <SelectCampo rotulo="Ano" value={String(anoContribuicoes)} onChange={(e) => setAnoContribuicoes(Number(e.target.value))}>
+              {Array.from(new Set([new Date().getFullYear(), ...mensalidades.map((m) => Number(m.competencia.slice(0, 4)))]))
+                .sort((a, b) => b - a)
+                .map((ano) => <option key={ano} value={ano}>{ano}</option>)}
+            </SelectCampo>
+            {mensalidades.length === 0 && !(colaborador.valor_mensalidade > 0) ? (
+              <p>Nenhuma contribuição gerada ainda.</p>
             ) : (
               <div className="tabela-wrap">
                 <table className="tabela">
@@ -315,25 +332,33 @@ export default function RadioArea() {
                     <tr><th>Competência</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th></th></tr>
                   </thead>
                   <tbody>
-                    {mensalidades.map((m) => (
-                      <tr key={m.id}>
-                        <td>{competenciaLabel(m.competencia)}</td>
-                        <td>{formatarData(m.vencimento)}</td>
-                        <td>{brl(m.valor)}</td>
+                    {Array.from({ length: 12 }, (_, i) => {
+                      const competencia = `${anoContribuicoes}-${String(i + 1).padStart(2, '0')}`;
+                      const m = mensalidades.find((x) => x.competencia === competencia);
+                      const dia = Math.min(colaborador.dia_vencimento || 10, 28);
+                      return (
+                      <tr key={competencia}>
+                        <td>{competenciaLabel(competencia)}</td>
+                        <td>{formatarData(m?.vencimento ?? `${competencia}-${String(dia).padStart(2, '0')}`)}</td>
+                        <td>{brl(m?.valor ?? colaborador.valor_mensalidade)}</td>
                         <td>
-                          {m.situacao === 'pago' ? (
+                          {!m ? (
+                            <span className="etiqueta etiqueta-pendente">não gerada</span>
+                          ) : m.situacao === 'pago' ? (
                             <span className="etiqueta etiqueta-pago">pago</span>
                           ) : m.vencimento < hoje ? (
                             <span className="etiqueta etiqueta-atrasado">atrasado</span>
                           ) : (
                             <span className="etiqueta etiqueta-pendente">pendente</span>
                           )}
-                          <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>
-                            {rotuloStatusConfirmacao(confirmacaoPorMensalidade(confirmacoes)[m.id], m.situacao === 'pago')}
-                          </div>
+                          {m && (
+                            <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>
+                              {rotuloStatusConfirmacao(confirmacaoPorMensalidade(confirmacoes)[m.id], m.situacao === 'pago')}
+                            </div>
+                          )}
                         </td>
                         <td>
-                          {m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status !== 'aguardando' && (
+                          {m && m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status !== 'aguardando' && (
                             <button
                               className="btn btn-primario"
                               onClick={() => {
@@ -344,12 +369,13 @@ export default function RadioArea() {
                               Pagar
                             </button>
                           )}
-                          {m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status === 'aguardando' && (
+                          {m && m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status === 'aguardando' && (
                             <span className="etiqueta etiqueta-pendente">aguardando confirmação da diretoria</span>
                           )}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -364,9 +390,6 @@ export default function RadioArea() {
               >
                 🖨️ Prévia do carnê — baixar / imprimir
               </Botao>
-              <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '6px 0 0', textAlign: 'center' }}>
-                Veja como o carnê vai ficar antes de baixar o PDF ou imprimir.
-              </p>
               {mostrarCarne && (
                 <PreviaCarne
                   titulo="Prévia do carnê — Rádio Nordeste FM 104,9"
@@ -407,7 +430,7 @@ export default function RadioArea() {
           )}
           </>
           )}
-          {!ehOperador && (
+          {!ehOperador && aba === 'contribuicoes' && (
             <div id="doacao-pix-radio" style={{ scrollMarginTop: 12 }}>
               <PagarRadioPix
                 pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
@@ -420,12 +443,8 @@ export default function RadioArea() {
             </div>
           )}
 
-          {!ehOperador && (mensalidades.some((m) => m.situacao === 'pago') || confirmacoes.some((c) => c.status !== 'confirmado')) && (
+          {!ehOperador && aba === 'contribuicoes' && (mensalidades.some((m) => m.situacao === 'pago') || confirmacoes.some((c) => c.status !== 'confirmado')) && (
             <Cartao titulo="Minhas doações voluntárias — recibos">
-              <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-                Doações voluntárias à AMARBN já registradas pela diretoria. Baixe ou compartilhe o
-                recibo de cada uma. O recibo só é liberado após a diretoria confirmar o recebimento.
-              </p>
               {confirmacoes.filter((c) => c.status !== 'confirmado').map((c) => (
                 <Aviso
                   key={c.id}
@@ -478,6 +497,7 @@ export default function RadioArea() {
             </Cartao>
           )}
 
+          {aba === 'painel' && (<>
           <div id="votacoes-radio" style={{ marginTop: 14, scrollMarginTop: 12 }}>
             <VotacoesArea
               origem="radio"
@@ -512,6 +532,7 @@ export default function RadioArea() {
           <Cartao titulo="Alterar senha">
             <AlterarSenhaColaborador />
           </Cartao>
+          </>)}
         </div>
       </main>
       <footer className="rodape">
