@@ -1186,3 +1186,148 @@ export async function gerarReciboRemuneracaoOperadorPdf(dados: {
   }
   doc.save(arquivo);
 }
+
+/** Lista de associados ADIMPLENTES x INADIMPLENTES em UMA folha A4
+ * (pedido de Alex, 14/12/2026): para acompanhar aviso de assembleia ou
+ * reunião. Duas colunas (adimplentes | inadimplentes); com muitos nomes a
+ * fonte diminui e cada seção vira duas subcolunas, para caber sempre em
+ * uma folha só. Devolve Blob para baixar ou compartilhar no WhatsApp. */
+export async function gerarListaAdimplenciaAmarbnPdf(dados: {
+  emitidoEm: string; // data/hora já formatada
+  adimplentes: { nome: string; matricula: string }[];
+  inadimplentes: { nome: string; matricula: string; vencidas: number; desdeCompetencia: string }[];
+  foraDaLista: number; // cadastro inativo/suspenso
+}): Promise<Blob> {
+  const doc = new jsPDF(); // A4 retrato
+  const logo = await carregarLogo('/logo-amarbn.jpg');
+  const margem = 10;
+  const larguraUtil = 210 - margem * 2;
+  // Timbre compacto
+  let xTexto = margem;
+  if (logo) {
+    const alturaLogo = 15;
+    const larguraLogo = Math.min(36, (alturaLogo * logo.largura) / logo.altura);
+    doc.addImage(logo.dataUrl, 'JPEG', margem, 6, larguraLogo, alturaLogo);
+    xTexto = margem + larguraLogo + 4;
+  }
+  doc.setTextColor(30, 90, 168);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('AMARBN', xTexto, 11);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(60, 60, 60);
+  doc.text('Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I', xTexto, 15.5);
+  doc.text(`CNPJ: ${CNPJ} • Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB`, xTexto, 19.5);
+  doc.setDrawColor(245, 130, 32);
+  doc.setLineWidth(1);
+  doc.line(margem, 23, 210 - margem, 23);
+  doc.setTextColor(30, 90, 168);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text('LISTA DE ASSOCIADOS — ADIMPLENTES E INADIMPLENTES', margem, 30);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(60, 60, 60);
+  const total = dados.adimplentes.length + dados.inadimplentes.length;
+  doc.text(
+    `Emitida em ${dados.emitidoEm} • Adimplentes: ${dados.adimplentes.length} • Inadimplentes: ${dados.inadimplentes.length} • Total na lista: ${total}`,
+    margem, 35.5,
+  );
+  doc.setFontSize(7.5);
+  doc.text(
+    'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+    margem, 39.5,
+  );
+
+  const topoSecoes = 43;
+  const rodapeY = 290;
+  const alturaCabecalhoSecao = 8;
+  const alturaLinhas = rodapeY - topoSecoes - alturaCabecalhoSecao - 4;
+  const maiorSecao = Math.max(dados.adimplentes.length, dados.inadimplentes.length, 1);
+  // Muitos nomes: cada seção ganha 2 subcolunas (4 colunas na folha).
+  const subcolunas = maiorSecao > 72 ? 2 : 1;
+  const linhasPorColuna = Math.ceil(maiorSecao / subcolunas);
+  // Fonte ajustada para caber na folha (mínimo 4,5pt em listas enormes).
+  const fonte = Math.max(4.5, Math.min(9.5, alturaLinhas / (linhasPorColuna * 0.46)));
+  const alturaLinha = Math.min(alturaLinhas / linhasPorColuna, fonte * 0.52);
+
+  const mesesCurtos = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const desdeCurto = (comp: string) => {
+    const [ano, mes] = comp.split('-');
+    return `${mesesCurtos[Number(mes) - 1] || mes}/${String(ano).slice(2)}`;
+  };
+  const truncar = (texto: string, larguraMm: number) => {
+    if (doc.getTextWidth(texto) <= larguraMm) return texto;
+    let t = texto;
+    while (t.length > 3 && doc.getTextWidth(`${t}…`) > larguraMm) t = t.slice(0, -1);
+    return `${t}…`;
+  };
+
+  const secoes = [
+    {
+      titulo: `ADIMPLENTES (${dados.adimplentes.length})`,
+      cor: [46, 125, 50] as const,
+      fundo: [230, 244, 215] as const,
+      itens: dados.adimplentes.map((a, i) => ({
+        principal: `${i + 1}. ${a.nome}`,
+        sufixo: ` (${a.matricula})`,
+      })),
+    },
+    {
+      titulo: `INADIMPLENTES (${dados.inadimplentes.length})`,
+      cor: [192, 57, 43] as const,
+      fundo: [253, 236, 234] as const,
+      itens: dados.inadimplentes.map((a, i) => ({
+        principal: `${i + 1}. ${a.nome}`,
+        sufixo: subcolunas > 1
+          ? ` (${a.matricula}) ${a.vencidas}v ${desdeCurto(a.desdeCompetencia)}`
+          : ` (${a.matricula}) — ${a.vencidas} vencida${a.vencidas > 1 ? 's' : ''} desde ${desdeCurto(a.desdeCompetencia)}`,
+      })),
+    },
+  ];
+
+  const larguraSecao = (larguraUtil - 4) / 2;
+  secoes.forEach((secao, idx) => {
+    const xSecao = margem + idx * (larguraSecao + 4);
+    doc.setFillColor(secao.fundo[0], secao.fundo[1], secao.fundo[2]);
+    doc.rect(xSecao, topoSecoes, larguraSecao, alturaCabecalhoSecao, 'F');
+    doc.setTextColor(secao.cor[0], secao.cor[1], secao.cor[2]);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(secao.titulo, xSecao + 2, topoSecoes + 5.6);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(fonte);
+    doc.setTextColor(40, 40, 40);
+    const larguraSub = larguraSecao / subcolunas;
+    secao.itens.forEach((item, i) => {
+      const sub = Math.floor(i / linhasPorColuna);
+      const linha = i % linhasPorColuna;
+      const x = xSecao + sub * larguraSub + 1;
+      const y = topoSecoes + alturaCabecalhoSecao + (linha + 1) * alturaLinha - alturaLinha * 0.25;
+      const nome = truncar(item.principal, larguraSub - 2 - doc.getTextWidth(item.sufixo));
+      doc.text(`${nome}${item.sufixo}`, x, y);
+    });
+    if (secao.itens.length === 0) {
+      doc.setFontSize(8.5);
+      doc.setTextColor(100, 100, 100);
+      doc.text('Nenhum associado nesta situação.', xSecao + 2, topoSecoes + alturaCabecalhoSecao + 6);
+    }
+  });
+  // Divisória entre as seções
+  doc.setDrawColor(220, 228, 240);
+  doc.setLineWidth(0.3);
+  doc.line(margem + larguraSecao + 2, topoSecoes, margem + larguraSecao + 2, rodapeY - 4);
+
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 100, 100);
+  const notaFora = dados.foraDaLista > 0
+    ? `Associados com cadastro inativo/suspenso fora desta lista: ${dados.foraDaLista}. `
+    : '';
+  const notaFonte = total > 120 ? 'Lista grande: fonte reduzida para caber em uma folha A4. ' : '';
+  doc.text(
+    `${notaFora}${notaFonte}Guarabira/PB • AMARBN — lista gerada pelo Portal do Associado.`,
+    margem, rodapeY,
+  );
+  return doc.output('blob');
+}
