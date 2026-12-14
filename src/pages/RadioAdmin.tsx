@@ -1132,7 +1132,7 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
           <Campo name="mes" type="month" rotulo="Mês de referência" value={mes} onChange={(e) => setMes(e.target.value)} />
           <SelectCampo rotulo="Tipo de relatório" value={detalhado ? 'detalhado' : 'global'} onChange={(e) => setDetalhado(e.target.value === 'detalhado')}>
             <option value="detalhado">Detalhado (todos os lançamentos)</option>
-            <option value="global">Valor global mensal (entrada, saída e saldo)</option>
+            <option value="global">Valor global mensal (entradas - saídas = saldo)</option>
           </SelectCampo>
         </div>
         {carregando ? <p>Carregando…</p> : (
@@ -1181,10 +1181,16 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
           <div className="tabela-wrap" style={{ marginTop: 12 }}>
             <table className="tabela">
               <tbody>
-                <tr><td>Saldo inicial do mês</td><td>{brl(saldoInicial)}</td></tr>
-                <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
-                <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
-                <tr><td><b>Saldo final do mês</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
+                {detalhado ? (<>
+                  <tr><td>Saldo inicial do mês</td><td>{brl(saldoInicial)}</td></tr>
+                  <tr><td>Total de entradas</td><td>{brl(entradas)}</td></tr>
+                  <tr><td>Total de saídas</td><td>{brl(saidas)}</td></tr>
+                  <tr><td><b>Saldo final do mês</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
+                </>) : (<>
+                  <tr><td>Entradas</td><td>{brl(entradas)}</td></tr>
+                  <tr><td>Saídas</td><td>{brl(saidas)}</td></tr>
+                  <tr><td><b>Saldo (entradas - saídas)</b></td><td><b>{brl(entradas - saidas)}</b></td></tr>
+                </>)}
               </tbody>
             </table>
           </div>
