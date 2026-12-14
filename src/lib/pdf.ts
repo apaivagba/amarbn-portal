@@ -1,4 +1,6 @@
 import { jsPDF } from 'jspdf';
+import QRCode from 'qrcode';
+import { registrarAssinaturaDigital } from './db';
 import { brl, competenciaLabel, formatarData, mascararCpf } from './format';
 import type { Associado, Recibo } from './db';
 
@@ -342,6 +344,29 @@ function paragrafo(doc: jsPDF, texto: string, y: number, tamanho = 11): number {
   return y + linhas.length * (tamanho * 0.62) + 5;
 }
 
+/** Assinatura digital verificável: registra o documento e desenha o
+ * QR Code que leva à página de validação do portal. */
+async function assinaturaDigital(doc: jsPDF, y: number, documento: string, resumo: string): Promise<void> {
+  const a = await registrarAssinaturaDigital(documento, resumo);
+  const url = `https://amarbn-portal.vercel.app/?validar-assinatura=${a.id}`;
+  try {
+    const qr = await QRCode.toDataURL(url, { width: 300, margin: 1 });
+    doc.addImage(qr, 'PNG', 160, y - 6, 34, 34);
+  } catch { /* sem QR, mantém código e link */ }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 90, 168);
+  doc.text('Assinado digitalmente por Alex da Silva Paiva', 14, y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(40, 40, 40);
+  doc.text('Diretor Geral da Rádio Nordeste FM 104,9', 14, y + 5);
+  doc.text(`Código de verificação: ${a.id}`, 14, y + 10);
+  doc.text('Escaneie o QR Code para verificar a autenticidade:', 14, y + 15);
+  doc.setTextColor(30, 90, 168);
+  doc.text(url, 14, y + 20);
+}
+
 function assinatura(doc: jsPDF, y: number, nome: string, linha2: string): void {
   doc.setDrawColor(40, 40, 40);
   doc.setLineWidth(0.4);
@@ -599,7 +624,8 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
   y += 26;
-  assinatura(doc, y, 'Direção da Rádio Nordeste FM 104,9', `${dados.amarbn.nome} — CNPJ ${dados.amarbn.cnpj}`);
+  await assinaturaDigital(doc, y, 'Declaração de trabalho voluntário — Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}, programa ${dados.programa}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`);
   doc.save(`declaracao-voluntario-${dados.codigo}.pdf`);
 }
 
@@ -646,6 +672,7 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(dados.dataEmissao)}.`, 14, y);
   y += 26;
-  assinatura(doc, y, 'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9 • CPF 072.314.874-08');
+  await assinaturaDigital(doc, y, 'Declaração do colaborador da Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`);
   doc.save(`declaracao-${dados.codigo}.pdf`);
 }

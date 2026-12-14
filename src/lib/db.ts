@@ -1572,3 +1572,48 @@ export async function deleteApoiador(id: string): Promise<void> {
   const lista = (await listApoiadores()).filter((a) => a.id !== id);
   await saveConfig(CHAVE_APOIADORES, JSON.stringify(lista));
 }
+
+
+/** Assinatura digital de Alex Paiva com verificação por QR Code
+ * (pedido de Alex, 13/12/2026): cada documento assinado é registrado
+ * e o QR leva à página pública de validação do portal. */
+export interface AssinaturaDigital {
+  id: string;
+  documento: string;
+  resumo: string;
+  assinante: string;
+  cargo: string;
+  hash: string;
+  assinado_em: string;
+}
+
+const CHAVE_ASSINATURAS = 'assinaturas_digitais';
+
+export async function registrarAssinaturaDigital(documento: string, resumo: string): Promise<AssinaturaDigital> {
+  const assinado_em = new Date().toISOString();
+  const base = `${documento}|${resumo}|Alex da Silva Paiva|${assinado_em}`;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base));
+  const hash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const assinatura: AssinaturaDigital = {
+    id: hash.slice(0, 16).toUpperCase(),
+    documento, resumo,
+    assinante: 'Alex da Silva Paiva',
+    cargo: 'Diretor Geral da Rádio Nordeste FM 104,9',
+    hash, assinado_em,
+  };
+  try {
+    const bruto = await getConfig(CHAVE_ASSINATURAS);
+    const lista = (JSON.parse(bruto || '[]') as AssinaturaDigital[]).filter((a) => a.id !== assinatura.id);
+    lista.unshift(assinatura);
+    await saveConfig(CHAVE_ASSINATURAS, JSON.stringify(lista.slice(0, 500)));
+  } catch { /* PDF sai mesmo se o registro falhar; QR mostra o código */ }
+  return assinatura;
+}
+
+export async function validarAssinaturaDigital(id: string): Promise<AssinaturaDigital | null> {
+  const bruto = await getConfig(CHAVE_ASSINATURAS);
+  try {
+    const lista = JSON.parse(bruto || '[]') as AssinaturaDigital[];
+    return lista.find((a) => a.id.toUpperCase() === id.trim().toUpperCase()) ?? null;
+  } catch { return null; }
+}
