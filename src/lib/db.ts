@@ -398,6 +398,280 @@ export async function excluirSolicitacaoContrato(id: string): Promise<void> {
   await salvarContratos(lista.filter((s) => s.id !== id));
 }
 
+/* ------- Confirmação de pagamento Pix dos dois lados (Alex, 14/12/2026) -------
+ * Quem paga confirma no app ("Já fiz o Pix"); a confirmação fica AGUARDANDO
+ * a diretoria verificar se o valor caiu. Só depois que a diretoria confirma
+ * o recebimento é que a mensalidade/doação recebe baixa e o recibo é
+ * liberado. JSON em configuracoes, chaves separadas AMARBN x Rádio. */
+
+export type OrigemConfirmacao = 'amarbn' | 'radio';
+
+export interface ConfirmacaoPagamento {
+  id: string;
+  origem: OrigemConfirmacao;
+  mensalidade_id: string;
+  /** associado_id (AMARBN) ou colaborador_id (rádio). */
+  pessoa_id: string;
+  nome: string;
+  /** Matrícula do associado ou código do colaborador. */
+  identificacao: string;
+  competencia: string;
+  valor: number;
+  status: 'aguardando' | 'confirmado' | 'recusado';
+  /** Quando o pagador confirmou que fez o Pix. */
+  confirmado_pagador_em: string;
+  /** Quando a diretoria confirmou o recebimento ou recusou. */
+  decidido_em?: string;
+  decidido_por?: string;
+  observacao?: string;
+}
+
+const CHAVES_CONFIRMACOES: Record<OrigemConfirmacao, string> = {
+  amarbn: 'confirmacoes_pagamento_amarbn',
+  radio: 'confirmacoes_pagamento_radio',
+};
+
+export async function listConfirmacoesPagamento(origem: OrigemConfirmacao): Promise<ConfirmacaoPagamento[]> {
+  const bruto = await getConfig(CHAVES_CONFIRMACOES[origem]);
+  try {
+    const lista = JSON.parse(bruto || '[]') as ConfirmacaoPagamento[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+async function salvarConfirmacoes(origem: OrigemConfirmacao, lista: ConfirmacaoPagamento[]): Promise<void> {
+  await saveConfig(CHAVES_CONFIRMACOES[origem], JSON.stringify(lista));
+}
+
+/** O pagador confirma que fez o Pix. Não duplica confirmação pendente da
+ * mesma mensalidade: se já houver uma aguardando, devolve a existente. */
+export async function confirmarPagamentoPeloPagador(
+  origem: OrigemConfirmacao,
+  dados: Omit<ConfirmacaoPagamento, 'id' | 'origem' | 'status' | 'confirmado_pagador_em' | 'decidido_em' | 'decidido_por'>,
+): Promise<{ confirmacao: ConfirmacaoPagamento; jaExistia: boolean }> {
+  const lista = await listConfirmacoesPagamento(origem);
+  const pendente = lista.find(
+    (c) => c.mensalidade_id === dados.mensalidade_id && c.status === 'aguardando',
+  );
+  if (pendente) return { confirmacao: pendente, jaExistia: true };
+  const nova: ConfirmacaoPagamento = {
+    ...dados,
+    id: `conf-${Date.now()}`,
+    origem,
+    status: 'aguardando',
+    confirmado_pagador_em: new Date().toISOString(),
+  };
+  await salvarConfirmacoes(origem, [nova, ...lista]);
+  return { confirmacao: nova, jaExistia: false };
+}
+
+/** Diretoria confirma o recebimento (após a baixa) ou recusa ("não caiu"). */
+export async function decidirConfirmacaoPagamento(
+  origem: OrigemConfirmacao,
+  id: string,
+  status: 'confirmado' | 'recusado',
+  decididoPor: string,
+): Promise<void> {
+  const lista = await listConfirmacoesPagamento(origem);
+  await salvarConfirmacoes(
+    origem,
+    lista.map((c) =>
+      c.id === id
+        ? { ...c, status, decidido_em: new Date().toISOString(), decidido_por: decididoPor }
+        : c,
+    ),
+  );
+}
+
+export async function editarConfirmacaoPagamento(
+  origem: OrigemConfirmacao,
+  id: string,
+  dados: Partial<Pick<ConfirmacaoPagamento, 'nome' | 'identificacao' | 'competencia' | 'valor' | 'observacao'>>,
+): Promise<void> {
+  const lista = await listConfirmacoesPagamento(origem);
+  await salvarConfirmacoes(origem, lista.map((c) => (c.id === id ? { ...c, ...dados } : c)));
+}
+
+export async function excluirConfirmacaoPagamento(origem: OrigemConfirmacao, id: string): Promise<void> {
+  const lista = await listConfirmacoesPagamento(origem);
+  await salvarConfirmacoes(origem, lista.filter((c) => c.id !== id));
+}
+
+/* ----- Remuneração dos operadores de áudio (Alex, 14/12/2026) -----
+ * Fluxo inverso: a diretoria define o valor mensal de cada operador e
+ * lança as remunerações; quando o valor cai, o operador confirma o
+ * recebimento e a diretoria faz a confirmação do outro lado. Recibo só
+ * após as duas confirmações. JSON em configuracoes, sem migração. */
+
+export interface RemuneracaoOperador {
+  id: string;
+  colaborador_id: string;
+  nome: string;
+  codigo: string;
+  competencia: string;
+  valor: number;
+  status: 'pendente' | 'aguardando_diretoria' | 'confirmada';
+  lancado_em: string;
+  /** "Ok" de pagamento da diretoria: o prazo de 5 dias para o operador
+   * confirmar o recebimento conta daqui (Alex, 14/12/2026). */
+  pago_em?: string;
+  pago_por?: string;
+  confirmado_operador_em?: string;
+  confirmado_diretoria_em?: string;
+  confirmado_por?: string;
+  observacao?: string;
+}
+
+const CHAVE_REMUNERACOES = 'remuneracoes_operadores_radio';
+const CHAVE_VALORES_REMUNERACAO = 'valores_remuneracao_operadores_radio';
+
+export async function listRemuneracoesOperadores(): Promise<RemuneracaoOperador[]> {
+  const bruto = await getConfig(CHAVE_REMUNERACOES);
+  try {
+    const lista = JSON.parse(bruto || '[]') as RemuneracaoOperador[];
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
+
+async function salvarRemuneracoes(lista: RemuneracaoOperador[]): Promise<void> {
+  await saveConfig(CHAVE_REMUNERACOES, JSON.stringify(lista));
+}
+
+/** Valor mensal de remuneração definido pela diretoria para cada operador. */
+export async function listValoresRemuneracaoOperadores(): Promise<Record<string, number>> {
+  const bruto = await getConfig(CHAVE_VALORES_REMUNERACAO);
+  try {
+    const mapa = JSON.parse(bruto || '{}') as Record<string, number>;
+    return mapa && typeof mapa === 'object' ? mapa : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function definirValorRemuneracaoOperador(colaboradorId: string, valor: number): Promise<void> {
+  const mapa = await listValoresRemuneracaoOperadores();
+  mapa[colaboradorId] = valor;
+  await saveConfig(CHAVE_VALORES_REMUNERACAO, JSON.stringify(mapa));
+}
+
+/** Lança a remuneração do mês. Não duplica competência do mesmo operador. */
+export async function lancarRemuneracaoOperador(dados: {
+  colaborador_id: string;
+  nome: string;
+  codigo: string;
+  competencia: string;
+  valor: number;
+  observacao?: string;
+}): Promise<{ remuneracao: RemuneracaoOperador; jaExistia: boolean }> {
+  const lista = await listRemuneracoesOperadores();
+  const existente = lista.find(
+    (r) => r.colaborador_id === dados.colaborador_id && r.competencia === dados.competencia,
+  );
+  if (existente) return { remuneracao: existente, jaExistia: true };
+  const nova: RemuneracaoOperador = {
+    ...dados,
+    id: `rem-${Date.now()}`,
+    status: 'pendente',
+    lancado_em: new Date().toISOString(),
+  };
+  await salvarRemuneracoes([nova, ...lista]);
+  return { remuneracao: nova, jaExistia: false };
+}
+
+/** Operador confirma que o valor caiu: fica aguardando a diretoria. */
+export async function confirmarRecebimentoRemuneracao(id: string): Promise<void> {
+  const lista = await listRemuneracoesOperadores();
+  await salvarRemuneracoes(
+    lista.map((r) =>
+      r.id === id && r.status === 'pendente'
+        ? { ...r, status: 'aguardando_diretoria' as const, confirmado_operador_em: new Date().toISOString() }
+        : r,
+    ),
+  );
+}
+
+/** Diretoria confirma (encerra como confirmada) ou recusa/estorna para
+ * pendente, limpando a confirmação do operador para ele confirmar de novo. */
+export async function decidirRemuneracaoOperador(
+  id: string,
+  confirmar: boolean,
+  decididoPor: string,
+): Promise<void> {
+  const lista = await listRemuneracoesOperadores();
+  await salvarRemuneracoes(
+    lista.map((r) => {
+      if (r.id !== id) return r;
+      return confirmar
+        ? {
+            ...r,
+            status: 'confirmada' as const,
+            confirmado_diretoria_em: new Date().toISOString(),
+            confirmado_por: decididoPor,
+          }
+        : {
+            ...r,
+            status: 'pendente' as const,
+            pago_em: new Date().toISOString(),
+            pago_por: decididoPor,
+            confirmado_operador_em: undefined,
+            confirmado_diretoria_em: undefined,
+            confirmado_por: undefined,
+            observacao: `Estornada pela diretoria (${decididoPor}) em ${new Date().toLocaleDateString('pt-BR')}: verificar o valor e confirmar novamente.`,
+          };
+    }),
+  );
+}
+
+/** Prazo (dias corridos) para o operador confirmar o recebimento após o
+ * "ok" de pagamento da diretoria; vencido sem confirmar, bloqueia a
+ * carteira digital/crachá, o contrato e os requerimentos (Alex, 14/12/2026). */
+export const PRAZO_CONFIRMACAO_REMUNERACAO_DIAS = 5;
+
+export function prazoConfirmacaoRemuneracao(
+  r: RemuneracaoOperador,
+  agora = new Date(),
+): { limite: Date; diasRestantes: number; vencida: boolean } | null {
+  if (r.status !== 'pendente' || !r.pago_em) return null;
+  const limite = new Date(new Date(r.pago_em).getTime() + PRAZO_CONFIRMACAO_REMUNERACAO_DIAS * 86400000);
+  const diasRestantes = Math.ceil((limite.getTime() - agora.getTime()) / 86400000);
+  return { limite, diasRestantes, vencida: agora.getTime() > limite.getTime() };
+}
+
+/** Remuneração paga e não confirmada há mais de 5 dias: bloqueia o operador. */
+export function remuneracaoBloqueandoOperador(r: RemuneracaoOperador, agora = new Date()): boolean {
+  return prazoConfirmacaoRemuneracao(r, agora)?.vencida ?? false;
+}
+
+/** Diretoria dá o "ok" de que pagou: registra pago_em e inicia o prazo
+ * de 5 dias para o operador confirmar o recebimento. */
+export async function marcarRemuneracaoComoPaga(id: string, pagoPor: string): Promise<void> {
+  const lista = await listRemuneracoesOperadores();
+  await salvarRemuneracoes(
+    lista.map((r) =>
+      r.id === id && r.status === 'pendente' && !r.pago_em
+        ? { ...r, pago_em: new Date().toISOString(), pago_por: pagoPor }
+        : r,
+    ),
+  );
+}
+
+export async function editarRemuneracaoOperador(
+  id: string,
+  dados: Partial<Pick<RemuneracaoOperador, 'nome' | 'codigo' | 'competencia' | 'valor' | 'observacao'>>,
+): Promise<void> {
+  const lista = await listRemuneracoesOperadores();
+  await salvarRemuneracoes(lista.map((r) => (r.id === id ? { ...r, ...dados } : r)));
+}
+
+export async function excluirRemuneracaoOperador(id: string): Promise<void> {
+  const lista = await listRemuneracoesOperadores();
+  await salvarRemuneracoes(lista.filter((r) => r.id !== id));
+}
+
 /* ------------------------------ Auditoria ---------------------------- */
 
 export async function registrarLog(usuarioId: string | null, acao: string, detalhes?: string): Promise<void> {

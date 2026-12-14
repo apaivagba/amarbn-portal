@@ -1038,3 +1038,83 @@ export async function gerarReciboDoacaoVoluntariaPdf(dados: {
   }
   doc.save(arquivo);
 }
+
+/** Recibo/comprovante de remuneração do operador de áudio: timbre da Rádio
+ * Nordeste FM, assinado digitalmente por Alex (Diretor Geral) com QR.
+ * Só deve ser gerado após as duas confirmações (operador + diretoria). */
+export async function gerarReciboRemuneracaoOperadorPdf(dados: {
+  nome: string;
+  cpf?: string | null;
+  codigo: string;
+  programa?: string | null;
+  valor: number;
+  competencia: string;
+  dataConfirmacao: string;
+}, compartilhar = false): Promise<void> {
+  const doc = new jsPDF();
+  const logo = await carregarLogo('/logo-nordeste.png');
+  const digitos = (dados.cpf ?? '').replace(/\D/g, '');
+  const cpf = digitos.length === 11
+    ? `${digitos.slice(0, 3)}.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-${digitos.slice(9)}`
+    : (dados.cpf || 'não informado no cadastro');
+  const referencia = /^\d{4}-\d{2}$/.test(dados.competencia)
+    ? competenciaLabel(dados.competencia)
+    : dados.competencia;
+  let y = cabecalhoTimbrado(
+    doc,
+    'RECIBO DE REMUNERAÇÃO — OPERADOR DE ÁUDIO',
+    logo ? { ...logo, formato: 'PNG' } : null,
+    'Rádio Nordeste FM 104,9',
+    [
+      'Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB',
+      'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
+      'Mantenedora e detentora da concessão: AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
+      `CNPJ: ${CNPJ}`,
+    ],
+  );
+  const linha = (rotulo: string, valor: string) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(40, 40, 40);
+    doc.text(rotulo, 14, y);
+    doc.setFont('helvetica', 'normal');
+    const partes = doc.splitTextToSize(valor, 128);
+    doc.text(partes, 68, y);
+    y += Math.max(7, partes.length * 5 + 2);
+  };
+  linha('Operador de áudio:', dados.nome);
+  linha('CPF:', cpf);
+  linha('Código de colaborador:', dados.codigo);
+  if (dados.programa) linha('Programa:', dados.programa);
+  linha('Valor da remuneração:', `${brl(dados.valor)} (${valorPorExtenso(dados.valor)})`);
+  linha('Referência:', referencia);
+  linha('Confirmação:', formatarData(dados.dataConfirmacao));
+  y += 4;
+  y = paragrafo(doc,
+    `A Rádio Nordeste FM 104,9, emissora comunitária mantida pela AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I, CNPJ ${CNPJ}, declara que pagou a ${dados.nome}, CPF ${cpf}, código de colaborador ${dados.codigo}, operador de áudio, a remuneração de ${brl(dados.valor)} (${valorPorExtenso(dados.valor)}), referente a ${referencia}. O recebimento foi confirmado pelo operador e verificado pela diretoria da emissora.`,
+    y);
+  y += 2;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Guarabira/PB, ${formatarData(dados.dataConfirmacao)}.`, 14, y);
+  y += 14;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y, 'Recibo de remuneração de operador de áudio — Rádio Nordeste FM 104,9',
+    `${dados.nome} (${dados.codigo}), operador de áudio${dados.programa ? `, programa ${dados.programa}` : ''}, remuneração de ${brl(dados.valor)} referente a ${referencia}, confirmada em ${formatarData(dados.dataConfirmacao)}`);
+  const arquivo = `recibo-remuneracao-operador-${dados.codigo}-${dados.competencia.replace(/[^\w-]/g, '')}.pdf`;
+  if (compartilhar) {
+    const file = new File([doc.output('blob')], arquivo, { type: 'application/pdf' });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.canShare?.({ files: [file] })) {
+      try {
+        await nav.share({ files: [file], title: 'Recibo de remuneração — Rádio Nordeste FM 104,9' });
+        return;
+      } catch { /* cai para baixar + WhatsApp */ }
+    }
+    doc.save(arquivo);
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Recibo de remuneração de ${referencia} — Rádio Nordeste FM 104,9 (PDF baixado, anexe na conversa).`)}`, '_blank');
+    return;
+  }
+  doc.save(arquivo);
+}
