@@ -6,6 +6,7 @@ import {
   gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
+  listConfirmacoesPagamento, type ConfirmacaoPagamento,
   updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Noticia, type Pagamento, type Recibo,
@@ -16,6 +17,7 @@ import { NIVEIS_ACESSO, podeEditarDados, podeVerAba, podeVerFinanceiro, relatori
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
+import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos'
@@ -38,6 +40,13 @@ export default function Admin() {
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
   const nivel = sessao?.nivel ?? null;
+  const [confPendentes, setConfPendentes] = useState(0);
+  useEffect(() => {
+    if (!podeVerFinanceiro(nivel)) return;
+    listConfirmacoesPagamento('amarbn')
+      .then((l) => setConfPendentes(l.filter((c) => c.status === 'aguardando').length))
+      .catch(() => undefined);
+  }, [nivel, aba]);
   const somenteLeitura = !podeEditarDados(nivel);
   const abasVisiveis = ABAS.filter((a) => podeVerAba(nivel, a.id));
   const abaPermitida = podeVerAba(nivel, aba);
@@ -52,7 +61,7 @@ export default function Admin() {
             className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
             onClick={() => { setAba(a.id); setErro(''); setOk(''); }}
           >
-            {a.rotulo}
+            {a.rotulo}{a.id === 'pagamentos' && confPendentes > 0 ? ` 🔔 ${confPendentes}` : ''}
           </button>
         ))}
       </div>
@@ -65,7 +74,7 @@ export default function Admin() {
           {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
           {aba === 'associados' && <Associados veFinanceiro={podeVerFinanceiro(nivel)} somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-          {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} nomeDecisor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -580,7 +589,7 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
 
 /* ---------------------------- Pagamentos ----------------------------- */
 
-function PagamentosAdmin({ somenteLeitura, usuarioId, aoAvisar, aoErro }: { somenteLeitura: boolean; usuarioId: string | null; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoErro }: { somenteLeitura: boolean; usuarioId: string | null; nomeDecisor: string; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [associadoId, setAssociadoId] = useState('');
   const [pendentes, setPendentes] = useState<Mensalidade[]>([]);
@@ -608,8 +617,33 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, aoAvisar, aoErro }: { some
   }, [associadoId]);
   useEffect(() => { listPagamentos({}).then((p) => setUltimos(p.slice(0, 15))).catch(() => {}); }, []);
 
+  /** Diretoria confirmou que o Pix caiu: dá baixa, registra o pagamento e
+   * emite o recibo (que só então fica liberado para o associado). */
+  async function confirmarRecebimento(c: ConfirmacaoPagamento) {
+    const mensalidades = await listMensalidades({ associadoId: c.pessoa_id });
+    const m = mensalidades.find((x) => x.id === c.mensalidade_id);
+    if (!m) throw new Error('Mensalidade da confirmação não encontrada.');
+    if (m.situacao === 'pago') return; // já baixada: só marca a confirmação
+    const config = await getTodasConfigs();
+    const { recibo } = await registrarPagamento(m, 'pix', null, usuarioId ?? 'admin', config.responsavel || 'Administração AMARBN');
+    await registrarLog(usuarioId, 'confirmacao_pagamento', `Recebimento confirmado de ${c.nome} (${c.identificacao}) — ${competenciaLabel(c.competencia)}, ${brl(c.valor)}; recibo nº ${String(recibo.numero).padStart(4, '0')} liberado`);
+  }
+
   return (
     <div className="grade">
+      <ConfirmacoesPendentesAdmin
+        origem="amarbn"
+        titulo="Confirmações de Pix dos associados"
+        nomeDecisor={nomeDecisor}
+        somenteLeitura={somenteLeitura}
+        aoConfirmarRecebimento={confirmarRecebimento}
+        aoAvisar={aoAvisar}
+        aoErro={aoErro}
+        aoMudar={async () => {
+          setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)));
+          if (associadoId) await carregarPendentes(associadoId);
+        }}
+      />
       {!somenteLeitura && (
       <Cartao titulo="Registrar pagamento">
         <div className="form-linha">

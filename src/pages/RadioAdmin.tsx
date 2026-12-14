@@ -9,22 +9,28 @@ import {
   listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao, editarSolicitacaoDeclaracao,
   listSolicitacoesContrato, decidirSolicitacaoContrato, excluirSolicitacaoContrato, editarSolicitacaoContrato,
   listApoiadores, saveApoiador, deleteApoiador, type ApoiadorCultural,
+  listConfirmacoesPagamento, type ConfirmacaoPagamento,
+  decidirRemuneracaoOperador, definirValorRemuneracaoOperador, editarRemuneracaoOperador,
+  excluirRemuneracaoOperador, lancarRemuneracaoOperador, listRemuneracoesOperadores, marcarRemuneracaoComoPaga, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS,
+  listValoresRemuneracaoOperadores, type RemuneracaoOperador,
   type SolicitacaoDeclaracao, type SolicitacaoContrato,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
-import { gerarContratoVoluntarioPdf, gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf, gerarReciboDoacaoVoluntariaPdf } from '../lib/pdf';
+import { gerarContratoVoluntarioPdf, gerarDeclaracaoVoluntarioPdf, gerarPrestacaoContasPdf, gerarReciboDoacaoVoluntariaPdf, gerarReciboRemuneracaoOperadorPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
 import { podeVerFinanceiroRadio, podeVerApoiadores } from '../lib/permissoes';
+import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 
-type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'prestacao' | 'declaracoes' | 'apoiadores';
+type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'apoiadores';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'programas', rotulo: 'Programas' },
   { id: 'colaboradores', rotulo: 'Colaboradores' },
   { id: 'financeiro', rotulo: 'Financeiro' },
   { id: 'pagamentos', rotulo: 'Pagamentos' },
+  { id: 'remuneracoes', rotulo: 'Remunerações (operadores)' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'declaracoes', rotulo: 'Declarações' },
   { id: 'apoiadores', rotulo: 'Apoiadores culturais' },
@@ -37,11 +43,21 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
     if (nivel === 'master') return true;
     if (s.id === 'apoiadores') return podeVerApoiadores(nivel);
     if (nivel === 'apoiadores_radio') return false;
-    if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes'].includes(s.id);
-    if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao') return podeVerFinanceiroRadio(nivel);
+    if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes', 'remuneracoes'].includes(s.id);
+    if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao' || s.id === 'remuneracoes') return podeVerFinanceiroRadio(nivel);
     return false;
   });
   const subPermitida = subabasVisiveis.some((s) => s.id === sub);
+  const [pendConf, setPendConf] = useState(0);
+  const [pendRem, setPendRem] = useState(0);
+  useEffect(() => {
+    listConfirmacoesPagamento('radio')
+      .then((l) => setPendConf(l.filter((c) => c.status === 'aguardando').length))
+      .catch(() => undefined);
+    listRemuneracoesOperadores()
+      .then((l) => setPendRem(l.filter((r) => r.status === 'aguardando_diretoria').length))
+      .catch(() => undefined);
+  }, [sub]);
 
   return (
     <div className="grade">
@@ -53,6 +69,8 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
             onClick={() => setSub(s.id)}
           >
             {s.rotulo}
+            {s.id === 'pagamentos' && pendConf > 0 ? ` 🔔 ${pendConf}` : ''}
+            {s.id === 'remuneracoes' && pendRem > 0 ? ` 🔔 ${pendRem}` : ''}
           </button>
         ))}
       </div>
@@ -64,6 +82,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
       {subPermitida && sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'financeiro' && <FinanceiroRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'pagamentos' && <PagamentosRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'remuneracoes' && <RemuneracoesOperadoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
 
       {subPermitida && sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
@@ -929,8 +948,33 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
       .catch(() => setPendentes([]));
   }, [colaboradorId]);
 
+  /** Diretoria confirmou que o Pix da doação caiu: dá baixa e registra;
+   * o recibo da doação voluntária só então fica liberado ao apresentador. */
+  async function confirmarRecebimento(c: ConfirmacaoPagamento) {
+    const mensalidades = await listRadioMensalidades({ colaboradorId: c.pessoa_id });
+    const m = mensalidades.find((x) => x.id === c.mensalidade_id);
+    if (!m) throw new Error('Competência da confirmação não encontrada.');
+    if (m.situacao === 'pago') return; // já baixada: só marca a confirmação
+    await registrarPagamentoRadio(m, 'pix', sessao?.nome ?? 'admin');
+    await registrarLog(sessao?.usuarioId ?? null, 'confirmacao_pagamento_radio', `Recebimento confirmado de ${c.nome} (${c.identificacao}) — doação voluntária de ${competenciaLabel(c.competencia)}, ${brl(c.valor)}; recibo liberado`);
+  }
+
   return (
     <div className="grade">
+      <ConfirmacoesPendentesAdmin
+        origem="radio"
+        titulo="Confirmações de Pix dos apresentadores"
+        nomeDecisor={sessao?.nome ?? 'Diretoria da Rádio'}
+        aoConfirmarRecebimento={confirmarRecebimento}
+        aoAvisar={aoAvisar}
+        aoErro={aoErro}
+        aoMudar={async () => {
+          await carregarPagamentos();
+          if (colaboradorId) {
+            setPendentes(await listRadioMensalidades({ colaboradorId, situacao: 'pendente' }));
+          }
+        }}
+      />
       <Cartao titulo="Registrar doação voluntária do apresentador">
         <form
           onSubmit={async (e) => {
@@ -1754,6 +1798,377 @@ function ApoiadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           </table></div>
         )}
       </Cartao>
+    </div>
+  );
+}
+
+/* -------- Remunerações dos operadores de áudio (Alex, 14/12/2026) -------- */
+
+function RemuneracoesOperadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+  const { sessao } = useAuth();
+  const [operadores, setOperadores] = useState<RadioColaborador[]>([]);
+  const [valores, setValores] = useState<Record<string, number>>({});
+  const [lista, setLista] = useState<RemuneracaoOperador[]>([]);
+  const [operadorId, setOperadorId] = useState('');
+  const [competencia, setCompetencia] = useState(new Date().toISOString().slice(0, 7));
+  const [valorLancamento, setValorLancamento] = useState('');
+  const [processando, setProcessando] = useState('');
+  const [editando, setEditando] = useState<RemuneracaoOperador | null>(null);
+  const [excluindo, setExcluindo] = useState<RemuneracaoOperador | null>(null);
+
+  async function carregar() {
+    try {
+      const [cols, vals, rems] = await Promise.all([
+        listRadioColaboradores(),
+        listValoresRemuneracaoOperadores(),
+        listRemuneracoesOperadores(),
+      ]);
+      setOperadores(cols.filter((c) => /operador/i.test(c.cargo ?? '')));
+      setValores(vals);
+      setLista(rems);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao carregar remunerações.');
+    }
+  }
+
+  useEffect(() => {
+    carregar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const aguardando = lista.filter((r) => r.status === 'aguardando_diretoria');
+  const demais = lista.filter((r) => r.status !== 'aguardando_diretoria');
+
+  async function decidir(r: RemuneracaoOperador, confirmar: boolean) {
+    if (!confirmar && !window.confirm(`Recusar/estornar a confirmação de ${r.nome} (${competenciaLabel(r.competencia)}, ${brl(r.valor)})? A remuneração volta para pendente e o operador verá o aviso para verificar e confirmar de novo.`)) return;
+    setProcessando(r.id);
+    try {
+      await decidirRemuneracaoOperador(r.id, confirmar, sessao?.nome ?? 'Diretoria da Rádio');
+      aoAvisar(confirmar
+        ? `Remuneração de ${r.nome} (${competenciaLabel(r.competencia)}) confirmada. Recibo liberado para o operador.`
+        : `Remuneração de ${r.nome} estornada para pendente.`);
+      await registrarLog(sessao?.usuarioId ?? null, 'remuneracao_operador', `${confirmar ? 'Confirmada' : 'Estornada'} remuneração de ${r.nome} (${r.codigo}) — ${competenciaLabel(r.competencia)}, ${brl(r.valor)}`);
+      await carregar();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível decidir.');
+    } finally {
+      setProcessando('');
+    }
+  }
+
+  async function marcarPaga(r: RemuneracaoOperador) {
+    if (!window.confirm(`Você já pagou ${brl(r.valor)} a ${r.nome} (${competenciaLabel(r.competencia)})? Ao marcar como paga, o operador tem ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias para confirmar o recebimento; sem confirmar, a carteira digital, o contrato e os requerimentos dele ficam bloqueados.`)) return;
+    setProcessando(r.id);
+    try {
+      await marcarRemuneracaoComoPaga(r.id, sessao?.nome ?? 'Diretoria da Rádio');
+      aoAvisar(`Remuneração de ${r.nome} marcada como paga. O operador tem ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias para confirmar o recebimento.`);
+      await registrarLog(sessao?.usuarioId ?? null, 'remuneracao_operador', `Marcada como paga remuneração de ${r.nome} (${r.codigo}) — ${competenciaLabel(r.competencia)}, ${brl(r.valor)}`);
+      await carregar();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível marcar como paga.');
+    } finally {
+      setProcessando('');
+    }
+  }
+
+  function botoes(r: RemuneracaoOperador) {
+    const colab = operadores.find((c) => c.id === r.colaborador_id);
+    return (
+      <>
+        {r.status === 'pendente' && !r.pago_em && (
+          <>
+            <button className="btn btn-secundario" disabled={processando === r.id} onClick={() => marcarPaga(r)}>
+              {processando === r.id ? 'Marcando…' : 'Marcar como paga'}
+            </button>{' '}
+          </>
+        )}
+        {r.status === 'aguardando_diretoria' && (
+          <>
+            <button className="btn btn-secundario" disabled={processando === r.id} onClick={() => decidir(r, true)}>
+              {processando === r.id ? 'Confirmando…' : 'Confirmar'}
+            </button>{' '}
+            <button className="btn btn-perigo" disabled={processando === r.id} onClick={() => decidir(r, false)}>
+              Recusar / estornar
+            </button>{' '}
+          </>
+        )}
+        {r.status === 'confirmada' && (
+          <button
+            className="btn btn-fantasma-escuro"
+            onClick={() => gerarReciboRemuneracaoOperadorPdf({
+              nome: r.nome,
+              cpf: colab?.cpf,
+              codigo: r.codigo,
+              programa: colab?.programa?.nome,
+              valor: r.valor,
+              competencia: r.competencia,
+              dataConfirmacao: r.confirmado_diretoria_em ?? r.lancado_em,
+            })}
+          >
+            Recibo da remuneração
+          </button>
+        )}{' '}
+        <button className="btn btn-fantasma-escuro" onClick={() => setEditando(r)}>Editar</button>{' '}
+        <button className="btn btn-perigo" onClick={() => setExcluindo(r)}>Excluir</button>
+      </>
+    );
+  }
+
+  const rotulo = (r: RemuneracaoOperador) =>
+    r.status === 'confirmada'
+      ? 'confirmada'
+      : r.status === 'aguardando_diretoria'
+        ? 'aguardando confirmação da diretoria'
+        : remuneracaoBloqueandoOperador(r)
+          ? '🔒 BLOQUEADO — não confirmou em 5 dias'
+          : r.pago_em
+            ? 'paga — aguardando operador confirmar'
+            : 'pendente — aguardando pagamento';
+
+  return (
+    <div className="grade">
+      <Cartao titulo="Valor mensal de remuneração de cada operador">
+        {operadores.length === 0 ? (
+          <p>Nenhum colaborador cadastrado como Operador de Áudio ainda.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Operador</th><th>Programa</th><th>Valor mensal (R$)</th><th></th></tr>
+              </thead>
+              <tbody>
+                {operadores.map((op) => (
+                  <tr key={op.id}>
+                    <td>{op.nome} ({op.codigo})</td>
+                    <td>{op.programa?.nome ?? '—'}</td>
+                    <td>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        defaultValue={valores[op.id] ?? ''}
+                        placeholder="A definir"
+                        id={`valor-rem-${op.id}`}
+                        style={{ width: 130, padding: '7px 9px', border: '1px solid var(--borda)', borderRadius: 8 }}
+                      />
+                    </td>
+                    <td>
+                      <button
+                        className="btn btn-fantasma-escuro"
+                        onClick={async () => {
+                          const input = document.getElementById(`valor-rem-${op.id}`) as HTMLInputElement | null;
+                          const valor = Number(String(input?.value ?? '').replace(',', '.'));
+                          if (!valor || valor <= 0) { aoErro('Informe um valor mensal válido.'); return; }
+                          try {
+                            await definirValorRemuneracaoOperador(op.id, valor);
+                            aoAvisar(`Valor mensal de ${op.nome} definido: ${brl(valor)}.`);
+                            await carregar();
+                          } catch (e) {
+                            aoErro(e instanceof Error ? e.message : 'Não foi possível salvar o valor.');
+                          }
+                        }}
+                      >
+                        Salvar valor
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      <Cartao titulo="Lançar remuneração mensal">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const op = operadores.find((o) => o.id === operadorId);
+            if (!op) { aoErro('Escolha o operador.'); return; }
+            const valor = Number(valorLancamento.replace(',', '.')) || valores[op.id] || 0;
+            if (!valor || valor <= 0) { aoErro('Defina o valor mensal do operador ou informe o valor do lançamento.'); return; }
+            try {
+              const { jaExistia } = await lancarRemuneracaoOperador({
+                colaborador_id: op.id,
+                nome: op.nome,
+                codigo: op.codigo,
+                competencia,
+                valor,
+              });
+              aoAvisar(jaExistia
+                ? `Já existe remuneração de ${op.nome} para ${competenciaLabel(competencia)} — não foi duplicada.`
+                : `Remuneração de ${op.nome} (${competenciaLabel(competencia)}, ${brl(valor)}) lançada como pendente. Ao pagar, toque em "Marcar como paga": o operador terá 5 dias para confirmar o recebimento.`);
+              await carregar();
+            } catch (err) {
+              aoErro(err instanceof Error ? err.message : 'Não foi possível lançar.');
+            }
+          }}
+        >
+          <div className="form-linha">
+            <SelectCampo
+              rotulo="Operador de áudio"
+              value={operadorId}
+              onChange={(e) => {
+                setOperadorId(e.target.value);
+                const v = valores[e.target.value];
+                setValorLancamento(v ? String(v) : '');
+              }}
+            >
+              <option value="">Selecione…</option>
+              {operadores.map((op) => (
+                <option key={op.id} value={op.id}>{op.nome} ({op.codigo})</option>
+              ))}
+            </SelectCampo>
+            <Campo rotulo="Competência" type="month" required value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
+            <Campo rotulo="Valor (R$)" value={valorLancamento} onChange={(e) => setValorLancamento(e.target.value)} placeholder="Valor mensal definido" />
+          </div>
+          <Botao disabled={!operadorId}>Lançar remuneração pendente</Botao>
+        </form>
+      </Cartao>
+
+      <Cartao titulo={`Confirmações dos operadores${aguardando.length ? ` (${aguardando.length} aguardando)` : ''}`}>
+        {aguardando.length > 0 && (
+          <Aviso
+            tipo="info"
+            texto={`🔔 ${aguardando.length} operador(es) confirmaram o recebimento e aguardam a confirmação da diretoria. Confirmar encerra como concluída e libera o recibo.`}
+          />
+        )}
+        {aguardando.length === 0 ? (
+          <p>Nenhuma confirmação de operador aguardando a diretoria no momento.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Operador</th><th>Referência</th><th>Valor</th><th>Confirmou em</th><th></th></tr>
+              </thead>
+              <tbody>
+                {aguardando.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.nome} ({r.codigo})</td>
+                    <td>{competenciaLabel(r.competencia)}</td>
+                    <td>{brl(r.valor)}</td>
+                    <td>{r.confirmado_operador_em ? formatarDataHora(r.confirmado_operador_em) : '—'}</td>
+                    <td>{botoes(r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      <Cartao titulo="Remunerações lançadas">
+        {lista.some((r) => remuneracaoBloqueandoOperador(r)) && (
+          <Aviso
+            tipo="erro"
+            texto={`🔒 ${lista.filter((r) => remuneracaoBloqueandoOperador(r)).length} remuneração(ões) paga(s) há mais de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias sem confirmação do operador: carteira digital, contrato e requerimentos bloqueados até ele confirmar o recebimento.`}
+          />
+        )}
+        {demais.length === 0 ? (
+          <p>Nenhuma remuneração pendente ou confirmada ainda.</p>
+        ) : (
+          <div className="tabela-wrap">
+            <table className="tabela">
+              <thead>
+                <tr><th>Operador</th><th>Referência</th><th>Valor</th><th>Situação</th><th></th></tr>
+              </thead>
+              <tbody>
+                {demais.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.nome} ({r.codigo}){r.observacao ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{r.observacao}</div> : null}</td>
+                    <td>{competenciaLabel(r.competencia)}</td>
+                    <td>{brl(r.valor)}</td>
+                    <td>
+                      <span className={`etiqueta ${r.status === 'confirmada' ? 'etiqueta-pago' : 'etiqueta-pendente'}`}>
+                        {rotulo(r)}
+                      </span>
+                      {r.status === 'confirmada' && r.confirmado_por ? (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>por {r.confirmado_por}</div>
+                      ) : null}
+                      {r.status === 'pendente' && r.pago_em ? (() => {
+                        const prazo = prazoConfirmacaoRemuneracao(r);
+                        return (
+                          <div style={{ fontSize: '0.8rem', color: prazo?.vencida ? 'var(--erro, #b00020)' : 'var(--muted)' }}>
+                            paga em {formatarDataHora(r.pago_em)}{r.pago_por ? ` por ${r.pago_por}` : ''}
+                            {prazo?.vencida
+                              ? ' — operador bloqueado (carteira digital, contrato e requerimentos) até confirmar'
+                              : ` — operador tem ${prazo?.diasRestantes ?? ''} dia(s) para confirmar`}
+                          </div>
+                        );
+                      })() : null}
+                    </td>
+                    <td>{botoes(r)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Cartao>
+
+      {editando && (
+        <Modal titulo="Editar remuneração" aoFechar={() => setEditando(null)}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const fd = new FormData(e.currentTarget);
+              try {
+                await editarRemuneracaoOperador(editando.id, {
+                  nome: String(fd.get('nome') || '').trim(),
+                  codigo: String(fd.get('codigo') || '').trim(),
+                  competencia: String(fd.get('competencia') || '').trim(),
+                  valor: Number(String(fd.get('valor') || '0').replace(',', '.')),
+                  observacao: String(fd.get('observacao') || '').trim() || undefined,
+                });
+                setEditando(null);
+                aoAvisar('Remuneração atualizada.');
+                await carregar();
+              } catch (err) {
+                aoErro(err instanceof Error ? err.message : 'Não foi possível editar.');
+              }
+            }}
+          >
+            <div className="form-linha">
+              <Campo name="nome" required rotulo="Operador" defaultValue={editando.nome} />
+              <Campo name="codigo" required rotulo="Código" defaultValue={editando.codigo} />
+              <Campo name="competencia" required rotulo="Competência (AAAA-MM)" defaultValue={editando.competencia} />
+              <Campo name="valor" required rotulo="Valor (R$)" defaultValue={String(editando.valor)} />
+            </div>
+            <Campo name="observacao" rotulo="Observação" defaultValue={editando.observacao ?? ''} />
+            <div className="botoes">
+              <Botao variante="secundario" type="button" onClick={() => setEditando(null)}>Cancelar</Botao>
+              <Botao>Salvar</Botao>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {excluindo && (
+        <Modal titulo="Excluir remuneração?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            A remuneração de <strong>{excluindo.nome}</strong> ({competenciaLabel(excluindo.competencia)},{' '}
+            {brl(excluindo.valor)}) será excluída. Não é possível desfazer.
+          </p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <button
+              className="btn btn-perigo"
+              onClick={async () => {
+                try {
+                  await excluirRemuneracaoOperador(excluindo.id);
+                  setExcluindo(null);
+                  aoAvisar('Remuneração excluída.');
+                  await carregar();
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir remuneração.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

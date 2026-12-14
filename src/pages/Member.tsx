@@ -5,7 +5,8 @@ import {
   getAssociado, getOuCriarCarteirinha, getTodasConfigs, listComunicados, listDocumentos,
   listMensalidades, listPagamentos, listRecibos, saveAssociado, uploadFoto,
   contribuicoesVencidasEmAberto, situacaoEfetivaAssociado,
-  type Associado, type Carteirinha, type Comunicado, type Documento,
+  confirmarPagamentoPeloPagador, listConfirmacoesPagamento,
+  type Associado, type Carteirinha, type Comunicado, type ConfirmacaoPagamento, type Documento,
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
@@ -16,6 +17,7 @@ import { gerarCarnePdf, gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { FichaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
+import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
 
 type Aba =
   | 'painel' | 'cadastro' | 'mensalidades' | 'carne' | 'pagar' | 'historico'
@@ -44,6 +46,7 @@ export default function MemberArea() {
   const [documentos, setDocumentos] = useState<Documento[]>([]);
   const [carteirinha, setCarteirinha] = useState<Carteirinha | null>(null);
   const [config, setConfig] = useState<Record<string, string>>({});
+  const [confirmacoes, setConfirmacoes] = useState<ConfirmacaoPagamento[]>([]);
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
 
@@ -52,7 +55,7 @@ export default function MemberArea() {
   async function carregar() {
     if (!associadoId) return;
     try {
-      const [a, m, p, r, c, d, cart, cfg] = await Promise.all([
+      const [a, m, p, r, c, d, cart, cfg, conf] = await Promise.all([
         getAssociado(associadoId),
         listMensalidades({ associadoId }),
         listPagamentos({ associadoId }),
@@ -61,6 +64,7 @@ export default function MemberArea() {
         listDocumentos(),
         getOuCriarCarteirinha(associadoId),
         getTodasConfigs(),
+        listConfirmacoesPagamento('amarbn').catch(() => [] as ConfirmacaoPagamento[]),
       ]);
       setAssociado(a);
       setMensalidades(m);
@@ -70,6 +74,7 @@ export default function MemberArea() {
       setDocumentos(d);
       setCarteirinha(cart);
       setConfig(cfg);
+      setConfirmacoes(conf.filter((x) => x.pessoa_id === associadoId));
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não foi possível carregar seus dados.');
     }
@@ -116,6 +121,12 @@ export default function MemberArea() {
       </div>
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
+      {confirmacoes.some((c) => c.status === 'aguardando') && (
+        <Aviso
+          tipo="info"
+          texto="⏳ Você confirmou pagamento(s) via Pix aguardando confirmação da diretoria. O recibo é liberado após a diretoria verificar que o valor caiu."
+        />
+      )}
       {inativoPorContribuicao && (
         <Aviso
           tipo="erro"
@@ -154,7 +165,7 @@ export default function MemberArea() {
 
       {aba === 'mensalidades' && (
         <Cartao titulo="Minhas mensalidades">
-          <TabelaMensalidades lista={mensalidades} />
+          <TabelaMensalidades lista={mensalidades} confirmacoes={confirmacaoPorMensalidade(confirmacoes)} />
         </Cartao>
       )}
 
@@ -167,6 +178,8 @@ export default function MemberArea() {
           pendentes={pendentes}
           associado={associado}
           config={config}
+          confirmacoes={confirmacaoPorMensalidade(confirmacoes)}
+          aoConfirmar={carregar}
         />
       )}
 
@@ -199,8 +212,17 @@ export default function MemberArea() {
 
       {aba === 'recibos' && (
         <Cartao titulo="Meus recibos">
+          {confirmacoes.filter((c) => c.status !== 'confirmado').map((c) => (
+            <Aviso
+              key={c.id}
+              tipo={c.status === 'aguardando' ? 'info' : 'erro'}
+              texto={c.status === 'aguardando'
+                ? `⏳ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): aguardando confirmação da diretoria — recibo liberado após a confirmação do recebimento.`
+                : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): não confirmado pela diretoria (o valor não foi identificado). Verifique o Pix e confirme novamente na aba "Pagar contribuição".`}
+            />
+          ))}
           {recibos.length === 0 ? (
-            <p>Nenhum recibo emitido ainda.</p>
+            <p>Nenhum recibo emitido ainda. O recibo só é liberado após a diretoria confirmar o recebimento.</p>
           ) : (
             <div className="tabela-wrap">
               <table className="tabela">
@@ -331,7 +353,7 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
   );
 }
 
-export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean }) {
+export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado, confirmacoes }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean; confirmacoes?: Record<string, ConfirmacaoPagamento> }) {
   if (lista.length === 0) return <p>Nenhuma mensalidade gerada ainda.</p>;
   return (
     <div className="tabela-wrap">
@@ -346,7 +368,14 @@ export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociad
               <td>{competenciaLabel(m.competencia)}</td>
               <td>{formatarData(m.vencimento)}</td>
               <td>{brl(m.valor)}</td>
-              <td><span className={`etiqueta etiqueta-${m.situacao}`}>{m.situacao}</span></td>
+              <td>
+                <span className={`etiqueta etiqueta-${m.situacao}`}>{m.situacao}</span>
+                {confirmacoes && (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>
+                    {rotuloStatusConfirmacao(confirmacoes[m.id], m.situacao === 'pago')}
+                  </div>
+                )}
+              </td>
               {(onExcluir || onEditar) && (
                 <td>
                   {onEditar && <button className="btn btn-fantasma-escuro" onClick={() => onEditar(m)}>Editar</button>}{' '}
@@ -362,16 +391,21 @@ export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociad
 }
 
 function PagarContribuicao({
-  pendentes, associado, config,
+  pendentes, associado, config, confirmacoes, aoConfirmar,
 }: {
   pendentes: Mensalidade[];
   associado: Associado;
   config: Record<string, string>;
+  confirmacoes: Record<string, ConfirmacaoPagamento>;
+  aoConfirmar: () => Promise<void>;
 }) {
   const [selecionada, setSelecionada] = useState<string>(pendentes[0]?.id ?? '');
   const [payload, setPayload] = useState('');
   const [qr, setQr] = useState('');
   const [copiado, setCopiado] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [msgConf, setMsgConf] = useState('');
+  const [erroConf, setErroConf] = useState('');
 
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
   const numeroWhatsFinanceiro =
@@ -447,7 +481,56 @@ function PagarContribuicao({
               {copiado ? 'Copiado!' : 'Copiar código Pix'}
             </Botao>
           </div>
-          <Aviso tipo="info" texto={grupoWhatsAssociacao ? 'Depois de pagar, envie o comprovante no grupo de WhatsApp da associação para a baixa ser confirmada no sistema e o recibo ser emitido.' : 'Depois de pagar, envie o comprovante no WhatsApp do financeiro para a baixa ser confirmada no sistema e o recibo ser emitido.'} />
+          {msgConf && <Aviso tipo="sucesso" texto={msgConf} />}
+          {erroConf && <Aviso tipo="erro" texto={erroConf} />}
+          {confirmacoes[mensalidade.id]?.status === 'aguardando' ? (
+            <Aviso
+              tipo="info"
+              texto={`⏳ Pagamento confirmado por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo será liberado após a diretoria verificar que o valor caiu.`}
+            />
+          ) : (
+            <>
+              {confirmacoes[mensalidade.id]?.status === 'recusado' && (
+                <Aviso
+                  tipo="erro"
+                  texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix e, depois de pagar, confirme novamente abaixo."
+                />
+              )}
+              <div className="acoes">
+                <Botao
+                  variante="secundario"
+                  disabled={confirmando}
+                  onClick={async () => {
+                    if (!window.confirm(`Você já fez o Pix de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
+                    setConfirmando(true);
+                    setErroConf('');
+                    setMsgConf('');
+                    try {
+                      const { jaExistia } = await confirmarPagamentoPeloPagador('amarbn', {
+                        mensalidade_id: mensalidade.id,
+                        pessoa_id: associado.id,
+                        nome: associado.nome,
+                        identificacao: associado.matricula,
+                        competencia: mensalidade.competencia,
+                        valor: mensalidade.valor,
+                      });
+                      setMsgConf(jaExistia
+                        ? 'Sua confirmação já estava registrada e aguarda a diretoria.'
+                        : 'Pagamento confirmado! Agora aguarde a diretoria verificar o recebimento — o recibo será liberado após a confirmação.');
+                      await aoConfirmar();
+                    } catch (e) {
+                      setErroConf(e instanceof Error ? e.message : 'Não foi possível confirmar o pagamento.');
+                    } finally {
+                      setConfirmando(false);
+                    }
+                  }}
+                >
+                  {confirmando ? 'Confirmando…' : 'Já fiz o Pix — confirmar pagamento'}
+                </Botao>
+              </div>
+            </>
+          )}
+          <Aviso tipo="info" texto={grupoWhatsAssociacao ? 'Depois de pagar, toque em "Já fiz o Pix — confirmar pagamento" e, se quiser, envie também o comprovante no grupo de WhatsApp da associação. A diretoria verifica o recebimento, dá baixa e libera o recibo.' : 'Depois de pagar, toque em "Já fiz o Pix — confirmar pagamento" e, se quiser, envie também o comprovante no WhatsApp do financeiro. A diretoria verifica o recebimento, dá baixa e libera o recibo.'} />
           {(grupoWhatsAssociacao || numeroWhatsFinanceiro) && (
             <div className="acoes">
               <a
@@ -463,7 +546,7 @@ function PagarContribuicao({
             </div>
           )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            Após o pagamento, a administração confirma a baixa e emite seu recibo. O Pix é
+            O recibo só é liberado após a diretoria confirmar que o valor caiu. O Pix é
             processado pelo seu banco, com o valor e a identificação da transação acima.
           </p>
         </>
