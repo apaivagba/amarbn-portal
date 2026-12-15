@@ -389,11 +389,11 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: stri
     <header className="topo topo-radio">
       {aoClicarLogo ? (
         <button type="button" className="logo-caixa logo-radio-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
-          <img src="/logo-nordeste.png" alt="Logomarca Rádio Nordeste FM 104,9" />
+          <img src="/logo-nordeste-grande.png" alt="Logomarca Rádio Nordeste FM 104,9" />
         </button>
       ) : (
         <span className="logo-caixa logo-radio-caixa">
-          <img src="/logo-nordeste.png" alt="Logomarca Rádio Nordeste FM 104,9" />
+          <img src="/logo-nordeste-grande.png" alt="Logomarca Rádio Nordeste FM 104,9" />
         </span>
       )}
       {nome && (
