@@ -202,28 +202,16 @@ export function EnviarComprovante({
       </p>
       <div className="campo">
         <span>Comprovante</span>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <label className="btn btn-primario" style={{ flex: '1 1 150px', textAlign: 'center', cursor: 'pointer' }}>
-            📷 Tirar foto com a câmera
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              style={{ display: 'none' }}
-              onChange={(e) => { aoEscolher(e.target.files?.[0] ?? null); e.target.value = ''; }}
-            />
-          </label>
-          <label className="btn btn-secundario" style={{ flex: '1 1 150px', textAlign: 'center', cursor: 'pointer' }}>
-            🖼️ Buscar na galeria / arquivo
-            <input
-              type="file"
-              accept="image/*,application/pdf"
-              style={{ display: 'none' }}
-              onChange={(e) => { aoEscolher(e.target.files?.[0] ?? null); e.target.value = ''; }}
-            />
-          </label>
-        </div>
-        <small style={{ color: 'var(--muted)' }}>Foto tirada na hora, imagem da galeria ou PDF.</small>
+        <label className="btn btn-primario" style={{ display: 'block', textAlign: 'center', cursor: 'pointer', padding: '14px 16px', fontSize: '1.05rem' }}>
+          📎 Enviar comprovante
+          <input
+            type="file"
+            accept="image/*,application/pdf"
+            style={{ display: 'none' }}
+            onChange={(e) => { aoEscolher(e.target.files?.[0] ?? null); e.target.value = ''; }}
+          />
+        </label>
+        <small style={{ color: 'var(--muted)' }}>Toque e escolha: tirar foto com a câmera, buscar na galeria ou enviar um arquivo/PDF.</small>
       </div>
       {previa && (
         <img src={previa} alt="Comprovante enviado" style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 10, marginTop: 10 }} />
