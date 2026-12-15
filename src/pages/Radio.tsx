@@ -784,6 +784,8 @@ export default function RadioArea() {
       </main>
       <footer className="rodape">
         Rádio Nordeste FM 104,9 — Área do Colaborador
+        <br />
+        <strong>Desenvolvido por Alex Paiva ® 2026</strong>
       </footer>
     </div>
   );

@@ -20,6 +20,39 @@ export const CATEGORIAS_NOTICIA = [
   'Geral',
 ] as const;
 
+/** Portal de Notícias independente (15/12/2026, pedido de Alex): ao
+ * clicar numa matéria para ler completa, a pessoa vai para o novo
+ * portal, direto na matéria. Ajustar a URL se o domínio final mudar. */
+export const PORTAL_NOTICIAS_URL = 'https://portal-noticias-nordeste.vercel.app';
+export function abrirMateriaNoPortal(n: Noticia) {
+  window.open(`${PORTAL_NOTICIAS_URL}/#/noticia/${n.id}`, '_blank', 'noopener');
+}
+export const slugCategoria = (c: string) =>
+  c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export function abrirCategoriaNoPortal(categoria: string) {
+  window.open(`${PORTAL_NOTICIAS_URL}/#/categoria/${slugCategoria(categoria)}`, '_blank', 'noopener');
+}
+export function abrirPortalNoticias() {
+  window.open(PORTAL_NOTICIAS_URL, '_blank', 'noopener');
+}
+
+/** Dinâmica das notícias (15/12/2026): cache leve na sessão para a tela
+ * abrir na hora com o que já tinha e revalidar em segundo plano, sem
+ * travar nem piscar "carregando" a cada entrada. */
+const CACHE_NOTICIAS = 'amarbn-noticias-cache-v1';
+export function noticiasEmCache(): Noticia[] {
+  try {
+    const bruto = sessionStorage.getItem(CACHE_NOTICIAS);
+    const lista = bruto ? (JSON.parse(bruto) as Noticia[]) : [];
+    return Array.isArray(lista) ? lista : [];
+  } catch { return []; }
+}
+export async function carregarNoticias(): Promise<Noticia[]> {
+  const lista = await listTodasNoticias();
+  try { sessionStorage.setItem(CACHE_NOTICIAS, JSON.stringify(lista.slice(0, 60))); } catch { /* cache é só aceleração */ }
+  return lista;
+}
+
 const PALAVRAS: Record<string, string[]> = {
   Saúde: ['saúde', 'saude', 'vacina', 'hospital', 'ubs', 'samu', 'mutirão de saúde', 'atendimento médico', 'castração', 'saúde pet', 'dengue', 'gripe'],
   Educação: ['curso', 'escola', 'matrícula', 'matricula', 'educação', 'educacao', 'ifpb', 'universidade', 'bolsa de estudo', 'enem', 'aula'],
@@ -62,7 +95,7 @@ export function CorpoNoticia({ noticia }: { noticia: Noticia }) {
       {partes.map((parte, i) =>
         i % 2 === 1 ? (
           <span key={i} className="noticia-imagem grande" style={{ display: 'block', margin: '12px 0' }}>
-            <img src={parte} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+            <img src={parte} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
           </span>
         ) : (
           parte.split(/\n{2,}/).filter((t) => t.trim()).map((par, j) => <p key={`${i}-${j}`}>{par.trim()}</p>)
@@ -79,10 +112,14 @@ const ICONE_CATEGORIA: Record<string, string> = {
 export function ImagemNoticia({ noticia, grande }: { noticia: Noticia; grande?: boolean }) {
   const img = imagemDaNoticia(noticia);
   const categoria = categoriaDaNoticia(noticia);
-  if (img) {
+  // Se a foto falhar, mostra o ícone da categoria (nunca degradê vazio).
+  // key={img} garante foto nova a cada troca de destaque (14/12/2026).
+  const [falhou, setFalhou] = useState(false);
+  useEffect(() => { setFalhou(false); }, [img]);
+  if (img && !falhou) {
     return (
       <span className={`noticia-imagem ${grande ? 'grande' : ''}`}>
-        <img src={img} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+        <img key={img} src={img} alt="" loading={grande ? 'eager' : 'lazy'} referrerPolicy="no-referrer" onError={() => setFalhou(true)} />
       </span>
     );
   }
@@ -124,17 +161,20 @@ export function categoriaDaNoticia(n: Noticia): string {
  * separadas por categoria e todas as já publicadas.
  */
 export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
-  const [noticias, setNoticias] = useState<Noticia[]>([]);
-  const [carregando, setCarregando] = useState(true);
+  const [noticias, setNoticias] = useState<Noticia[]>(() => noticiasEmCache());
+  const [carregando, setCarregando] = useState(() => noticiasEmCache().length === 0);
   const [erro, setErro] = useState('');
   const [categoria, setCategoria] = useState<string>('Todas');
   const [busca, setBusca] = useState('');
-  const [aberta, setAberta] = useState<Noticia | null>(null);
 
   useEffect(() => {
-    listTodasNoticias()
-      .then((n) => { setNoticias(n); setCarregando(false); })
-      .catch(() => { setErro('Não foi possível carregar as notícias agora.'); setCarregando(false); });
+    let vivo = true;
+    const atualizar = () => carregarNoticias()
+      .then((n) => { if (vivo) { setNoticias(n); setCarregando(false); setErro(''); } })
+      .catch(() => { if (vivo && noticiasEmCache().length === 0) { setErro('Não foi possível carregar as notícias agora.'); setCarregando(false); } });
+    atualizar();
+    const t = setInterval(atualizar, 120000);
+    return () => { vivo = false; clearInterval(t); };
   }, []);
 
   const contagem = useMemo(() => {
@@ -159,10 +199,10 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
   const [slide, setSlide] = useState(0);
   useEffect(() => { setSlide(0); }, [categoria, busca]);
   useEffect(() => {
-    if (slides.length <= 1 || aberta) return;
+    if (slides.length <= 1) return;
     const t = setInterval(() => setSlide((i) => (i + 1) % slides.length), 6000);
     return () => clearInterval(t);
-  }, [slides.length, aberta]);
+  }, [slides.length]);
   const destaque = slides[Math.min(slide, Math.max(slides.length - 1, 0))];
   const porCategoria = CATEGORIAS_NOTICIA
     .map((c) => ({ categoria: c, itens: filtradas.filter((n) => categoriaDaNoticia(n) === c) }))
@@ -179,6 +219,9 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
         <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
         <h2>Portal de Notícias</h2>
         <p>Rádio Nordeste FM 104,9 — Guarabira/PB • Informação da nossa região</p>
+        <button type="button" className="btn" onClick={abrirPortalNoticias}>
+          📰 Acessar o Portal de Notícias
+        </button>
       </header>
 
       {/* Categorias */}
@@ -186,7 +229,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
         <button
           type="button"
           className={categoria === 'Todas' ? 'ativo' : ''}
-          onClick={() => setCategoria('Todas')}
+          onClick={abrirPortalNoticias}
         >
           Todas ({noticias.length})
         </button>
@@ -195,7 +238,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
             key={c}
             type="button"
             className={categoria === c ? 'ativo' : ''}
-            onClick={() => setCategoria(c)}
+            onClick={() => abrirCategoriaNoPortal(c)}
           >
             {c} ({contagem.get(c)})
           </button>
@@ -228,8 +271,8 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                 className="portal-slide-item"
                 role="button"
                 tabIndex={0}
-                onClick={() => setAberta(destaque)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(destaque); }}
+                onClick={() => abrirMateriaNoPortal(destaque)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') abrirMateriaNoPortal(destaque); }}
               >
                 <ImagemNoticia noticia={destaque} grande />
                 <p className="portal-etiquetas">
@@ -263,7 +306,10 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
           {porCategoria.map((grupo) => (
             <section key={grupo.categoria} className="portal-secao" aria-label={`Notícias de ${grupo.categoria}`}>
               <h3 className="portal-secao-titulo">
-                {grupo.categoria}
+                <button type="button" onClick={() => abrirCategoriaNoPortal(grupo.categoria)}
+                  style={{ background: 'none', border: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', padding: 0 }}>
+                  {grupo.categoria} ›
+                </button>
                 <span>{grupo.itens.length} {grupo.itens.length === 1 ? 'notícia' : 'notícias'}</span>
               </h3>
               <div className="portal-grade">
@@ -273,8 +319,8 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
                     className="portal-cartao"
                     role="button"
                     tabIndex={0}
-                    onClick={() => setAberta(n)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setAberta(n); }}
+                    onClick={() => abrirMateriaNoPortal(n)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') abrirMateriaNoPortal(n); }}
                   >
                     <ImagemNoticia noticia={n} />
                     <p className="portal-etiquetas">
@@ -293,48 +339,6 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
         </>
       )}
 
-      {/* Leitura completa */}
-      {aberta && (
-        <div className="noticia-fundo" onClick={() => setAberta(null)}>
-          <article
-            className="noticia-completa"
-            role="dialog"
-            aria-modal="true"
-            aria-label={aberta.titulo}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="noticia-fechar"
-              onClick={() => setAberta(null)}
-              aria-label="Fechar notícia"
-            >
-              ×
-            </button>
-            <img
-              src="/logo-nordeste.png"
-              alt="Logomarca da Rádio Nordeste FM 104,9"
-              className="portal-logo-leitura"
-            />
-            <p className="portal-etiquetas">
-              <span className="portal-selo">{categoriaDaNoticia(aberta)}</span>
-              <span>{formatarData(aberta.data_publicacao)}</span>
-              {aberta.autor && <span>Por {aberta.autor}</span>}
-            </p>
-            <h3>{aberta.titulo}</h3>
-            <ImagemNoticia noticia={aberta} grande />
-            {textoSemImagem(aberta) && <CorpoNoticia noticia={aberta} />}
-            {aberta.link && (
-              <p className="noticia-completa-fonte">
-                <a href={aberta.link} target="_blank" rel="noreferrer">
-                  Saiba mais na fonte oficial ›
-                </a>
-              </p>
-            )}
-            <p className="portal-assinatura">Alex Paiva — Rádio Nordeste FM 104,9<br />@eu_alexpaiva</p>
-          </article>
-        </div>
-      )}
     </main>
   );
 }

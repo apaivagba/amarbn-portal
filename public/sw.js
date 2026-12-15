@@ -1,5 +1,5 @@
 /* Service worker simples do Portal AMARBN (cache do app shell). */
-const CACHE = 'amarbn-portal-v4';
+const CACHE = 'amarbn-portal-v5';
 const CORE = [
   '/',
   '/index.html',
@@ -31,6 +31,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   // Não intercepta chamadas ao Supabase nem a navegação de validação pública.
   if (url.hostname.includes('supabase.co')) return;
+  // Não intercepta imagens/arquivos de outros sites (foto de notícia):
+  // o navegador busca direto, sem passar pelo cache do app (14/12/2026).
+  if (url.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const network = fetch(event.request)

@@ -1,42 +1,38 @@
 import { useEffect, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { getTodasConfigs, listNoticias, type Noticia } from '../lib/db';
+import { getTodasConfigs, type Noticia } from '../lib/db';
 import QRCode from 'qrcode';
 import { gerarPayloadPix } from '../lib/pix';
 import { formatarData } from '../lib/format';
 import { Botao, Aviso } from '../components/ui';
 import { CartaoInstalarApp } from '../components/instalar';
 import type { TelaPublica } from '../App';
-import { CorpoNoticia, ImagemNoticia, textoSemImagem } from './Noticias';
+import { abrirMateriaNoPortal, carregarNoticias, ImagemNoticia, noticiasEmCache, PORTAL_NOTICIAS_URL, textoSemImagem } from './Noticias';
 
 /** Faixa de notícias da página inicial: ocupa toda a largura, em tamanho
  * compacto, exibindo as 10 últimas notícias publicadas e alternando
  * sozinha a cada 6 segundos. Dá para passar manualmente com as setas ou
  * com os pontos. */
 function CarrosselNoticias({ irPara }: { irPara: (tela: TelaPublica) => void }) {
-  const [noticias, setNoticias] = useState<Noticia[]>([]);
+  const [noticias, setNoticias] = useState<Noticia[]>(() => noticiasEmCache().slice(0, 10));
   const [indice, setIndice] = useState(0);
-  const [carregando, setCarregando] = useState(true);
-  const [aberta, setAberta] = useState<number | null>(null);
+  const [carregando, setCarregando] = useState(() => noticiasEmCache().length === 0);
 
   useEffect(() => {
-    listNoticias(true)
-      .then((n) => { setNoticias(n); setCarregando(false); })
-      .catch(() => setCarregando(false));
+    let vivo = true;
+    const atualizar = () => carregarNoticias()
+      .then((n) => { if (vivo) { setNoticias(n.slice(0, 10)); setCarregando(false); } })
+      .catch(() => { if (vivo) setCarregando(false); });
+    atualizar();
+    const t = setInterval(atualizar, 120000);
+    return () => { vivo = false; clearInterval(t); };
   }, []);
 
   useEffect(() => {
-    if (noticias.length <= 1 || aberta !== null) return;
+    if (noticias.length <= 1) return;
     const t = setInterval(() => setIndice((i) => (i + 1) % noticias.length), 6000);
     return () => clearInterval(t);
-  }, [noticias.length, indice, aberta]);
-
-  useEffect(() => {
-    if (aberta === null) return;
-    const aoTeclar = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberta(null); };
-    window.addEventListener('keydown', aoTeclar);
-    return () => window.removeEventListener('keydown', aoTeclar);
-  }, [aberta]);
+  }, [noticias.length, indice]);
 
   const atual = noticias[indice];
   const anterior = () => setIndice((i) => (i - 1 + noticias.length) % noticias.length);
@@ -73,8 +69,8 @@ function CarrosselNoticias({ irPara }: { irPara: (tela: TelaPublica) => void }) 
           className="noticia-slide noticia-clicavel"
           role="button"
           tabIndex={0}
-          onClick={() => irPara('noticias')}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') irPara('noticias'); }}
+          onClick={() => abrirMateriaNoPortal(atual)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') abrirMateriaNoPortal(atual); }}
           aria-label={`Ler notícia completa: ${atual.titulo}`}
         >
           <ImagemNoticia noticia={atual} />
@@ -87,57 +83,6 @@ function CarrosselNoticias({ irPara }: { irPara: (tela: TelaPublica) => void }) 
             {atual.autor && <span>Por {atual.autor}</span>}
             <span className="noticia-ler">Ler notícia completa ›</span>
           </p>
-        </div>
-      )}
-      {aberta !== null && noticias[aberta] && (
-        <div className="noticia-fundo" onClick={() => setAberta(null)}>
-          <article
-            className="noticia-completa"
-            role="dialog"
-            aria-modal="true"
-            aria-label={noticias[aberta].titulo}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="noticia-fechar"
-              onClick={() => setAberta(null)}
-              aria-label="Fechar notícia"
-            >
-              ×
-            </button>
-            <p className="noticia-completa-data">
-              {formatarData(noticias[aberta].data_publicacao)}
-              {noticias[aberta].autor && <> • Por {noticias[aberta].autor}</>}
-            </p>
-            <h3>{noticias[aberta].titulo}</h3>
-            <ImagemNoticia noticia={noticias[aberta]} grande />
-            {textoSemImagem(noticias[aberta]) && <CorpoNoticia noticia={noticias[aberta]} />}
-            {noticias[aberta].link && (
-              <p className="noticia-completa-fonte">
-                <a href={noticias[aberta].link} target="_blank" rel="noreferrer">
-                  Saiba mais na fonte oficial ›
-                </a>
-              </p>
-            )}
-            {noticias.length > 1 && (
-              <div className="noticia-completa-nav">
-                <button
-                  type="button"
-                  onClick={() => setAberta((aberta - 1 + noticias.length) % noticias.length)}
-                >
-                  ‹ Anterior
-                </button>
-                <span>{aberta + 1} de {noticias.length}</span>
-                <button
-                  type="button"
-                  onClick={() => setAberta((aberta + 1) % noticias.length)}
-                >
-                  Próxima ›
-                </button>
-              </div>
-            )}
-          </article>
         </div>
       )}
     </section>
@@ -217,7 +162,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <div className="portal-destaque-texto">
           <h3>Portal de Notícias da Rádio Nordeste FM 104,9</h3>
         </div>
-        <Botao onClick={() => irPara('noticias')}>Acessar o portal de notícias</Botao>
+        <Botao onClick={() => window.open(PORTAL_NOTICIAS_URL, '_blank', 'noopener')}>Acessar o portal de notícias</Botao>
       </section>
 
       <CartaoInstalarApp />

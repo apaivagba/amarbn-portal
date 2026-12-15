@@ -421,6 +421,8 @@ function Rodape() {
       CNPJ 08.582.678/0001-31 • Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490
       <br />
       Fundada em 10/11/1987
+      <br />
+      <strong>Desenvolvido por Alex Paiva ® 2026</strong>
       {!isSupabaseConfigured && (
         <p style={{ color: '#b25e00' }}>
           Supabase não configurado neste ambiente. Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY
