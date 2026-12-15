@@ -878,3 +878,66 @@ table.tabela { width: 100%; max-width: 100%; }
   .cabecalho-radio { top: 6px; right: 6px; gap: 6px; padding: 3px 8px 3px 4px; }
   .cabecalho-radio img { height: 26px; max-width: 74px; }
 }
+
+/* ---------- Desktop (Alex, 15/12/2026): pelo computador o app estava
+   largo/cortado e sem a NORDESTE FM TV. Container centralizado de até
+   1200px, cabeçalho alinhado ao container e TV visível na home.
+   Mobile intacto (regras a partir de 1024px). ---------- */
+.nordeste-tv-inicio { margin-top: 12px; background: linear-gradient(160deg, #0d2f5c, #071c38); border: 1px solid #0d2f5c; border-radius: 16px; padding: 18px; color: #fff; }
+.nordeste-tv-inicio h3 { margin: 0 0 4px; font-size: 1.25rem; letter-spacing: .03em; }
+.nordeste-tv-inicio p { margin: 0 0 14px; color: #cfe1f5; font-size: .92rem; }
+.nordeste-tv-player { position: relative; aspect-ratio: 16 / 9; max-height: 420px; margin: 0 auto; background: #000; border-radius: 12px; overflow: hidden; }
+.nordeste-tv-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.nordeste-tv-botoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.nordeste-tv-botoes .btn { flex: 1 1 220px; text-align: center; text-decoration: none; }
+@media (min-width: 1024px) {
+  .pagina { max-width: 1200px; padding-left: 24px; padding-right: 24px; }
+  .topo { padding-left: max(16px, calc((100vw - 1200px) / 2)); padding-right: max(16px, calc((100vw - 1200px) / 2)); }
+  .inicio-compacta .hero .logo-caixa img { max-width: 340px; }
+  .paineis-inicio { grid-template-columns: 1fr 1fr; }
+  .nordeste-tv-inicio { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 20px; align-items: center; }
+  .nordeste-tv-player { width: 100%; }
+  .nordeste-tv-botoes { flex-direction: column; }
+  .grade-2 { grid-template-columns: repeat(2, 1fr); }
+  .grade-3 { grid-template-columns: repeat(3, 1fr); }
+  .grade-4 { grid-template-columns: repeat(4, 1fr); }
+  img { max-width: 100%; }
+}
+
+/* Logomarca Nordeste maior e evidente (Alex, 15/12/2026): arquivo
+   recortado sem margens brancas, sempre inteira (contain), sem cortar. */
+.portal-destaque-inicio img { height: 132px; width: auto; max-width: 340px; object-fit: contain; flex-shrink: 0; }
+.painel .logo-painel { height: 118px; width: auto; max-width: min(320px, 86vw); object-fit: contain; }
+.cabecalho-radio img { height: 40px; max-width: 118px; object-fit: contain; }
+.logo-radio-caixa img { height: 42px; max-width: 128px; object-fit: contain; }
+@media (max-width: 640px) {
+  .portal-destaque-inicio img { height: 104px; max-width: 82vw; }
+  .painel .logo-painel { height: 98px; }
+  .cabecalho-radio img { height: 34px; max-width: 96px; }
+  .logo-radio-caixa img { height: 36px; max-width: 104px; }
+}
+
+/* Revisão panorâmica desktop (Alex, 15/12/2026): visão geral equilibrada
+   em 1200px — tipografia menor, imagens controladas, nada cortado. */
+@media (min-width: 1024px) {
+  body { font-size: 15px; }
+  .pagina { padding-top: 16px; padding-bottom: 32px; }
+  .inicio-compacta .hero { padding: 16px 20px 12px; }
+  .inicio-compacta .hero .logo-caixa img { max-width: 270px; max-height: 118px; object-fit: contain; }
+  .inicio-compacta .hero .sub { font-size: .9rem; }
+  .hero-dados { font-size: .76rem; }
+  .carrossel-noticias, .portal-destaque-inicio, .nordeste-tv-inicio { margin-top: 12px; }
+  .portal-destaque-inicio { padding: 14px 18px; gap: 16px; }
+  .portal-destaque-inicio img { height: 104px; max-width: 280px; }
+  .portal-destaque-texto h3 { font-size: 1.08rem; }
+  .nordeste-tv-inicio { padding: 16px; }
+  .nordeste-tv-player { max-height: 300px; }
+  .nordeste-tv-inicio h3 { font-size: 1.12rem; }
+  .cartao { padding: 14px; }
+  .painel .logo-painel { height: 94px; max-width: 260px; }
+  .painel h3 { font-size: .98rem; }
+  .painel p { font-size: .85rem; }
+  .grade { gap: 12px; }
+  .topo h1 { font-size: 1.02rem; }
+  .topo p { font-size: .76rem; }
+}
