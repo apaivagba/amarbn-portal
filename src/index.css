@@ -886,7 +886,7 @@ table.tabela { width: 100%; max-width: 100%; }
 .nordeste-tv-inicio { margin-top: 12px; background: linear-gradient(160deg, #0d2f5c, #071c38); border: 1px solid #0d2f5c; border-radius: 16px; padding: 18px; color: #fff; }
 .nordeste-tv-inicio h3 { margin: 0 0 4px; font-size: 1.25rem; letter-spacing: .03em; }
 .nordeste-tv-inicio p { margin: 0 0 14px; color: #cfe1f5; font-size: .92rem; }
-.nordeste-tv-player { position: relative; aspect-ratio: 16 / 9; max-height: 420px; margin: 0 auto; background: #000; border-radius: 12px; overflow: hidden; }
+.nordeste-tv-player { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: none; margin: 0 auto; background: #000; border-radius: 12px; overflow: hidden; }
 .nordeste-tv-player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .nordeste-tv-botoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .nordeste-tv-botoes .btn { flex: 1 1 220px; text-align: center; text-decoration: none; }
@@ -931,7 +931,8 @@ table.tabela { width: 100%; max-width: 100%; }
   .portal-destaque-inicio img { height: 104px; max-width: 280px; }
   .portal-destaque-texto h3 { font-size: 1.08rem; }
   .nordeste-tv-inicio { padding: 16px; }
-  .nordeste-tv-player { max-height: 300px; }
+  /* Live/TV tamanho correto: 16:9 cheio na coluna, sem encolher. */
+  .nordeste-tv-player { width: 100%; max-height: none; aspect-ratio: 16 / 9; }
   .nordeste-tv-inicio h3 { font-size: 1.12rem; }
   .cartao { padding: 14px; }
   .painel .logo-painel { height: 94px; max-width: 260px; }
