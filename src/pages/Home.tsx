@@ -158,11 +158,37 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
 
       {/* Destaque: Portal de Notícias da Rádio Nordeste FM */}
       <section className="portal-destaque-inicio" aria-label="Portal de Notícias da Rádio Nordeste FM">
-        <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
+        <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
         <div className="portal-destaque-texto">
           <h3>Portal de Notícias da Rádio Nordeste FM 104,9</h3>
         </div>
         <Botao onClick={() => window.open(PORTAL_NOTICIAS_URL, '_blank', 'noopener')}>Acessar o portal de notícias</Botao>
+      </section>
+
+      {/* NORDESTE FM TV visível na home (Alex, 15/12/2026): player do canal
+          oficial; ao vivo entra automático pelo embed live_stream. */}
+      <section className="nordeste-tv-inicio" aria-label="Nordeste FM TV">
+        <div className="nordeste-tv-player">
+          <iframe
+            src="https://www.youtube-nocookie.com/embed/live_stream?channel=UCQdCILhhBB4T476y4qRh6_g&autoplay=1&mute=1&playsinline=1&rel=0"
+            title="NORDESTE FM TV — Rádio Nordeste FM 104,9 no YouTube"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+        <div>
+          <h3>📺 NORDESTE FM TV</h3>
+          <p>Assista aos programas da Rádio Nordeste FM 104,9. Quando um programa estiver ao vivo, ele aparece aqui.</p>
+          <div className="nordeste-tv-botoes">
+            <button className="btn btn-primario" onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/`, '_blank', 'noopener')}>
+              Assistir no Portal de Notícias
+            </button>
+            <a className="btn btn-secundario" href="https://www.youtube.com/@radionordestefm104.9/live" target="_blank" rel="noreferrer">
+              Abrir no YouTube
+            </a>
+          </div>
+        </div>
       </section>
 
       <CartaoInstalarApp />
@@ -196,7 +222,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </div>
 
         <div className="cartao painel">
-          <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
+          <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
           <h3>Rádio Nordeste FM 104,9 — Colaboradores</h3>
           <div className="painel-botoes">
             <Botao variante="secundario" onClick={() => irPara('login-colaborador')}>
