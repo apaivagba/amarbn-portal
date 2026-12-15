@@ -134,6 +134,81 @@ function AjudeAssociacao() {
   );
 }
 
+/** NORDESTE FM TV no app: mesmo método do Portal de Notícias.
+ * O embed fixo live_stream?channel= mostrava "vídeo não disponível",
+ * então busca a live/vídeo mais recente do canal oficial e embute pelo
+ * ID do vídeo (a URL da live muda a cada programa). Sem live, toca o
+ * programa mais recente — nunca fica indisponível. */
+const CANAL_YT = 'UCQdCILhhBB4T476y4qRh6_g'; // @radionordestefm104.9
+const GRADE_LIVE: Record<number, number[]> = {
+  0: [7, 12, 14, 18, 19], 1: [7, 8.5, 11, 16, 17], 2: [7, 8.5, 11, 15, 18],
+  3: [7, 8.5, 11, 15, 16, 18], 4: [7, 8.5, 11, 15], 5: [7, 8.5, 11, 12, 16, 17, 18],
+  6: [7, 9, 10, 11, 14, 16],
+};
+function NordesteTvInicio() {
+  const [video, setVideo] = useState<{ id: string; titulo: string; aoVivo: boolean }>({
+    id: 'tRvipEiEPrc',
+    titulo: 'Programa Raio de Luz, com o diácono Cosme da Silva — 15/12/2026',
+    aoVivo: false,
+  });
+  useEffect(() => {
+    let vivo = true;
+    const checar = async () => {
+      try {
+        const rss = `https://www.youtube.com/feeds/videos.xml?channel_id=${CANAL_YT}`;
+        const r = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rss)}`);
+        if (!r.ok) return;
+        const d = await r.json().catch(() => null);
+        const item = d?.items?.[0];
+        const m = String(item?.link ?? '').match(/[?&]v=([A-Za-z0-9_-]{6,})/);
+        if (!m || !item?.pubDate) return;
+        const publicado = new Date(String(item.pubDate).replace(' ', 'T') + 'Z');
+        const idadeMin = (Date.now() - publicado.getTime()) / 60000;
+        const agora = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Fortaleza' }));
+        const pubLocal = new Date(publicado.toLocaleString('en-US', { timeZone: 'America/Fortaleza' }));
+        const horaAgora = agora.getHours() + agora.getMinutes() / 60;
+        const horaPub = pubLocal.getHours() + pubLocal.getMinutes() / 60;
+        const aoVivo = idadeMin >= -10 && idadeMin <= 80
+          && pubLocal.toDateString() === agora.toDateString()
+          && (GRADE_LIVE[agora.getDay()] ?? []).some(
+            (inicio) => horaAgora >= inicio - 10 / 60 && horaAgora < inicio + 75 / 60
+              && horaPub >= inicio - 20 / 60 && horaPub <= horaAgora + 5 / 60,
+          );
+        if (vivo) setVideo({ id: m[1], titulo: String(item.title ?? 'Rádio Nordeste FM 104,9'), aoVivo });
+      } catch { /* mantém o último vídeo conhecido, sempre tocável */ }
+    };
+    checar();
+    const t = setInterval(checar, 150_000);
+    return () => { vivo = false; clearInterval(t); };
+  }, []);
+  return (
+    <section className="nordeste-tv-inicio" aria-label="Nordeste FM TV">
+      <div className="nordeste-tv-player">
+        <iframe
+          key={video.id}
+          src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&playsinline=1&rel=0`}
+          title="NORDESTE FM TV — Rádio Nordeste FM 104,9 no YouTube"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+      <div>
+        <h3>📺 NORDESTE FM TV</h3>
+        <p>{video.aoVivo ? <>🔴 <strong>AO VIVO AGORA</strong> — {video.titulo}</> : <>Assista aos programas da Rádio Nordeste FM 104,9. Último programa: {video.titulo}. Quando um programa estiver ao vivo, ele aparece aqui.</>}</p>
+        <div className="nordeste-tv-botoes">
+          <button className="btn btn-primario" onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/`, '_blank', 'noopener')}>
+            Assistir no Portal de Notícias
+          </button>
+          <a className="btn btn-secundario" href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noreferrer">
+            Abrir no YouTube
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   return (
     <main className="pagina inicio-compacta">
@@ -165,31 +240,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         <Botao onClick={() => window.open(PORTAL_NOTICIAS_URL, '_blank', 'noopener')}>Acessar o portal de notícias</Botao>
       </section>
 
-      {/* NORDESTE FM TV visível na home (Alex, 15/12/2026): player do canal
-          oficial; ao vivo entra automático pelo embed live_stream. */}
-      <section className="nordeste-tv-inicio" aria-label="Nordeste FM TV">
-        <div className="nordeste-tv-player">
-          <iframe
-            src="https://www.youtube-nocookie.com/embed/live_stream?channel=UCQdCILhhBB4T476y4qRh6_g&autoplay=1&mute=1&playsinline=1&rel=0"
-            title="NORDESTE FM TV — Rádio Nordeste FM 104,9 no YouTube"
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        </div>
-        <div>
-          <h3>📺 NORDESTE FM TV</h3>
-          <p>Assista aos programas da Rádio Nordeste FM 104,9. Quando um programa estiver ao vivo, ele aparece aqui.</p>
-          <div className="nordeste-tv-botoes">
-            <button className="btn btn-primario" onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/`, '_blank', 'noopener')}>
-              Assistir no Portal de Notícias
-            </button>
-            <a className="btn btn-secundario" href="https://www.youtube.com/@radionordestefm104.9/live" target="_blank" rel="noreferrer">
-              Abrir no YouTube
-            </a>
-          </div>
-        </div>
-      </section>
+      <NordesteTvInicio />
 
       <CartaoInstalarApp />
 
