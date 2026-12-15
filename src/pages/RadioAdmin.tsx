@@ -5,7 +5,7 @@ import {
   gerarCarneRadio, getTodasConfigs, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
   resumoRadioFinanceiro, saveConfig, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
-  saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade,
+  saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade, listComprovantes, type ComprovanteFinanceiro,
   listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao, editarSolicitacaoDeclaracao,
   listSolicitacoesContrato, decidirSolicitacaoContrato, excluirSolicitacaoContrato, editarSolicitacaoContrato,
   listApoiadores, saveApoiador, deleteApoiador, type ApoiadorCultural,
@@ -25,6 +25,7 @@ import { podeVerFinanceiroRadio, podeVerApoiadores, podeGerenciarEnquetes, podeV
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
+import { EnviarComprovante } from '../components/comprovante';
 
 type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
@@ -725,6 +726,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const [salvando, setSalvando] = useState(false);
   const [apagando, setApagando] = useState(false);
   const [saldoInicial, setSaldoInicial] = useState(0);
+  const [comprovantes, setComprovantes] = useState<ComprovanteFinanceiro[]>([]);
   const [modoExtrato, setModoExtrato] = useState<'detalhado' | 'simplificado'>('detalhado');
   const [filtroTipo, setFiltroTipo] = useState<'todas' | 'entrada' | 'saida'>('todas');
   const formRef = useRef<HTMLDivElement>(null);
@@ -737,6 +739,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
       ]);
       setLista(l);
       setSaldoInicial(s);
+      listComprovantes('radio').then(setComprovantes).catch(() => undefined);
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao listar o financeiro da rádio.');
     }
@@ -785,6 +788,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 
   return (
     <div className="grade">
+      <EnviarComprovante origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} />
       <div className="grade grade-3">
         <div className="cartao indicador destaque"><div className="valor">{brl(totais.entradas)}</div><div className="rotulo">Entradas no mês</div></div>
         <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
@@ -888,7 +892,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                 {listaFiltrada.map((l) => (
                   <tr key={l.id}>
                     <td>{formatarData(l.data)}</td>
-                    <td>{l.descricao}</td>
+                    <td>{l.descricao}{comprovantes.filter((c) => c.lancamento_id === l.id).map((c) => (<> <a key={c.id} href={c.url} target="_blank" rel="noreferrer">🧾 comprovante</a></>))}</td>
                     <td>{l.categoria || '—'}</td>
                     <td>
                       <span className={`etiqueta ${l.tipo === 'entrada' ? 'etiqueta-ativo' : 'etiqueta-atrasado'}`}>
@@ -1301,7 +1305,7 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
   const [detalhado, setDetalhado] = useState(false);
   const [lancamentos, setLancamentos] = useState<RadioLancamento[]>([]);
   const [saldoInicial, setSaldoInicial] = useState(0);
-  const [listaApresentadores, setListaApresentadores] = useState<DadosListaApresentadores | null>(null);
+    const [listaApresentadores, setListaApresentadores] = useState<DadosListaApresentadores | null>(null);
   const [erroLista, setErroLista] = useState('');
   const [carregando, setCarregando] = useState(false);
   const [previa, setPrevia] = useState(false);

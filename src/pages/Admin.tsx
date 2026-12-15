@@ -8,6 +8,7 @@ import {
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto,
   listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
+  listComprovantes, type ComprovanteFinanceiro,
   listEnquetes, statusEfetivoEnquete,
   updateAdminNivel, updateMensalidade,
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
@@ -22,6 +23,7 @@ import RadioAdmin from './RadioAdmin';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
+import { EnviarComprovante } from '../components/comprovante';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
@@ -90,7 +92,7 @@ export default function Admin() {
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} nomeDecisor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-          {aba === 'prestacao' && <PrestacaoSemestralAmarbn somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'prestacao' && <PrestacaoSemestralAmarbn somenteLeitura={somenteLeitura} podeFinanceiro={podeVerFinanceiro(nivel)} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -890,7 +892,7 @@ const MESES_PRESTACAO = [
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
 
-function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, aoErro }: { somenteLeitura: boolean; podeFinanceiro: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const hoje = new Date();
   const [ano, setAno] = useState(hoje.getFullYear());
   const [periodo, setPeriodo] = useState<'sem1' | 'sem2' | 'ano'>(hoje.getMonth() < 6 ? 'sem1' : 'sem2');
@@ -910,11 +912,13 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
   const [data, setData] = useState(new Date().toISOString().slice(0, 10));
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState<LancamentoAmarbn | null>(null);
+  const [comprovantes, setComprovantes] = useState<ComprovanteFinanceiro[]>([]);
 
   async function carregar() {
     setCarregando(true);
     try {
       const [pags, lancs] = await Promise.all([listPagamentos({}), listLancamentosAmarbn()]);
+      listComprovantes('amarbn').then(setComprovantes).catch(() => undefined);
       setPagamentos(pags);
       setLancamentos(lancs);
       // Lista de adimplentes x inadimplentes que acompanha a prestação;
@@ -1122,6 +1126,10 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
         )}
       </Cartao>
 
+      {podeFinanceiro && !somenteLeitura && (
+        <EnviarComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} />
+      )}
+
       <Cartao titulo="Caixa da AMARBN — outras entradas e saídas">
         {!somenteLeitura && (
           <>
@@ -1159,7 +1167,7 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, aoAvisar, aoErro }: { soment
                 {lancamentosPeriodo.map((l) => (
                   <tr key={l.id}>
                     <td>{formatarData(l.data)}</td>
-                    <td>{l.descricao}{l.categoria ? ` (${l.categoria})` : ''}</td>
+                    <td>{l.descricao}{l.categoria ? ` (${l.categoria})` : ''}{comprovantes.filter((c) => c.lancamento_id === l.id).map((c) => (<> <a key={c.id} href={c.url} target="_blank" rel="noreferrer">🧾 comprovante</a></>))}</td>
                     <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
                     <td>{brl(l.valor)}</td>
                     {!somenteLeitura && (
