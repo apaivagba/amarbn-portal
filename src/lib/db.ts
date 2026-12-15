@@ -2485,3 +2485,51 @@ export async function validarAssinaturaDigital(id: string): Promise<AssinaturaDi
     return lista.find((a) => a.id.toUpperCase() === id.trim().toUpperCase()) ?? null;
   } catch { return null; }
 }
+
+/* ------- Comprovantes de receita/despesa (Alex, 15/12/2026) ------- */
+/* O comprovante enviado na diretoria fica no bucket "fotos", pasta
+ * comprovantes/<origem>/, e o vínculo com o lançamento fica em JSON na
+ * tabela configuracoes (sem migração SQL), separado por origem para
+ * manter AMARBN e Rádio totalmente separados. */
+
+export interface ComprovanteFinanceiro {
+  id: string;
+  origem: 'amarbn' | 'radio';
+  lancamento_id: string;
+  url: string;
+  nome_arquivo: string;
+  tipo: 'entrada' | 'saida';
+  valor: number;
+  data: string;
+  registrado_por?: string;
+  criado_em: string;
+}
+
+const CHAVE_COMPROVANTES = 'comprovantes_financeiro';
+
+export async function listComprovantes(origem: 'amarbn' | 'radio'): Promise<ComprovanteFinanceiro[]> {
+  const bruto = await getConfig(CHAVE_COMPROVANTES);
+  try {
+    const lista = JSON.parse(bruto || '[]') as ComprovanteFinanceiro[];
+    return Array.isArray(lista) ? lista.filter((c) => c.origem === origem) : [];
+  } catch { return []; }
+}
+
+export async function uploadComprovante(origem: 'amarbn' | 'radio', arquivo: File): Promise<string> {
+  const sb = requireSupabase();
+  const nome = arquivo.name.replace(/[^\w.\-]+/g, '_');
+  const caminho = `comprovantes/${origem}/${Date.now()}-${nome}`;
+  const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: true, contentType: arquivo.type || undefined });
+  if (error) throw new Error('Não foi possível guardar o comprovante. Tente de novo.');
+  const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
+  return data.publicUrl;
+}
+
+export async function vincularComprovante(dados: Omit<ComprovanteFinanceiro, 'id' | 'criado_em'>): Promise<ComprovanteFinanceiro> {
+  const bruto = await getConfig(CHAVE_COMPROVANTES);
+  let lista: ComprovanteFinanceiro[] = [];
+  try { lista = JSON.parse(bruto || '[]') as ComprovanteFinanceiro[]; } catch { lista = []; }
+  const novo: ComprovanteFinanceiro = { ...dados, id: `comp-${Date.now()}`, criado_em: new Date().toISOString() };
+  await saveConfig(CHAVE_COMPROVANTES, JSON.stringify([novo, ...lista]));
+  return novo;
+}
