@@ -83,12 +83,15 @@ export default function Admin() {
       </div>
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
-      {/* Botão bem visível no topo da diretoria (Alex, 15/12/2026): só para
-          master, financeiro e diretores liberados; continua também na
-          Prestação de contas/financeiro. */}
-      <div style={{ marginBottom: 14 }}>
-        <SecaoComprovante origem="amarbn" aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />
-      </div>
+      {/* Barra compacta de comprovante DEPOIS do menu (Alex, 15/12/2026
+          22:58): uma linha discreta, sem empurrar menu nem histórico.
+          Na Prestação de contas ela não duplica — lá dentro já tem a
+          mesma barra compacta, com recarga da lista ao lançar. */}
+      {aba !== 'prestacao' && (
+        <div style={{ marginBottom: 10 }}>
+          <SecaoComprovante origem="amarbn" aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />
+        </div>
+      )}
       {!abaPermitida ? (
         <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
       ) : (

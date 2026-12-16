@@ -74,10 +74,6 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
 
   return (
     <div className="grade">
-      {/* Botão bem visível no topo da diretoria da rádio (Alex, 15/12/2026):
-          só aparece para master, financeiro da rádio e diretores que Alex
-          liberar; continua também dentro do Financeiro. */}
-      <SecaoComprovante origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} />
       <div className="menu-lateral">
         {subabasVisiveis.map((s) => (
           <button
@@ -92,6 +88,14 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
           </button>
         ))}
       </div>
+
+      {/* Barra compacta de comprovante DEPOIS do menu (Alex, 15/12/2026
+          22:58): uma linha discreta, sem empurrar o menu. Na aba
+          Financeiro ela não duplica — lá dentro já tem a mesma barra
+          compacta acima do histórico, com recarga da lista ao lançar. */}
+      {sub !== 'financeiro' && (
+        <SecaoComprovante origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} />
+      )}
 
       {subabasVisiveis.length === 0 && (
         <Aviso tipo="erro" texto="Você não tem acesso liberado nesta área. Fale com a diretoria para liberar o seu acesso." />
