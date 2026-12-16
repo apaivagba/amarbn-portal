@@ -63,6 +63,9 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
   // A área/financeiro da Rádio Nordeste não aparece no login da AMARBN:
   // só entrando pela Rádio Nordeste (regra de Alex, 13/12/2026).
   if (aba === 'radio') return false;
+  // Minha área (Alex, 16/12/2026): diretor da associação acessa a
+  // própria área de associado sem novo login, em qualquer nível.
+  if (aba === 'minha-area') return nivel !== 'financeiro_radio' && nivel !== 'diretoria_radio' && nivel !== 'apoiadores_radio';
   switch (nivel) {
     case 'master':
       return true;

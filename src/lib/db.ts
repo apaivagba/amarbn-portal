@@ -160,7 +160,17 @@ export interface RadioColaborador {
   observacoes?: string | null;
   created_at?: string;
   programa?: RadioPrograma | null;
+  /** Papel financeiro no programa (Alex, 16/12/2026): só o responsável
+   * tem valor/cobrança/notificação de pagamento; os demais do mesmo
+   * programa são agregados, sem custo. Calculado na leitura. */
+  papel_programa?: PapelProgramaColaborador;
+  responsavel_programa_id?: string | null;
+  responsavel_programa_nome?: string | null;
+  /** Aviso transitório devolvido ao salvar (ex.: já havia responsável). */
+  aviso_papel_programa?: string;
 }
+
+export type PapelProgramaColaborador = 'responsavel' | 'agregado' | 'sem_custo';
 
 export interface RadioMensalidade {
   id: string;
@@ -257,6 +267,168 @@ export async function saveConfig(chave: string, valor: string): Promise<void> {
 }
 
 
+
+/* ------- Responsável x agregado do programa (Alex, 16/12/2026) -------
+ * Um programa tem UM responsável pelo pagamento (valor mensal > 0).
+ * Todos os outros colaboradores do mesmo programa são AGREGADOS:
+ * sem custo, sem mensalidade/carnê e sem notificação de pagamento
+ * (nem interna, nem fila WhatsApp). Se outro marcar "sou responsável"
+ * num programa que já tem responsável, ele entra como agregado e é
+ * avisado — só a diretoria pode transferir a responsabilidade.
+ * O papel fica em JSON em configuracoes (sem migração SQL); o valor
+ * > 0 continua sendo a fonte da verdade de quem é o responsável. */
+export interface RegistroPapelPrograma {
+  programa_id: string;
+  papel: PapelProgramaColaborador;
+  responsavel_id?: string | null;
+  atualizado_em: string;
+}
+const CHAVE_PAPEIS_PROGRAMA = 'colaboradores_papel_programa_radio';
+
+export async function listPapeisProgramaRadio(): Promise<Record<string, RegistroPapelPrograma>> {
+  try {
+    const mapa = JSON.parse((await getConfig(CHAVE_PAPEIS_PROGRAMA)) || '{}') as Record<string, RegistroPapelPrograma>;
+    return mapa && typeof mapa === 'object' ? mapa : {};
+  } catch { return {}; }
+}
+
+async function registrarPapelProgramaRadio(
+  colaboradorId: string,
+  programaId: string | null | undefined,
+  papel: PapelProgramaColaborador,
+  responsavelId?: string | null,
+): Promise<void> {
+  try {
+    const mapa = await listPapeisProgramaRadio();
+    if (!programaId) delete mapa[colaboradorId];
+    else mapa[colaboradorId] = {
+      programa_id: programaId, papel,
+      responsavel_id: papel === 'responsavel' ? colaboradorId : (responsavelId ?? null),
+      atualizado_em: new Date().toISOString(),
+    };
+    await saveConfig(CHAVE_PAPEIS_PROGRAMA, JSON.stringify(mapa));
+  } catch { /* papel é reforço; valor/programa já gravados valem */ }
+}
+
+export function ehOperadorRadio(cargo?: string | null): boolean {
+  return /operador/i.test(cargo ?? '');
+}
+
+/** Papel efetivo a partir do cadastro (e do responsável conhecido). */
+export function papelEfetivoColaborador(
+  c: Pick<RadioColaborador, 'id' | 'cargo' | 'programa_id' | 'valor_mensalidade'>,
+  responsavel?: RadioColaborador | null,
+): PapelProgramaColaborador {
+  if (ehOperadorRadio(c.cargo)) return 'sem_custo';
+  if ((c.valor_mensalidade ?? 0) > 0 && (!responsavel || responsavel.id === c.id)) return 'responsavel';
+  if (c.programa_id) return 'agregado';
+  return 'sem_custo';
+}
+
+export const ROTULOS_PAPEL_PROGRAMA: Record<PapelProgramaColaborador, string> = {
+  responsavel: '⭐ Responsável pelo programa',
+  agregado: '👥 Agregado (sem custo)',
+  sem_custo: 'Sem custo',
+};
+
+/** Responsável financeiro do programa: entre quem tem valor > 0, vale
+ * o papel gravado; sem papel gravado, o cadastro mais antigo. Assim,
+ * duplicidade antiga de valor não gera duas cobranças. */
+export async function responsavelDoPrograma(
+  programaId: string,
+  excetoId?: string,
+): Promise<RadioColaborador | null> {
+  if (!programaId) return null;
+  const sb = requireSupabase();
+  const { data } = await sb
+    .from('radio_colaboradores')
+    .select('*')
+    .eq('programa_id', programaId)
+    .gt('valor_mensalidade', 0)
+    .order('created_at', { ascending: true })
+    .order('codigo', { ascending: true });
+  const lista = ((data ?? []) as RadioColaborador[])
+    .filter((c) => !ehOperadorRadio(c.cargo));
+  if (lista.length === 0) return null;
+  const papeis = await listPapeisProgramaRadio();
+  const marcado = lista.find((c) => papeis[c.id]?.papel === 'responsavel'
+    && papeis[c.id]?.programa_id === programaId);
+  const responsavel = marcado ?? lista[0];
+  return responsavel.id === excetoId ? null : responsavel;
+}
+
+/** Este colaborador é quem paga pelo programa? Agregado/operador: não. */
+export async function colaboradorEhResponsavelFinanceiro(
+  c: Pick<RadioColaborador, 'id' | 'cargo' | 'programa_id' | 'valor_mensalidade'>,
+): Promise<boolean> {
+  if (ehOperadorRadio(c.cargo) || (c.valor_mensalidade ?? 0) <= 0) return false;
+  if (!c.programa_id) return true;
+  const responsavel = await responsavelDoPrograma(c.programa_id);
+  return !responsavel || responsavel.id === c.id;
+}
+
+/** Completa papel_programa/responsável numa lista de colaboradores. */
+export async function enriquecerPapelColaboradores(
+  lista: RadioColaborador[],
+): Promise<RadioColaborador[]> {
+  if (lista.length === 0) return lista;
+  const sb = requireSupabase();
+  const { data } = await sb.from('radio_colaboradores').select('*');
+  const todos = ((data ?? []) as RadioColaborador[]);
+  const papeis = await listPapeisProgramaRadio();
+  const responsavelPorPrograma = new Map<string, RadioColaborador>();
+  for (const c of todos) {
+    if (!c.programa_id || ehOperadorRadio(c.cargo) || (c.valor_mensalidade ?? 0) <= 0) continue;
+    const atual = responsavelPorPrograma.get(c.programa_id);
+    const marcado = papeis[c.id]?.papel === 'responsavel' && papeis[c.id]?.programa_id === c.programa_id;
+    if (!atual || marcado) responsavelPorPrograma.set(c.programa_id, c);
+  }
+  return lista.map((c) => {
+    const responsavel = c.programa_id ? responsavelPorPrograma.get(c.programa_id) ?? null : null;
+    return {
+      ...c,
+      papel_programa: papelEfetivoColaborador(c, responsavel),
+      responsavel_programa_id: responsavel?.id ?? null,
+      responsavel_programa_nome: responsavel?.nome ?? null,
+    };
+  });
+}
+
+const TIPOS_FINANCEIROS_PESSOA: TipoNotificacaoPessoa[] = [
+  'pagamento_comunicado', 'baixa_pagamento', 'pagamento_recusado',
+  'vencimento', 'vencido', 'estorno', 'recibo',
+];
+
+/** Agregado não tem cobrança: apaga mensalidades em aberto dele,
+ * confirmações aguardando e notificações/fila WhatsApp financeiras.
+ * Histórico já pago/recibos antigos ficam guardados no banco. */
+async function cancelarCobrancasAgregadoRadio(colaboradorId: string): Promise<void> {
+  const sb = requireSupabase();
+  await sb.from('radio_mensalidades')
+    .delete().eq('colaborador_id', colaboradorId).neq('situacao', 'pago');
+  try {
+    const confs = await lerJsonLista<ConfirmacaoPagamento>(CHAVES_CONFIRMACOES.radio);
+    const restantes = confs.filter((c) => !(c.pessoa_id === colaboradorId && c.status === 'aguardando'));
+    if (restantes.length !== confs.length) {
+      await saveConfig(CHAVES_CONFIRMACOES.radio, JSON.stringify(restantes));
+    }
+  } catch { /* confirmações são JSON; mensalidade já cancelada vale */ }
+  try {
+    const notifs = await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA.radio);
+    const restantes = notifs.filter((n) => !(n.pessoa_id === colaboradorId
+      && TIPOS_FINANCEIROS_PESSOA.includes(n.tipo)));
+    if (restantes.length !== notifs.length) {
+      await saveConfig(CHAVES_NOTIF_PESSOA.radio, JSON.stringify(restantes));
+    }
+    const fila = await lerJsonLista<ItemFilaWhatsApp>(CHAVES_FILA_WHATS.radio);
+    const filaRestante = fila.filter((i) => !(i.pessoa_id === colaboradorId && !i.enviado_em
+      && TIPOS_FINANCEIROS_PESSOA.includes(i.tipo)));
+    if (filaRestante.length !== fila.length) {
+      await saveConfig(CHAVES_FILA_WHATS.radio, JSON.stringify(filaRestante));
+    }
+  } catch { /* limpeza de avisos nunca bloqueia o cadastro */ }
+}
+
 /* ------- Central de notificações da diretoria (Alex, 16/12/2026) -------
  * Tudo que ocorre num só lugar no painel: novo cadastro, pagamento
  * informado, baixa manual/confirmada, solicitação de documento,
@@ -275,9 +447,9 @@ export type TipoNotificacao =
 export const ROTULOS_NOTIFICACAO: Record<TipoNotificacao, string> = {
   novo_cadastro: '🆕 Novo cadastro',
   alteracao_cadastro: '✏️ Alteração de cadastro',
-  pagamento_informado: '💬 Pagamento informado',
-  baixa_pagamento: '✅ Baixa de pagamento',
-  pagamento_recusado: '⚠️ Pagamento recusado',
+  pagamento_informado: '💬 Contribuição comunicada',
+  baixa_pagamento: '✅ Baixa de contribuição',
+  pagamento_recusado: '⚠️ Contribuição não confirmada',
   solicitacao_documento: '📄 Solicitação de documento',
   documento_decidido: '📄 Documento decidido',
   enquete: '🗳️ Enquete',
@@ -368,6 +540,269 @@ export async function editarNotificacao(
 export async function excluirNotificacao(origem: OrigemNotificacao, id: string): Promise<void> {
   const lista = await listNotificacoes(origem);
   await salvarNotificacoes(origem, lista.filter((n) => n.id !== id));
+}
+
+/* ------- Notificações da pessoa + fila WhatsApp (Alex, 16/12/2026) -------
+ * Aba Notificações do associado/colaborador: toda movimentação
+ * financeira dele (comunicou pagamento, pendente de baixa, baixa feita,
+ * recibo liberado, recusado, vencimento/vencido, estorno) fica aqui.
+ * Notícias da diretoria (comunicados) e pendências são derivadas na
+ * tela a partir dos dados reais, sem duplicar no JSON.
+ * WhatsApp: NÃO há API oficial conectada, então nada é enviado
+ * automaticamente. Cada aviso vira item na FILA da diretoria com link
+ * wa.me pronto (número cadastrado + mensagem), para enviar com 1 toque
+ * e marcar como enviado. JSON em configuracoes, chaves separadas. */
+export type TipoNotificacaoPessoa =
+  | 'pagamento_comunicado' | 'baixa_pagamento' | 'pagamento_recusado'
+  | 'vencimento' | 'vencido' | 'estorno' | 'recibo' | 'outro';
+
+export const ROTULOS_NOTIFICACAO_PESSOA: Record<TipoNotificacaoPessoa, string> = {
+  pagamento_comunicado: '💬 Contribuição comunicada',
+  baixa_pagamento: '✅ Baixa realizada',
+  pagamento_recusado: '⚠️ Contribuição não confirmada',
+  vencimento: '📅 Vence hoje',
+  vencido: '⚠️ Vencido',
+  estorno: '↩️ Baixa desfeita',
+  recibo: '🧾 Recibo',
+  outro: '🔔 Aviso',
+};
+
+export interface NotificacaoPessoa {
+  id: string;
+  origem: OrigemNotificacao;
+  pessoa_id: string;
+  tipo: TipoNotificacaoPessoa;
+  titulo: string;
+  detalhe: string;
+  criado_em: string;
+  lida_em?: string;
+  chave_unica?: string;
+}
+
+export interface ItemFilaWhatsApp {
+  id: string;
+  origem: OrigemNotificacao;
+  pessoa_id: string;
+  nome: string;
+  telefone: string; // já normalizado p/ wa.me (55+DDD+número)
+  tipo: TipoNotificacaoPessoa;
+  mensagem: string;
+  criado_em: string;
+  enviado_em?: string;
+  enviado_por?: string;
+  chave_unica?: string;
+}
+
+const CHAVES_NOTIF_PESSOA: Record<OrigemNotificacao, string> = {
+  amarbn: 'notificacoes_pessoas_amarbn',
+  radio: 'notificacoes_pessoas_radio',
+};
+const CHAVES_FILA_WHATS: Record<OrigemNotificacao, string> = {
+  amarbn: 'fila_whatsapp_amarbn',
+  radio: 'fila_whatsapp_radio',
+};
+
+function numeroWhatsDb(valor?: string | null): string {
+  const d = somenteDigitos(valor);
+  if (!d) return '';
+  if (d.startsWith('55') && d.length >= 12) return d;
+  if (d.length === 10 || d.length === 11) return `55${d}`;
+  return d.length >= 12 ? d : '';
+}
+
+async function lerJsonLista<T>(chave: string): Promise<T[]> {
+  try {
+    const lista = JSON.parse((await getConfig(chave)) || '[]') as T[];
+    return Array.isArray(lista) ? lista : [];
+  } catch { return []; }
+}
+
+export async function listNotificacoesPessoa(origem: OrigemNotificacao, pessoaId: string): Promise<NotificacaoPessoa[]> {
+  const lista = await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA[origem]);
+  return lista.filter((n) => n.pessoa_id === pessoaId);
+}
+
+/** Nunca quebra o fluxo principal (pagamento/baixa valem mesmo se falhar). */
+export async function registrarNotificacaoPessoa(
+  origem: OrigemNotificacao,
+  dados: Omit<NotificacaoPessoa, 'id' | 'origem' | 'criado_em' | 'lida_em'>,
+): Promise<void> {
+  try {
+    const lista = await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA[origem]);
+    if (dados.chave_unica && lista.some((n) => n.chave_unica === dados.chave_unica)) return;
+    const nova: NotificacaoPessoa = {
+      ...dados, origem,
+      id: `np-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      criado_em: new Date().toISOString(),
+    };
+    await saveConfig(CHAVES_NOTIF_PESSOA[origem], JSON.stringify([nova, ...lista].slice(0, 600)));
+  } catch { /* notificação nunca bloqueia */ }
+}
+
+export async function marcarNotificacaoPessoaLida(origem: OrigemNotificacao, id: string): Promise<void> {
+  const lista = await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA[origem]);
+  await saveConfig(CHAVES_NOTIF_PESSOA[origem], JSON.stringify(
+    lista.map((n) => (n.id === id && !n.lida_em ? { ...n, lida_em: new Date().toISOString() } : n)),
+  ));
+}
+
+export async function marcarTodasNotificacoesPessoaLidas(origem: OrigemNotificacao, pessoaId: string): Promise<void> {
+  const lista = await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA[origem]);
+  const agora = new Date().toISOString();
+  await saveConfig(CHAVES_NOTIF_PESSOA[origem], JSON.stringify(
+    lista.map((n) => (n.pessoa_id === pessoaId && !n.lida_em ? { ...n, lida_em: agora } : n)),
+  ));
+}
+
+export async function listFilaWhatsApp(origem: OrigemNotificacao): Promise<ItemFilaWhatsApp[]> {
+  return lerJsonLista<ItemFilaWhatsApp>(CHAVES_FILA_WHATS[origem]);
+}
+
+/** Enfileira aviso p/ o WhatsApp cadastrado. Sem telefone válido ou já
+ * enfileirado (chave_unica), não cria nada. NÃO envia sozinho: a
+ * diretoria toca no link wa.me da fila e marca como enviado. */
+export async function enfileirarWhatsApp(
+  origem: OrigemNotificacao,
+  dados: { pessoa_id: string; nome: string; telefone?: string | null; tipo: TipoNotificacaoPessoa; mensagem: string; chave_unica?: string },
+): Promise<boolean> {
+  try {
+    const telefone = numeroWhatsDb(dados.telefone);
+    if (!telefone) return false;
+    const lista = await listFilaWhatsApp(origem);
+    if (dados.chave_unica && lista.some((i) => i.chave_unica === dados.chave_unica)) return false;
+    const novo: ItemFilaWhatsApp = {
+      id: `wa-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      origem, pessoa_id: dados.pessoa_id, nome: dados.nome, telefone,
+      tipo: dados.tipo, mensagem: dados.mensagem,
+      criado_em: new Date().toISOString(), chave_unica: dados.chave_unica,
+    };
+    await saveConfig(CHAVES_FILA_WHATS[origem], JSON.stringify([novo, ...lista].slice(0, 400)));
+    return true;
+  } catch { return false; }
+}
+
+export function linkWhatsAppFila(item: ItemFilaWhatsApp): string {
+  return `https://wa.me/${item.telefone}?text=${encodeURIComponent(item.mensagem)}`;
+}
+
+export async function marcarWhatsAppEnviado(origem: OrigemNotificacao, id: string, enviadoPor: string): Promise<void> {
+  const lista = await listFilaWhatsApp(origem);
+  await saveConfig(CHAVES_FILA_WHATS[origem], JSON.stringify(
+    lista.map((i) => (i.id === id ? { ...i, enviado_em: new Date().toISOString(), enviado_por: enviadoPor } : i)),
+  ));
+}
+
+export async function editarItemFilaWhatsApp(origem: OrigemNotificacao, id: string, mensagem: string): Promise<void> {
+  const lista = await listFilaWhatsApp(origem);
+  await saveConfig(CHAVES_FILA_WHATS[origem], JSON.stringify(
+    lista.map((i) => (i.id === id ? { ...i, mensagem } : i)),
+  ));
+}
+
+export async function excluirItemFilaWhatsApp(origem: OrigemNotificacao, id: string): Promise<void> {
+  const lista = await listFilaWhatsApp(origem);
+  await saveConfig(CHAVES_FILA_WHATS[origem], JSON.stringify(lista.filter((i) => i.id !== id)));
+}
+
+/** Avisa pessoa (aba Notificações) + fila WhatsApp num passo só. */
+async function avisarPessoa(
+  origem: OrigemNotificacao,
+  dados: {
+    pessoa_id: string; nome: string; telefone?: string | null;
+    tipo: TipoNotificacaoPessoa; titulo: string; detalhe: string;
+    mensagemWhats: string; chave_unica: string;
+  },
+): Promise<void> {
+  await registrarNotificacaoPessoa(origem, {
+    pessoa_id: dados.pessoa_id, tipo: dados.tipo,
+    titulo: dados.titulo, detalhe: dados.detalhe, chave_unica: dados.chave_unica,
+  });
+  await enfileirarWhatsApp(origem, {
+    pessoa_id: dados.pessoa_id, nome: dados.nome, telefone: dados.telefone,
+    tipo: dados.tipo, mensagem: dados.mensagemWhats, chave_unica: dados.chave_unica,
+  });
+}
+
+/** Gera avisos de vencimento (chegou o dia) e vencido das mensalidades
+ * em aberto, p/ associado e colaborador, sem duplicar: 1 aviso no dia
+ * do vencimento e 1 de vencido por mês. Roda ao abrir a área da pessoa
+ * (só as dela) ou a central da diretoria (todos). Sem API WhatsApp,
+ * o aviso entra na fila p/ envio manual pela diretoria. */
+export async function gerarAvisosVencimento(origem: OrigemNotificacao, pessoaId?: string): Promise<number> {
+  try {
+    const sb = requireSupabase();
+    const hoje = new Date().toISOString().slice(0, 10);
+    const mesAtual = hoje.slice(0, 7);
+    let gerados = 0;
+    if (origem === 'amarbn') {
+      let q = sb.from('mensalidades')
+        .select('*, associado:associados(id, nome, matricula, telefone, whatsapp)')
+        .neq('situacao', 'pago').lte('vencimento', hoje);
+      if (pessoaId) q = q.eq('associado_id', pessoaId);
+      const { data } = await q;
+      for (const m of (data ?? []) as Mensalidade[]) {
+        const vencido = m.vencimento < hoje;
+        const chave = vencido ? `vencido-${m.id}-${mesAtual}` : `vencimento-${m.id}`;
+        const antes = (await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA.amarbn))
+          .some((n) => n.chave_unica === chave);
+        if (antes) continue;
+        gerados += 1;
+        await avisarPessoa('amarbn', {
+          pessoa_id: m.associado_id, nome: m.associado?.nome ?? 'Associado',
+          telefone: m.associado?.whatsapp || m.associado?.telefone,
+          tipo: vencido ? 'vencido' : 'vencimento',
+          titulo: vencido
+            ? `⚠️ Contribuição vencida — ${competenciaLabel(m.competencia)}`
+            : `📅 Contribuição vence hoje — ${competenciaLabel(m.competencia)}`,
+          detalhe: `${brl(m.valor)} • vencimento ${m.vencimento.split('-').reverse().join('/')} • faça a contribuição no Pix e toque em "Notificar contribuição" nas suas contribuições.`,
+          mensagemWhats: `Olá, ${(m.associado?.nome ?? '').split(' ')[0]}! ${vencido ? 'Sua contribuição da AMARBN está vencida' : 'Sua contribuição da AMARBN vence hoje'}: ${competenciaLabel(m.competencia)}, ${brl(m.valor)}, vencimento ${m.vencimento.split('-').reverse().join('/')}. Você pode fazer a contribuição pelo app e tocar em "Notificar contribuição". Obrigado! 💚`,
+          chave_unica: chave,
+        });
+      }
+    } else {
+      let q = sb.from('radio_mensalidades')
+        .select('*, colaborador:radio_colaboradores(id, nome, codigo, telefone, whatsapp, cargo, programa_id, valor_mensalidade)')
+        .neq('situacao', 'pago').lte('vencimento', hoje).gt('valor', 0);
+      if (pessoaId) q = q.eq('colaborador_id', pessoaId);
+      const { data } = await q;
+      for (const m of (data ?? []) as RadioMensalidade[]) {
+        // Agregado/operador nunca recebe aviso de pagamento: só o
+        // responsável pelo programa é cobrado/notificado.
+        if (!m.colaborador || !(await colaboradorEhResponsavelFinanceiro(m.colaborador))) continue;
+        const vencido = m.vencimento < hoje;
+        const chave = vencido ? `vencido-radio-${m.id}-${mesAtual}` : `vencimento-radio-${m.id}`;
+        const antes = (await lerJsonLista<NotificacaoPessoa>(CHAVES_NOTIF_PESSOA.radio))
+          .some((n) => n.chave_unica === chave);
+        if (antes) continue;
+        gerados += 1;
+        await avisarPessoa('radio', {
+          pessoa_id: m.colaborador_id, nome: m.colaborador?.nome ?? 'Colaborador',
+          telefone: m.colaborador?.whatsapp || m.colaborador?.telefone,
+          tipo: vencido ? 'vencido' : 'vencimento',
+          titulo: vencido
+            ? `⚠️ Contribuição vencida — ${competenciaLabel(m.competencia)}`
+            : `📅 Contribuição vence hoje — ${competenciaLabel(m.competencia)}`,
+          detalhe: `${brl(m.valor)} • vencimento ${m.vencimento.split('-').reverse().join('/')} • faça a contribuição no Pix e toque em "Notificar contribuição" na sua área.`,
+          mensagemWhats: `Olá, ${(m.colaborador?.nome ?? '').split(' ')[0]}! ${vencido ? 'Sua contribuição da Rádio Nordeste FM está vencida' : 'Sua contribuição da Rádio Nordeste FM vence hoje'}: ${competenciaLabel(m.competencia)}, ${brl(m.valor)}, vencimento ${m.vencimento.split('-').reverse().join('/')}. Você pode fazer a contribuição pelo app e tocar em "Notificar contribuição". Obrigado! 📻`,
+          chave_unica: chave,
+        });
+      }
+    }
+    return gerados;
+  } catch { return 0; }
+}
+
+/** Comprovante anexado pelo pagador ao comunicar o pagamento
+ * (imagem ou PDF, bucket "fotos", pasta comprovantes-pagamento/). */
+export async function uploadComprovantePagamento(origem: OrigemNotificacao, arquivo: File): Promise<string> {
+  const sb = requireSupabase();
+  if (arquivo.size > 15 * 1024 * 1024) throw new Error('Comprovante muito grande (máximo 15 MB).');
+  const nome = arquivo.name.replace(/[^\w.\-]+/g, '_');
+  const caminho = `comprovantes-pagamento/${origem}/${Date.now()}-${nome}`;
+  const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: false });
+  if (error) throw new Error('Não foi possível anexar o comprovante. Tente de novo.');
+  const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
+  return data.publicUrl;
 }
 
 /* ------- Caixa da AMARBN (entradas e saídas da associação) ------- */
@@ -812,6 +1247,10 @@ export interface ConfirmacaoPagamento {
   /** Nome do titular da conta de onde saiu o Pix, quando pago de conta de
    * terceiro — para a diretoria identificar o comprovante (Alex, 14/12/2026). */
   titular_conta?: string;
+  /** Comprovante anexado ao comunicar o pagamento (Alex, 16/12/2026). */
+  comprovante_url?: string;
+  /** Telefone/WhatsApp cadastrado, p/ fila de aviso (sem API: envio manual). */
+  telefone?: string;
 }
 
 const CHAVES_CONFIRMACOES: Record<OrigemConfirmacao, string> = {
@@ -839,6 +1278,14 @@ export async function confirmarPagamentoPeloPagador(
   origem: OrigemConfirmacao,
   dados: Omit<ConfirmacaoPagamento, 'id' | 'origem' | 'status' | 'confirmado_pagador_em' | 'decidido_em' | 'decidido_por'>,
 ): Promise<{ confirmacao: ConfirmacaoPagamento; jaExistia: boolean }> {
+  if (origem === 'radio') {
+    const colab = await getRadioColaborador(dados.pessoa_id).catch(() => null);
+    if (colab && !(await colaboradorEhResponsavelFinanceiro(colab))) {
+      throw new Error(colab.responsavel_programa_nome
+        ? `Você é agregado do programa, sem custo: quem paga é o responsável (${colab.responsavel_programa_nome}). Não é preciso comunicar pagamento.`
+        : 'Você está como agregado/sem custo neste programa e não precisa comunicar pagamento. Fale com a diretoria se isso estiver errado.');
+    }
+  }
   const lista = await listConfirmacoesPagamento(origem);
   const pendente = lista.find(
     (c) => c.mensalidade_id === dados.mensalidade_id && c.status === 'aguardando',
@@ -847,8 +1294,15 @@ export async function confirmarPagamentoPeloPagador(
     // Já aguardando: se agora informou o titular da conta (Pix de terceiro),
     // atualiza a pendente em vez de duplicar.
     const titular = dados.titular_conta?.trim();
-    if (titular && titular !== pendente.titular_conta) {
-      const atualizada = { ...pendente, titular_conta: titular };
+    if ((titular && titular !== pendente.titular_conta)
+      || (dados.comprovante_url && dados.comprovante_url !== pendente.comprovante_url)
+      || (dados.telefone && dados.telefone !== pendente.telefone)) {
+      const atualizada = {
+        ...pendente,
+        titular_conta: titular || pendente.titular_conta,
+        comprovante_url: dados.comprovante_url || pendente.comprovante_url,
+        telefone: dados.telefone || pendente.telefone,
+      };
       await salvarConfirmacoes(origem, lista.map((c) => (c.id === pendente.id ? atualizada : c)));
       return { confirmacao: atualizada, jaExistia: true };
     }
@@ -864,10 +1318,18 @@ export async function confirmarPagamentoPeloPagador(
   await salvarConfirmacoes(origem, [nova, ...lista]);
   await registrarNotificacao(origem, {
     tipo: 'pagamento_informado', aba: 'pagamentos',
-    titulo: `Pagamento informado — ${dados.nome}`,
+    titulo: `Contribuição comunicada — ${dados.nome}`,
     detalhe: `${dados.identificacao} • ${competenciaLabel(dados.competencia)} • ${brl(dados.valor)}${dados.titular_conta ? ` • Pix de terceiro: ${dados.titular_conta}` : ''} — aguardando a diretoria confirmar o recebimento.`,
     pessoa_id: dados.pessoa_id, identificacao: dados.identificacao,
     chave_unica: `conf-pag-${nova.id}`,
+  });
+  await avisarPessoa(origem, {
+    pessoa_id: dados.pessoa_id, nome: dados.nome, telefone: dados.telefone,
+    tipo: 'pagamento_comunicado',
+    titulo: `💬 Contribuição comunicada — ${competenciaLabel(dados.competencia)}`,
+    detalhe: `${brl(dados.valor)} • pendente de baixa: a diretoria vai conferir o recebimento e liberar o recibo.`,
+    mensagemWhats: `Olá, ${dados.nome.split(' ')[0]}! Recebemos a notificação da sua contribuição de ${brl(dados.valor)} (${competenciaLabel(dados.competencia)}). Está pendente de baixa: a diretoria vai conferir o recebimento e, assim que der baixa, o recibo fica disponível na sua área do app. Obrigado!`,
+    chave_unica: `conf-pag-pessoa-${nova.id}`,
   });
   return { confirmacao: nova, jaExistia: false };
 }
@@ -893,9 +1355,23 @@ export async function decidirConfirmacaoPagamento(
     tipo: status === 'confirmado' ? 'baixa_pagamento' : 'pagamento_recusado', aba: 'pagamentos',
     titulo: status === 'confirmado'
       ? `Recebimento confirmado — ${alvo.nome}`
-      : `Pagamento não confirmado — ${alvo.nome}`,
+      : `Contribuição não confirmada — ${alvo.nome}`,
     detalhe: `${alvo.identificacao} • ${competenciaLabel(alvo.competencia)} • ${brl(alvo.valor)} • decidido por ${decididoPor}`,
     pessoa_id: alvo.pessoa_id, identificacao: alvo.identificacao,
+  });
+  if (alvo) await avisarPessoa(origem, {
+    pessoa_id: alvo.pessoa_id, nome: alvo.nome, telefone: alvo.telefone,
+    tipo: status === 'confirmado' ? 'baixa_pagamento' : 'pagamento_recusado',
+    titulo: status === 'confirmado'
+      ? `✅ Baixa realizada — ${competenciaLabel(alvo.competencia)}`
+      : `⚠️ Contribuição não confirmada — ${competenciaLabel(alvo.competencia)}`,
+    detalhe: status === 'confirmado'
+      ? `${brl(alvo.valor)} • recebimento confirmado pela diretoria, você está em dia neste mês e o recibo está na sua área.`
+      : `${brl(alvo.valor)} • a diretoria não identificou o valor. Verifique o Pix e comunique novamente com o comprovante.`,
+    mensagemWhats: status === 'confirmado'
+      ? `Olá, ${alvo.nome.split(' ')[0]}! Baixa realizada: ${brl(alvo.valor)} (${competenciaLabel(alvo.competencia)}). Você está em dia neste mês e o recibo está disponível na sua área do app: https://amarbn-portal.vercel.app Obrigado!`
+      : `Olá, ${alvo.nome.split(' ')[0]}! Não conseguimos identificar o pagamento de ${brl(alvo.valor)} (${competenciaLabel(alvo.competencia)}). Confira o Pix e comunique novamente pelo app.`,
+    chave_unica: `conf-decidida-${alvo.id}-${status}`,
   });
 }
 
@@ -911,7 +1387,7 @@ export async function editarConfirmacaoPagamento(
     const duplicada = lista.some((c) => c.id !== id && c.status === 'aguardando'
       && editada.status === 'aguardando'
       && c.mensalidade_id === editada.mensalidade_id);
-    if (duplicada) throw new Error('Já existe uma confirmação aguardando para esta mensalidade.');
+    if (duplicada) throw new Error('Já existe uma confirmação aguardando para esta contribuição.');
   }
   await salvarConfirmacoes(origem, lista.map((c) => (c.id === id ? { ...c, ...dados } : c)));
 }
@@ -1664,7 +2140,7 @@ export async function updateMensalidade(
   const sb = requireSupabase();
   const { data: atual } = await sb.from('mensalidades').select('situacao').eq('id', id).single();
   if ((atual as { situacao?: string } | null)?.situacao === 'pago') {
-    throw new Error('Não é possível editar uma mensalidade já paga. Exclua o pagamento primeiro.');
+    throw new Error('Não é possível editar uma contribuição já baixada. Exclua a baixa primeiro.');
   }
   const { error } = await sb.from('mensalidades').update(dados).eq('id', id);
   if (error) throw error;
@@ -1712,22 +2188,22 @@ export async function registrarPagamento(
   opcoes?: { valor?: number; dataPagamento?: string; manual?: boolean; observacao?: string },
 ): Promise<{ pagamento: Pagamento; recibo: Recibo }> {
   const sb = requireSupabase();
-  // Não permite baixar duas vezes a mesma mensalidade.
+  // Não permite baixar duas vezes a mesma contribuição.
   const { data: mensalidadeAtual } = await sb
     .from('mensalidades')
     .select('situacao')
     .eq('id', mensalidade.id)
     .maybeSingle();
   if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
-    throw new Error('Esta mensalidade já está paga.');
+    throw new Error('Esta contribuição já está baixada.');
   }
   const { data: pagamentoExistente } = await sb
     .from('pagamentos').select('id').eq('mensalidade_id', mensalidade.id).maybeSingle();
-  if (pagamentoExistente) throw new Error('Já existe pagamento registrado para esta mensalidade.');
+  if (pagamentoExistente) throw new Error('Já existe baixa registrada para esta contribuição.');
   if (txid && txid.trim()) {
     const { data: txidExistente } = await sb
       .from('pagamentos').select('id').eq('txid', txid.trim()).maybeSingle();
-    if (txidExistente) throw new Error('Já existe um pagamento com este txid/comprovante.');
+    if (txidExistente) throw new Error('Já existe uma contribuição com este txid/comprovante.');
   }
   const valorPago = opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor;
   const agora = opcoes?.dataPagamento
@@ -1782,6 +2258,24 @@ export async function registrarPagamento(
     identificacao: mensalidade.associado?.matricula,
     chave_unica: `baixa-${(pagamento as Pagamento).id}`,
   });
+  {
+    let pessoa = mensalidade.associado;
+    if (!pessoa?.telefone && !pessoa?.whatsapp) {
+      const { data } = await sb.from('associados')
+        .select('id, nome, matricula, telefone, whatsapp').eq('id', mensalidade.associado_id).maybeSingle();
+      if (data) pessoa = data as Associado;
+    }
+    const numRecibo = String((recibo as Recibo).numero).padStart(4, '0');
+    await avisarPessoa('amarbn', {
+      pessoa_id: mensalidade.associado_id, nome: pessoa?.nome ?? 'Associado',
+      telefone: pessoa?.whatsapp || pessoa?.telefone,
+      tipo: 'baixa_pagamento',
+      titulo: `✅ Baixa realizada — ${competenciaLabel(mensalidade.competencia)}`,
+      detalhe: `${brl(valorPago)} via ${forma} • recibo nº ${numRecibo} liberado em "Meus recibos". Você está em dia neste mês.`,
+      mensagemWhats: `Olá, ${(pessoa?.nome ?? '').split(' ')[0]}! Baixa realizada na sua contribuição ${competenciaLabel(mensalidade.competencia)}: ${brl(valorPago)}. Recibo nº ${numRecibo} disponível na sua área do app (Meus recibos): https://amarbn-portal.vercel.app Obrigado! 💚`,
+      chave_unica: `baixa-pessoa-${(pagamento as Pagamento).id}`,
+    });
+  }
   return { pagamento: pagamento as Pagamento, recibo: recibo as Recibo };
 }
 
@@ -1806,7 +2300,7 @@ export async function baixarContribuicaoManual(dados: {
   const sb = requireSupabase();
   if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da contribuição.');
   if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
-  if (!dados.dataPagamento) throw new Error('Informe a data do pagamento.');
+  if (!dados.dataPagamento) throw new Error('Informe a data da contribuição.');
   const { data: existente } = await sb
     .from('mensalidades')
     .select('*')
@@ -1815,7 +2309,7 @@ export async function baixarContribuicaoManual(dados: {
     .maybeSingle();
   let mensalidade = existente as Mensalidade | null;
   if (mensalidade?.situacao === 'pago') {
-    throw new Error(`${competenciaLabel(dados.competencia)} já está pago para ${dados.associado.nome}. Para corrigir, exclua o pagamento anterior primeiro.`);
+    throw new Error(`${competenciaLabel(dados.competencia)} já está baixado para ${dados.associado.nome}. Para corrigir, exclua a baixa anterior primeiro.`);
   }
   if (!mensalidade) {
     const dia = Math.min(Math.max(dados.associado.dia_vencimento || 10, 1), 28);
@@ -1878,13 +2372,32 @@ export async function listRecibos(associadoId?: string): Promise<Recibo[]> {
  * correspondente volta para 'pendente'. */
 export async function deletePagamento(id: string): Promise<void> {
   const sb = requireSupabase();
-  const { data } = await sb.from('pagamentos').select('mensalidade_id').eq('id', id).maybeSingle();
+  const { data } = await sb.from('pagamentos')
+    .select('mensalidade_id, associado_id, valor, mensalidade:mensalidades(competencia), associado:associados(nome, telefone, whatsapp)')
+    .eq('id', id).maybeSingle();
   const mensalidadeId = (data as { mensalidade_id: string | null } | null)?.mensalidade_id;
+  const alvoEstorno = data as unknown as {
+    associado_id: string; valor: number;
+    mensalidade?: { competencia: string } | null;
+    associado?: { nome: string; telefone?: string | null; whatsapp?: string | null } | null;
+  } | null;
   await sb.from('recibos').delete().eq('pagamento_id', id);
   const { error } = await sb.from('pagamentos').delete().eq('id', id);
   if (error) throw error;
   if (mensalidadeId) {
     await sb.from('mensalidades').update({ situacao: 'pendente' }).eq('id', mensalidadeId);
+  }
+  if (alvoEstorno?.associado_id) {
+    const comp = alvoEstorno.mensalidade?.competencia ?? '';
+    await avisarPessoa('amarbn', {
+      pessoa_id: alvoEstorno.associado_id, nome: alvoEstorno.associado?.nome ?? 'Associado',
+      telefone: alvoEstorno.associado?.whatsapp || alvoEstorno.associado?.telefone,
+      tipo: 'estorno',
+      titulo: `↩️ Baixa desfeita${comp ? ` — ${competenciaLabel(comp)}` : ''}`,
+      detalhe: `${brl(alvoEstorno.valor)} • a baixa foi desfeita pela diretoria e o mês voltou a ficar pendente.`,
+      mensagemWhats: `Olá, ${(alvoEstorno.associado?.nome ?? '').split(' ')[0]}! A baixa da sua contribuição${comp ? ` ${competenciaLabel(comp)}` : ''} (${brl(alvoEstorno.valor)}) foi desfeita e o mês voltou a ficar pendente. Qualquer dúvida, fale com a diretoria.`,
+      chave_unica: `estorno-${id}-${Date.now()}`,
+    });
   }
 }
 
@@ -2330,7 +2843,7 @@ export async function listRadioColaboradores(busca = ''): Promise<RadioColaborad
   if (busca.trim()) q = q.or(`nome.ilike.%${busca}%,codigo.ilike.%${busca}%,cpf.ilike.%${busca}%`);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as RadioColaborador[];
+  return enriquecerPapelColaboradores((data ?? []) as RadioColaborador[]);
 }
 
 export async function getRadioColaborador(id: string): Promise<RadioColaborador | null> {
@@ -2341,7 +2854,9 @@ export async function getRadioColaborador(id: string): Promise<RadioColaborador 
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
-  return data as RadioColaborador | null;
+  if (!data) return null;
+  const [enriquecido] = await enriquecerPapelColaboradores([data as RadioColaborador]);
+  return enriquecido;
 }
 
 export async function proximaCodigoColaborador(): Promise<string> {
@@ -2352,28 +2867,12 @@ export async function proximaCodigoColaborador(): Promise<string> {
   return `R${String(numero + 1).padStart(3, '0')}`;
 }
 
-/** Responsável pelo pagamento de um programa: o colaborador com valor
- * mensal maior que zero. O valor é UM SÓ por programa, independente de
- * quantos colaboradores participam (regra de Alex, 13/12/2026). */
-export async function responsavelDoPrograma(
-  programaId: string,
-  excetoId?: string,
-): Promise<RadioColaborador | null> {
-  const sb = requireSupabase();
-  const { data } = await sb
-    .from('radio_colaboradores')
-    .select('*')
-    .eq('programa_id', programaId)
-    .gt('valor_mensalidade', 0);
-  const lista = ((data ?? []) as RadioColaborador[]).filter((c) => c.id !== excetoId);
-  return lista[0] ?? null;
-}
-
 /** Gera as mensalidades do responsável do mês atual até dezembro do ano
  * corrente: a primeira vence no fim do mês atual e as demais no dia de
  * vencimento. Sem duplicar competência. */
 export async function gerarMensalidadesProgramaRadio(colaborador: RadioColaborador): Promise<void> {
   if (!colaborador.valor_mensalidade || colaborador.valor_mensalidade <= 0) return;
+  if (!(await colaboradorEhResponsavelFinanceiro(colaborador))) return;
   const sb = requireSupabase();
   const hoje = new Date();
   const ano = hoje.getFullYear();
@@ -2411,6 +2910,7 @@ export async function garantirMensalidadesAnoRadio(): Promise<void> {
     .gt('valor_mensalidade', 0)
     .eq('situacao', 'ativo');
   for (const c of ((data ?? []) as RadioColaborador[])) {
+    if (!(await colaboradorEhResponsavelFinanceiro(c))) continue;
     const { data: anteriores } = await sb
       .from('radio_mensalidades')
       .select('id')
@@ -2441,6 +2941,14 @@ export async function garantirMensalidadesAnoRadio(): Promise<void> {
 
 export async function saveRadioColaborador(
   dados: Partial<RadioColaborador> & { id?: string },
+  opcoes?: {
+    /** Papel explícito no programa. Sem informar, deduz do valor:
+     * valor > 0 = responsável; valor 0 com programa = agregado. */
+    papelPrograma?: 'responsavel' | 'agregado';
+    /** Só a diretoria: transfere a responsabilidade de quem já é o
+     * responsável para este colaborador (o anterior vira agregado). */
+    transferirResponsabilidade?: boolean;
+  },
 ): Promise<RadioColaborador> {
   const sb = requireSupabase();
   const payload = { ...dados };
@@ -2453,7 +2961,7 @@ export async function saveRadioColaborador(
     // conferida com o cadastro atual.
     const { data: todos } = await sb
       .from('radio_colaboradores')
-      .select('id, nome, cpf, email, codigo, programa_id');
+      .select('id, nome, cpf, email, codigo, programa_id, cargo, valor_mensalidade');
     const lista = ((todos as Partial<RadioColaborador>[] | null) ?? []);
     const atual = payload.id ? lista.find((c) => c.id === payload.id) : undefined;
     const efetivo = { ...atual, ...payload };
@@ -2479,16 +2987,58 @@ export async function saveRadioColaborador(
       );
     }
   }
-  // Operador de áudio não tem custo: nunca gera valor de pagamento.
-  if (payload.cargo && /operador/i.test(payload.cargo)) payload.valor_mensalidade = 0;
-  // Um valor só por programa: se outro colaborador já é o responsável pelo
-  // pagamento deste programa, este cadastro não duplica o valor.
-  if (payload.programa_id && (payload.valor_mensalidade ?? 0) > 0) {
-    const responsavel = await responsavelDoPrograma(payload.programa_id, payload.id);
-    if (responsavel) {
-      throw new Error(
-        `Este programa já tem um responsável pelo pagamento (${responsavel.nome}). O valor é um só para o programa inteiro.`,
-      );
+  // Responsável x agregado (Alex, 16/12/2026): um programa tem UM
+  // responsável pela contribuição. Quem entra no mesmo programa é
+  // agregado: sem custo, sem cobrança e sem notificação de
+  // contribuição. Se marcar responsável onde já existe um, entra
+  // como agregado com aviso — só a diretoria transfere o papel.
+  delete (payload as Record<string, unknown>).papel_programa;
+  delete (payload as Record<string, unknown>).responsavel_programa_id;
+  delete (payload as Record<string, unknown>).responsavel_programa_nome;
+  delete (payload as Record<string, unknown>).aviso_papel_programa;
+  const { data: atualCompleto } = payload.id
+    ? await sb.from('radio_colaboradores').select('*').eq('id', payload.id).maybeSingle()
+    : { data: null };
+  const atualColab = atualCompleto as RadioColaborador | null;
+  const cargoEfetivo = payload.cargo ?? atualColab?.cargo;
+  const programaEfetivo = payload.programa_id !== undefined ? payload.programa_id : atualColab?.programa_id;
+  const mexeuNoPapel = Boolean(opcoes?.papelPrograma)
+    || payload.programa_id !== undefined || payload.valor_mensalidade !== undefined
+    || (payload.cargo !== undefined && ehOperadorRadio(payload.cargo));
+  let papelDesejado: PapelProgramaColaborador | null = null;
+  let responsavelExistente: RadioColaborador | null = null;
+  let avisoPapel = '';
+  let transferirDe: RadioColaborador | null = null;
+  if (ehOperadorRadio(cargoEfetivo)) {
+    payload.valor_mensalidade = 0;
+    papelDesejado = programaEfetivo ? 'sem_custo' : null;
+  } else if (mexeuNoPapel) {
+    const valorEfetivo = payload.valor_mensalidade !== undefined
+      ? Number(payload.valor_mensalidade || 0) : Number(atualColab?.valor_mensalidade || 0);
+    papelDesejado = opcoes?.papelPrograma
+      ?? (valorEfetivo > 0 ? 'responsavel' : programaEfetivo ? 'agregado' : 'sem_custo');
+    if (papelDesejado === 'responsavel') {
+      if (!programaEfetivo) throw new Error('Escolha o programa do qual você é o responsável.');
+      if (!(valorEfetivo > 0)) throw new Error('Informe o valor da contribuição mensal do responsável pelo programa.');
+      payload.programa_id = programaEfetivo;
+      payload.valor_mensalidade = valorEfetivo;
+      responsavelExistente = await responsavelDoPrograma(programaEfetivo, payload.id);
+      if (responsavelExistente) {
+        if (opcoes?.transferirResponsabilidade) {
+          transferirDe = responsavelExistente;
+        } else {
+          papelDesejado = 'agregado';
+          payload.valor_mensalidade = 0;
+          avisoPapel = `Este programa já tem um responsável pela contribuição (${responsavelExistente.nome}). Você entrou como agregado, sem custo: a responsabilidade é só dele e você não recebe cobrança nem notificação de contribuição.`;
+        }
+      }
+    } else if (papelDesejado === 'agregado') {
+      payload.valor_mensalidade = 0;
+      if (programaEfetivo) {
+        responsavelExistente = await responsavelDoPrograma(programaEfetivo, payload.id);
+      }
+    } else {
+      payload.valor_mensalidade = 0;
     }
   }
   let salvo: RadioColaborador;
@@ -2505,16 +3055,56 @@ export async function saveRadioColaborador(
     if (error) throw error;
     salvo = data as RadioColaborador;
   }
+  // Aplica o papel: registra, cancela cobrança do agregado e, na
+  // transferência feita pela diretoria, o anterior vira agregado.
+  if (papelDesejado && salvo.programa_id) {
+    if (transferirDe) {
+      await sb.from('radio_colaboradores')
+        .update({ valor_mensalidade: 0 }).eq('id', transferirDe.id);
+      await registrarPapelProgramaRadio(transferirDe.id, salvo.programa_id, 'agregado', salvo.id);
+      await cancelarCobrancasAgregadoRadio(transferirDe.id).catch(() => undefined);
+      await registrarNotificacao('radio', {
+        tipo: 'alteracao_cadastro', aba: 'colaboradores',
+        titulo: `Responsabilidade do programa transferida — ${salvo.nome}`,
+        detalhe: `${transferirDe.nome} virou agregado (sem custo) e ${salvo.nome} passou a ser o responsável pela contribuição do programa.`,
+        pessoa_id: salvo.id, identificacao: salvo.codigo,
+      });
+    }
+    await registrarPapelProgramaRadio(
+      salvo.id, salvo.programa_id, papelDesejado,
+      papelDesejado === 'responsavel' ? salvo.id : responsavelExistente?.id ?? null,
+    );
+    if (papelDesejado === 'agregado') {
+      await cancelarCobrancasAgregadoRadio(salvo.id).catch(() => undefined);
+    }
+    if (papelDesejado === 'responsavel') {
+      // Demais do programa viram agregados apontando p/ o responsável.
+      const { data: doPrograma } = await sb.from('radio_colaboradores')
+        .select('*').eq('programa_id', salvo.programa_id);
+      for (const outro of ((doPrograma ?? []) as RadioColaborador[])) {
+        if (outro.id === salvo.id || ehOperadorRadio(outro.cargo)) continue;
+        if ((outro.valor_mensalidade ?? 0) > 0) {
+          await sb.from('radio_colaboradores').update({ valor_mensalidade: 0 }).eq('id', outro.id);
+          await cancelarCobrancasAgregadoRadio(outro.id).catch(() => undefined);
+        }
+        await registrarPapelProgramaRadio(outro.id, salvo.programa_id, 'agregado', salvo.id);
+      }
+    }
+  } else if (mexeuNoPapel && !salvo.programa_id) {
+    await registrarPapelProgramaRadio(salvo.id, null, 'sem_custo', null);
+    await cancelarCobrancasAgregadoRadio(salvo.id).catch(() => undefined);
+  }
   await registrarNotificacao('radio', {
     tipo: ehNovo ? 'novo_cadastro' : 'alteracao_cadastro', aba: 'colaboradores',
     titulo: ehNovo ? `Novo colaborador — ${salvo.nome}` : `Cadastro alterado — ${salvo.nome}`,
-    detalhe: `${salvo.codigo}${salvo.cargo ? ` • ${salvo.cargo}` : ''}`,
+    detalhe: `${salvo.codigo}${salvo.cargo ? ` • ${salvo.cargo}` : ''}${papelDesejado ? ` • ${ROTULOS_PAPEL_PROGRAMA[papelDesejado]}` : ''}${avisoPapel ? ` • ${avisoPapel}` : ''}`,
     pessoa_id: salvo.id, identificacao: salvo.codigo,
     chave_unica: ehNovo ? `novo-colaborador-${salvo.id}` : undefined,
   });
-  // Responsável com valor: gera do mês atual até dezembro (sem duplicar).
+  // Só o responsável gera contribuições (mês atual até dezembro).
   try { await gerarMensalidadesProgramaRadio(salvo); } catch { /* cadastro não falha por isso */ }
-  return salvo;
+  const [enriquecido] = await enriquecerPapelColaboradores([salvo]);
+  return avisoPapel ? { ...enriquecido, aviso_papel_programa: avisoPapel } : enriquecido;
 }
 
 /** Exclui o colaborador da rádio e todo o seu histórico. O usuário de login
@@ -2537,6 +3127,11 @@ export async function gerarCarneRadio(colaboradorId: string, ano: number, valorM
   const sb = requireSupabase();
   const colaborador = await getRadioColaborador(colaboradorId);
   if (!colaborador) throw new Error('Colaborador não encontrado.');
+  if (!(await colaboradorEhResponsavelFinanceiro(colaborador))) {
+    throw new Error(colaborador.responsavel_programa_nome
+      ? `${colaborador.nome} é agregado do programa, sem custo. A contribuição é só do responsável (${colaborador.responsavel_programa_nome}); carnê só para ele.`
+      : `${colaborador.nome} está sem custo/agregado e não tem contribuição para gerar carnê. Defina o responsável pelo programa primeiro.`);
+  }
   const dia = Math.min(colaborador.dia_vencimento || 10, 28);
   const valor = valorMensal !== undefined && valorMensal > 0 ? valorMensal : (colaborador.valor_mensalidade || 0);
   const qtd = Math.max(1, Math.min(12, Math.floor(quantidade) || 12));
@@ -2571,7 +3166,7 @@ export async function updateRadioMensalidade(
   const sb = requireSupabase();
   const { data: atual } = await sb.from('radio_mensalidades').select('situacao').eq('id', id).single();
   if ((atual as { situacao?: string } | null)?.situacao === 'pago') {
-    throw new Error('Não é possível editar uma mensalidade já paga. Exclua o pagamento primeiro.');
+    throw new Error('Não é possível editar uma contribuição já baixada. Exclua a baixa primeiro.');
   }
   const { error } = await sb.from('radio_mensalidades').update(dados).eq('id', id);
   if (error) throw error;
@@ -2584,7 +3179,7 @@ export async function deleteRadioMensalidade(id: string): Promise<void> {
   const sb = requireSupabase();
   const { data: atual } = await sb.from('radio_mensalidades').select('situacao').eq('id', id).single();
   if ((atual as { situacao?: string } | null)?.situacao === 'pago') {
-    throw new Error('Não é possível excluir uma mensalidade já paga. Exclua o pagamento primeiro.');
+    throw new Error('Não é possível excluir uma contribuição já baixada. Exclua a baixa primeiro.');
   }
   const { error } = await sb.from('radio_mensalidades').delete().eq('id', id);
   if (error) throw error;
@@ -2620,18 +3215,26 @@ export async function registrarPagamentoRadio(
   opcoes?: { valor?: number; manual?: boolean; observacao?: string },
 ): Promise<RadioPagamento> {
   const sb = requireSupabase();
-  // Não permite baixar duas vezes a mesma mensalidade.
+  {
+    const colab = await getRadioColaborador(mensalidade.colaborador_id).catch(() => null);
+    if (colab && !(await colaboradorEhResponsavelFinanceiro(colab))) {
+      throw new Error(colab.responsavel_programa_nome
+        ? `${colab.nome} é agregado, sem custo: a contribuição do programa é só do responsável (${colab.responsavel_programa_nome}).`
+        : `${colab.nome} está agregado/sem custo e não tem contribuição para baixar.`);
+    }
+  }
+  // Não permite baixar duas vezes a mesma contribuição.
   const { data: mensalidadeAtual } = await sb
     .from('radio_mensalidades')
     .select('situacao')
     .eq('id', mensalidade.id)
     .maybeSingle();
   if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
-    throw new Error('Esta mensalidade já está paga.');
+    throw new Error('Esta contribuição já está baixada.');
   }
   const { data: pagamentoExistente } = await sb
     .from('radio_pagamentos').select('id').eq('mensalidade_id', mensalidade.id).maybeSingle();
-  if (pagamentoExistente) throw new Error('Já existe pagamento registrado para esta mensalidade.');
+  if (pagamentoExistente) throw new Error('Já existe baixa registrada para esta contribuição.');
   const agora = dataPagamento ? new Date(`${dataPagamento}T12:00:00`).toISOString() : new Date().toISOString();
   const { data: pagamento, error } = await sb
     .from('radio_pagamentos')
@@ -2649,12 +3252,30 @@ export async function registrarPagamentoRadio(
   await sb.from('radio_mensalidades').update({ situacao: 'pago' }).eq('id', mensalidade.id);
   await registrarNotificacao('radio', {
     tipo: 'baixa_pagamento', aba: 'pagamentos',
-    titulo: `${opcoes?.manual ? 'Baixa manual de doação voluntária' : 'Baixa de doação voluntária'}${mensalidade.colaborador?.nome ? ` — ${mensalidade.colaborador.nome}` : ''}`,
+    titulo: `${opcoes?.manual ? 'Baixa manual de contribuição' : 'Baixa de contribuição'}${mensalidade.colaborador?.nome ? ` — ${mensalidade.colaborador.nome}` : ''}`,
     detalhe: `${competenciaLabel(mensalidade.competencia)} • ${brl(opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor)} • ${forma} • recibo liberado para o colaborador${opcoes?.observacao ? ` • ${opcoes.observacao}` : ''}`,
     pessoa_id: mensalidade.colaborador_id,
     identificacao: mensalidade.colaborador?.codigo,
     chave_unica: `baixa-radio-${(pagamento as RadioPagamento).id}`,
   });
+  {
+    let pessoa = mensalidade.colaborador;
+    if (!pessoa?.telefone && !pessoa?.whatsapp) {
+      const { data } = await sb.from('radio_colaboradores')
+        .select('id, nome, codigo, telefone, whatsapp').eq('id', mensalidade.colaborador_id).maybeSingle();
+      if (data) pessoa = data as RadioColaborador;
+    }
+    const valorBaixa = opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor;
+    await avisarPessoa('radio', {
+      pessoa_id: mensalidade.colaborador_id, nome: pessoa?.nome ?? 'Colaborador',
+      telefone: pessoa?.whatsapp || pessoa?.telefone,
+      tipo: 'baixa_pagamento',
+      titulo: `✅ Baixa realizada — ${competenciaLabel(mensalidade.competencia)}`,
+      detalhe: `${brl(valorBaixa)} via ${forma} • recibo da contribuição liberado na sua área. Você está em dia neste mês.`,
+      mensagemWhats: `Olá, ${(pessoa?.nome ?? '').split(' ')[0]}! Baixa realizada na sua contribuição ${competenciaLabel(mensalidade.competencia)}: ${brl(valorBaixa)}. O recibo está disponível na sua área do app: https://amarbn-portal.vercel.app Obrigado! 📻`,
+      chave_unica: `baixa-radio-pessoa-${(pagamento as RadioPagamento).id}`,
+    });
+  }
   return pagamento as RadioPagamento;
 }
 
@@ -2675,11 +3296,17 @@ export async function baixarDoacaoManualRadio(dados: {
 }): Promise<{ pagamento: RadioPagamento; mensalidade: RadioMensalidade }> {
   const sb = requireSupabase();
   if (dados.colaborador.cargo && /operador/i.test(dados.colaborador.cargo)) {
-    throw new Error('Operador de áudio não faz doação voluntária; a remuneração dele é lançada na aba Remunerações.');
+    throw new Error('Operador de áudio não tem contribuição; a remuneração dele é lançada na aba Remunerações.');
   }
-  if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da doação.');
+  if (!(await colaboradorEhResponsavelFinanceiro(dados.colaborador))) {
+    const atual = await getRadioColaborador(dados.colaborador.id).catch(() => null);
+    throw new Error(atual?.responsavel_programa_nome
+      ? `${dados.colaborador.nome} é agregado do programa, sem custo. A contribuição é só do responsável (${atual.responsavel_programa_nome}); dê a baixa nele.`
+      : `${dados.colaborador.nome} está agregado/sem custo. Para cobrar, a diretoria precisa defini-lo como responsável pelo programa com valor.`);
+  }
+  if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da contribuição.');
   if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
-  if (!dados.dataPagamento) throw new Error('Informe a data do pagamento.');
+  if (!dados.dataPagamento) throw new Error('Informe a data da contribuição.');
   const { data: existente } = await sb
     .from('radio_mensalidades')
     .select('*')
@@ -2688,7 +3315,7 @@ export async function baixarDoacaoManualRadio(dados: {
     .maybeSingle();
   let mensalidade = existente as RadioMensalidade | null;
   if (mensalidade?.situacao === 'pago') {
-    throw new Error(`${competenciaLabel(dados.competencia)} já está pago para ${dados.colaborador.nome}. Para corrigir, exclua o pagamento anterior primeiro.`);
+    throw new Error(`${competenciaLabel(dados.competencia)} já está baixado para ${dados.colaborador.nome}. Para corrigir, exclua a baixa anterior primeiro.`);
   }
   if (!mensalidade) {
     const dia = Math.min(Math.max(dados.colaborador.dia_vencimento || 10, 1), 28);
@@ -2733,12 +3360,31 @@ export async function listRadioPagamentos(filtros: {
 /** Exclui o pagamento do colaborador e a mensalidade volta para 'pendente'. */
 export async function deleteRadioPagamento(id: string): Promise<void> {
   const sb = requireSupabase();
-  const { data } = await sb.from('radio_pagamentos').select('mensalidade_id').eq('id', id).maybeSingle();
+  const { data } = await sb.from('radio_pagamentos')
+    .select('mensalidade_id, colaborador_id, valor, mensalidade:radio_mensalidades(competencia), colaborador:radio_colaboradores(nome, telefone, whatsapp)')
+    .eq('id', id).maybeSingle();
   const mensalidadeId = (data as { mensalidade_id: string | null } | null)?.mensalidade_id;
+  const alvoEstorno = data as unknown as {
+    colaborador_id: string; valor: number;
+    mensalidade?: { competencia: string } | null;
+    colaborador?: { nome: string; telefone?: string | null; whatsapp?: string | null } | null;
+  } | null;
   const { error } = await sb.from('radio_pagamentos').delete().eq('id', id);
   if (error) throw error;
   if (mensalidadeId) {
     await sb.from('radio_mensalidades').update({ situacao: 'pendente' }).eq('id', mensalidadeId);
+  }
+  if (alvoEstorno?.colaborador_id) {
+    const comp = alvoEstorno.mensalidade?.competencia ?? '';
+    await avisarPessoa('radio', {
+      pessoa_id: alvoEstorno.colaborador_id, nome: alvoEstorno.colaborador?.nome ?? 'Colaborador',
+      telefone: alvoEstorno.colaborador?.whatsapp || alvoEstorno.colaborador?.telefone,
+      tipo: 'estorno',
+      titulo: `↩️ Baixa desfeita${comp ? ` — ${competenciaLabel(comp)}` : ''}`,
+      detalhe: `${brl(alvoEstorno.valor)} • a baixa foi desfeita pela diretoria e o mês voltou a ficar pendente.`,
+      mensagemWhats: `Olá, ${(alvoEstorno.colaborador?.nome ?? '').split(' ')[0]}! A baixa da sua contribuição${comp ? ` ${competenciaLabel(comp)}` : ''} (${brl(alvoEstorno.valor)}) foi desfeita e o mês voltou a ficar pendente. Qualquer dúvida, fale com a diretoria.`,
+      chave_unica: `estorno-radio-${id}-${Date.now()}`,
+    });
   }
 }
 

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import QRCode from 'qrcode';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
-  garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioMensalidades, listRadioPagamentos, listRadioProgramas,
+  garantirMensalidadesAnoRadio, getRadioColaborador, getTodasConfigs, listRadioColaboradores, listRadioMensalidades, listRadioPagamentos, listRadioProgramas,
   listSolicitacoesDeclaracao, solicitarDeclaracao, type SolicitacaoDeclaracao,
   listSolicitacoesContrato, solicitarContrato, type SolicitacaoContrato,
-  confirmarPagamentoPeloPagador, listConfirmacoesPagamento, type ConfirmacaoPagamento,
+  confirmarPagamentoPeloPagador, listConfirmacoesPagamento, uploadComprovantePagamento, type ConfirmacaoPagamento,
   confirmarRecebimentoRemuneracao, listRemuneracoesOperadores, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS, type RemuneracaoOperador,
   saveRadioColaborador, saveRadioPrograma, saveConfig, uploadFotoColaborador,
   type RadioColaborador, type RadioMensalidade, type RadioPagamento, type RadioPrograma,
@@ -19,6 +19,7 @@ import { PreviaCarne, useQrsParcelas } from '../components/carne';
 import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
 import { VotacoesArea } from '../components/enquetes';
+import { AbaNotificacoesPessoa, type AvisoDerivado } from '../components/notificacoes';
 
 export default function RadioArea() {
   const { sessao, sair } = useAuth();
@@ -33,7 +34,8 @@ export default function RadioArea() {
   const [confirmacoes, setConfirmacoes] = useState<ConfirmacaoPagamento[]>([]);
   const [remuneracoes, setRemuneracoes] = useState<RemuneracaoOperador[]>([]);
   const [contribuicaoParaPagar, setContribuicaoParaPagar] = useState('');
-  const [aba, setAba] = useState<'painel' | 'contribuicoes'>('painel');
+  const [aba, setAba] = useState<'painel' | 'contribuicoes' | 'notificacoes'>('painel');
+  const [notifNaoLidas, setNotifNaoLidas] = useState(0);
   const [anoContribuicoes, setAnoContribuicoes] = useState(new Date().getFullYear());
   const [souResponsavel, setSouResponsavel] = useState(false);
   const [programaSel, setProgramaSel] = useState('');
@@ -42,6 +44,7 @@ export default function RadioArea() {
   const [valorOperador, setValorOperador] = useState('');
   const [horaInicio, setHoraInicio] = useState('');
   const [horaFim, setHoraFim] = useState('');
+  const [responsaveis, setResponsaveis] = useState<Record<string, RadioColaborador>>({});
 
   const colaboradorId = sessao?.colaboradorId ?? '';
 
@@ -66,7 +69,14 @@ export default function RadioArea() {
         listRemuneracoesOperadores().catch(() => [] as RemuneracaoOperador[]),
       ]);
       setColaborador(c);
-      setSouResponsavel(Boolean(c && c.valor_mensalidade > 0));
+      setSouResponsavel(c?.papel_programa === 'responsavel');
+      listRadioColaboradores().then((todos) => {
+        const mapa: Record<string, RadioColaborador> = {};
+        todos.forEach((x) => {
+          if (x.programa_id && x.papel_programa === 'responsavel') mapa[x.programa_id] = x;
+        });
+        setResponsaveis(mapa);
+      }).catch(() => undefined);
       setProgramaSel(c?.programa_id ?? '');
       try {
         const horarios = JSON.parse(cfg.programas_horarios_radio || '{}') as Record<string, { inicio?: string; fim?: string; dias?: string[] }>;
@@ -147,7 +157,7 @@ export default function RadioArea() {
         { rotulo: 'CPF:', valor: mascararCpf(colaborador.cpf) },
         { rotulo: 'Cargo:', valor: colaborador.cargo ?? 'Apresentador / Repórter / Comentarista' },
         { rotulo: 'Programa:', valor: colaborador.programa?.nome ?? '—' },
-        { rotulo: 'Doação voluntária mensal:', valor: brl(valorMensalCarne) },
+        { rotulo: 'Contribuição mensal:', valor: brl(valorMensalCarne) },
         { rotulo: 'Vencimento:', valor: `dia ${colaborador.dia_vencimento}` },
       ],
       periodo: `${competenciaLabel(pendentesCarne[0].competencia)} a ${competenciaLabel(pendentesCarne[pendentesCarne.length - 1].competencia)}`,
@@ -186,7 +196,11 @@ export default function RadioArea() {
   }
 
   const ehOperador = /operador/i.test(colaborador.cargo ?? '');
-  /** Bloqueio (Alex, 14/12/2026): remuneração paga pela diretoria e não
+  const ehResponsavel = colaborador.papel_programa === 'responsavel';
+  const ehAgregado = !ehOperador && colaborador.papel_programa === 'agregado';
+  const responsavelSelecionado = programaSel ? responsaveis[programaSel] : undefined;
+  const conflitoResponsavel = Boolean(souResponsavel && responsavelSelecionado && responsavelSelecionado.id !== colaborador.id);
+  /** Bloqueio (Alex, 14/12/2026): remuneração liberada pela diretoria e não
    * confirmada pelo operador em 5 dias bloqueia carteira digital/crachá,
    * contrato e requerimentos de documentação até ele confirmar. */
   const bloqueantes = ehOperador ? remuneracoes.filter((r) => remuneracaoBloqueandoOperador(r)) : [];
@@ -196,7 +210,7 @@ export default function RadioArea() {
     <div>
       <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
       <main className="pagina">
-        {!ehOperador && (
+        {ehResponsavel && (
           <PopupContribuicao chave={`popup-contribuicao-colaborador-${colaborador.id}`} titulo="💚 Por que doar regularmente?">
             <p style={{ marginTop: 0 }}>
               Contribua para melhorar a infraestrutura da <b>Rádio Nordeste FM 104,9</b>,
@@ -215,13 +229,13 @@ export default function RadioArea() {
         {bloqueado && (
           <Aviso
             tipo="erro"
-            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após o pagamento da diretoria. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na seção Remunerações abaixo para liberar tudo.`}
+            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a diretoria liberar a remuneração. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na seção Remunerações abaixo para liberar tudo.`}
           />
         )}
-        {confirmacoes.some((c) => c.status === 'aguardando') && (
+        {ehResponsavel && confirmacoes.some((c) => c.status === 'aguardando') && (
           <Aviso
             tipo="info"
-            texto="⏳ Você confirmou doação(ões) via Pix aguardando confirmação da diretoria. O recibo da doação voluntária é liberado após a diretoria verificar que o valor caiu."
+            texto="⏳ Você comunicou contribuição(ões) via Pix aguardando confirmação da diretoria. O recibo da contribuição é liberado após a diretoria verificar que o valor caiu."
           />
         )}
 
@@ -232,7 +246,7 @@ export default function RadioArea() {
           >
             Painel
           </button>
-          {!ehOperador && (
+          {(ehResponsavel || pagamentos.length > 0) && (
             <button
               className={`btn ${aba === 'contribuicoes' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
               onClick={() => { setAba('contribuicoes'); window.scrollTo({ top: 0 }); }}
@@ -240,6 +254,12 @@ export default function RadioArea() {
               Minhas contribuições
             </button>
           )}
+          <button
+            className={`btn ${aba === 'notificacoes' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
+            onClick={() => { setAba('notificacoes'); window.scrollTo({ top: 0 }); }}
+          >
+            🔔 Notificações{notifNaoLidas > 0 ? ` ${notifNaoLidas}` : ''}
+          </button>
           <button
             className="btn btn-fantasma-escuro"
             onClick={() => {
@@ -262,17 +282,23 @@ export default function RadioArea() {
             <div className="rotulo">Programa</div>
           </div>
           <div className="cartao indicador">
-            <div className="valor">{ehOperador ? 'Sem custo' : brl(colaborador.valor_mensalidade)}</div>
-            <div className="rotulo">{ehOperador ? 'Operador de Áudio' : 'Doação voluntária mensal'}</div>
+            <div className="valor">{ehResponsavel ? brl(colaborador.valor_mensalidade) : 'Sem custo'}</div>
+            <div className="rotulo">{ehOperador ? 'Operador de Áudio' : ehResponsavel ? 'Contribuição mensal — responsável' : 'Agregado do programa'}</div>
           </div>
-          <div className={`cartao indicador ${ehOperador || situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
-            <div className="valor">{ehOperador ? 'Ativo' : situacao}</div>
+          <div className={`cartao indicador ${!ehResponsavel || situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
+            <div className="valor">{ehResponsavel ? situacao : 'Ativo'}</div>
             <div className="rotulo">
-              {ehOperador ? 'Situação' : situacao === 'Em dia' ? 'Situação' : `Pendente: ${brl(totalPendente)}`}
+              {!ehResponsavel ? 'Situação' : situacao === 'Em dia' ? 'Situação' : `Contribuição pendente: ${brl(totalPendente)}`}
             </div>
           </div>
         </div>
 
+
+        {ehAgregado && (
+          <div style={{ marginTop: 14 }}>
+            <Aviso tipo="info" texto={`👥 Você é agregado do programa ${colaborador.programa?.nome ?? ''}, sem custo. A contribuição é uma só e a responsabilidade é só do responsável${colaborador.responsavel_programa_nome ? ` (${colaborador.responsavel_programa_nome})` : ''}. Você não recebe cobrança nem notificação de contribuição.`} />
+          </div>
+        )}
 
         {(!colaborador.cpf || !colaborador.telefone || !colaborador.email) && (
           <div style={{ marginTop: 14 }}>
@@ -322,7 +348,7 @@ export default function RadioArea() {
           <Cartao titulo="Escolha o nome do seu programa para finalizar o seu cadastro completo">
             {!ehOperador && (
               <p style={{ marginTop: 0 }}>
-                Escolha o programa que você participa e marque se você é o <b>responsável</b> por ele. Se for o responsável, informe o valor da sua contribuição mensal para finalizar o <b>cadastro completo</b>.
+                Escolha o programa que você participa e marque se você é o <b>responsável</b> pela contribuição dele. Se não for, você fica como <b>agregado, sem custo</b> e sem notificação de contribuição.
               </p>
             )}
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
@@ -365,11 +391,11 @@ export default function RadioArea() {
                       ? existente.id
                       : (await saveRadioPrograma({ nome: nomeNovoPrograma, ativo: true })).id;
                   }
-                  await saveRadioColaborador({
+                  const salvoPrograma = await saveRadioColaborador({
                     id: colaborador.id,
                     programa_id: programaId,
                     valor_mensalidade: ehOperador ? 0 : valor,
-                  });
+                  }, { papelPrograma: ehOperador ? undefined : responsavel ? 'responsavel' : 'agregado' });
                   {
                     let extras: Record<string, unknown> = {};
                     try { extras = JSON.parse(config.colaborador_programas_valores || '{}'); } catch { extras = {}; }
@@ -379,7 +405,7 @@ export default function RadioArea() {
                     ]));
                     extras[colaborador.id] = {
                       programas: todosProgramas,
-                      valor_radio: ehOperador ? 0 : valor,
+                      valor_radio: salvoPrograma.valor_mensalidade,
                       valor_operador: responsavel
                         ? Number(String(fd.get('valor_operador') || '').replace(',', '.')) || 0
                         : 0,
@@ -400,9 +426,10 @@ export default function RadioArea() {
                     };
                     await saveConfig('programas_horarios_radio', JSON.stringify(horarios));
                   }
-                  setOkMsg(responsavel
-                    ? 'Cadastro completo salvo: programa e valor da contribuição mensal registrados.'
-                    : 'Programa salvo.');
+                  setOkMsg(salvoPrograma.aviso_papel_programa
+                    ?? (salvoPrograma.papel_programa === 'responsavel'
+                      ? 'Cadastro completo salvo: você é o responsável pela contribuição do programa.'
+                      : 'Programa salvo: você está como agregado, sem custo e sem notificação de contribuição.'));
                   await carregar();
                 } catch (err) {
                   setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
@@ -517,7 +544,7 @@ export default function RadioArea() {
                 <>
                   <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
                     <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
-                      Você é o responsável pelo programa?
+                      Você é o responsável pela contribuição do programa?
                     </legend>
                     <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
                       <input
@@ -535,9 +562,12 @@ export default function RadioArea() {
                         checked={!souResponsavel}
                         onChange={() => setSouResponsavel(false)}
                       />
-                      Não, só participo do programa
+                      Não, sou agregado do programa (sem custo)
                     </label>
                   </fieldset>
+                  {conflitoResponsavel && (
+                    <Aviso tipo="erro" texto={`⚠️ Este programa já tem um responsável pela contribuição (${responsavelSelecionado?.nome}). Ao salvar, você entra como agregado, sem custo — só a diretoria pode transferir a responsabilidade.`} />
+                  )}
                   {souResponsavel && (
                     <>
                       <Campo
@@ -600,8 +630,20 @@ export default function RadioArea() {
         )}
         </>)}
 
+        {aba === 'notificacoes' && (
+          <div style={{ marginTop: 14 }}>
+            <AbaNotificacoesPessoa
+              origem="radio"
+              pessoaId={colaborador.id}
+              derivados={ehResponsavel ? avisosDerivadosColaborador(mensalidades, pagamentos, confirmacoes) : []}
+              ocultarContribuicao={!ehResponsavel}
+              aoMudarNaoLidas={setNotifNaoLidas}
+            />
+          </div>
+        )}
+
         <div className="grade" style={{ marginTop: 14 }}>
-          {!ehOperador && aba === 'contribuicoes' && (
+          {ehResponsavel && aba === 'contribuicoes' && (
           <>
           <Cartao titulo="Minhas contribuições">
             <p>
@@ -636,7 +678,7 @@ export default function RadioArea() {
                           {!m ? (
                             <span className="etiqueta etiqueta-pendente">não gerada</span>
                           ) : m.situacao === 'pago' ? (
-                            <span className="etiqueta etiqueta-pago">pago</span>
+                            <span className="etiqueta etiqueta-pago">baixada</span>
                           ) : m.vencimento < hoje ? (
                             <span className="etiqueta etiqueta-atrasado">atrasado</span>
                           ) : (
@@ -654,10 +696,10 @@ export default function RadioArea() {
                               className="btn btn-primario"
                               onClick={() => {
                                 setContribuicaoParaPagar(m.id);
-                                document.getElementById('doacao-pix-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                document.getElementById('contribuicao-pix-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                               }}
                             >
-                              Pagar
+                              💬 Notificar contribuição
                             </button>
                           )}
                           {m && m.situacao !== 'pago' && confirmacaoPorMensalidade(confirmacoes)[m.id]?.status === 'aguardando' && (
@@ -693,7 +735,7 @@ export default function RadioArea() {
                     titulo: 'Carnê do Colaborador — Rádio Nordeste FM 104,9',
                     linhas: [
                       `${colaborador.nome} — Código ${colaborador.codigo} • Programa: ${colaborador.programa?.nome ?? '—'}`,
-                      `Doação voluntária mensal: ${brl(valorMensalCarne)} • Vencimento: dia ${colaborador.dia_vencimento}`,
+                      `Contribuição mensal: ${brl(valorMensalCarne)} • Vencimento: dia ${colaborador.dia_vencimento}`,
                     ],
                   }}
                   fichas={pendentesCarne.map((m) => {
@@ -701,7 +743,7 @@ export default function RadioArea() {
                     return {
                       logoSrc: '/logo-nordeste.png',
                       logoAlt: 'Logomarca da Rádio Nordeste FM 104,9',
-                      titulo: 'Carnê de Pagamento — Rádio Nordeste FM 104,9',
+                      titulo: 'Carnê de Contribuição — Rádio Nordeste FM 104,9',
                       beneficiarioNome: config.radio_pix_beneficiario || 'Rádio Nordeste FM 104,9',
                       sacadoNome: colaborador.nome,
                       sacadoId: `Código ${colaborador.codigo}`,
@@ -721,8 +763,8 @@ export default function RadioArea() {
           )}
           </>
           )}
-          {!ehOperador && aba === 'contribuicoes' && (
-            <div id="doacao-pix-radio" style={{ scrollMarginTop: 12 }}>
+          {ehResponsavel && aba === 'contribuicoes' && (
+            <div id="contribuicao-pix-radio" style={{ scrollMarginTop: 12 }}>
               <PagarRadioPix
                 pendentes={mensalidades.filter((m) => m.situacao !== 'pago')}
                 colaborador={colaborador}
@@ -734,15 +776,15 @@ export default function RadioArea() {
             </div>
           )}
 
-          {!ehOperador && aba === 'contribuicoes' && (mensalidades.some((m) => m.situacao === 'pago') || confirmacoes.some((c) => c.status !== 'confirmado')) && (
-            <Cartao titulo="Minhas doações voluntárias — recibos">
+          {aba === 'contribuicoes' && (mensalidades.some((m) => m.situacao === 'pago') || confirmacoes.some((c) => c.status !== 'confirmado')) && (
+            <Cartao titulo="Minhas contribuições — recibos">
               {confirmacoes.filter((c) => c.status !== 'confirmado').map((c) => (
                 <Aviso
                   key={c.id}
                   tipo={c.status === 'aguardando' ? 'info' : 'erro'}
                   texto={c.status === 'aguardando'
                     ? `⏳ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): aguardando confirmação da diretoria — recibo liberado após a confirmação do recebimento.`
-                    : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): não confirmado pela diretoria (o valor não foi identificado). Verifique o Pix e confirme novamente na doação via Pix.`}
+                    : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): não confirmado pela diretoria (o valor não foi identificado). Verifique o Pix e comunique novamente na contribuição via Pix.`}
                 />
               ))}
               {mensalidades.some((m) => m.situacao === 'pago') && (
@@ -772,7 +814,7 @@ export default function RadioArea() {
                           <td>{formatarData(dadosRecibo.dataPagamento)}</td>
                           <td>
                             <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboDoacaoVoluntariaPdf(dadosRecibo)}>
-                              Recibo da doação voluntária
+                              Recibo da contribuição
                             </button>{' '}
                             <button className="btn btn-fantasma-escuro" onClick={() => gerarReciboDoacaoVoluntariaPdf(dadosRecibo, true)}>
                               Compartilhar
@@ -969,8 +1011,47 @@ function CrachaColaborador({
   );
 }
 
-/** Doação voluntária via Pix do apresentador, com a chave Pix própria da
+/** Contribuição via Pix do apresentador, com a chave Pix própria da
  * rádio (radio_pix_*). Espelha o pagamento do associado. */
+
+/** Avisos derivados p/ aba Notificações do colaborador: pendente de
+ * baixa, vencido/vence hoje e recibos liberados. Movimentações
+ * gravadas vêm das notificações da pessoa. */
+function avisosDerivadosColaborador(
+  mensalidades: RadioMensalidade[], pagamentos: RadioPagamento[],
+  confirmacoes: ConfirmacaoPagamento[],
+): AvisoDerivado[] {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const avisos: AvisoDerivado[] = [];
+  mensalidades.filter((m) => m.situacao !== 'pago' && m.valor > 0)
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento)).slice(0, 6)
+    .forEach((m) => {
+      const conf = confirmacoes.find((c) => c.mensalidade_id === m.id && c.status === 'aguardando');
+      if (conf) avisos.push({
+        id: `pendente-baixa-${m.id}`, icone: '⏳',
+        titulo: `Pendente de baixa — ${competenciaLabel(m.competencia)}`,
+        detalhe: `${brl(m.valor)} comunicado${conf.comprovante_url ? ' com comprovante' : ''}; aguardando a diretoria conferir e liberar o recibo.`,
+      });
+      else if (m.vencimento < hoje) avisos.push({
+        id: `vencida-${m.id}`, icone: '⚠️',
+        titulo: `Contribuição vencida — ${competenciaLabel(m.competencia)}`,
+        detalhe: `${brl(m.valor)} • venceu em ${formatarData(m.vencimento)}. Toque em "Notificar contribuição" nas contribuições para pagar no Pix e anexar o comprovante.`,
+      });
+      else if (m.vencimento === hoje) avisos.push({
+        id: `vence-hoje-${m.id}`, icone: '📅',
+        titulo: `Contribuição vence hoje — ${competenciaLabel(m.competencia)}`,
+        detalhe: `${brl(m.valor)} • vencimento ${formatarData(m.vencimento)}.`,
+      });
+    });
+  pagamentos.slice(0, 3).forEach((pg) => avisos.push({
+    id: `recibo-radio-${pg.id}`, icone: '🧾',
+    titulo: 'Recibo da contribuição liberado',
+    detalhe: `${pg.mensalidade ? competenciaLabel(pg.mensalidade.competencia) : ''} • ${brl(pg.valor)} • baixe em "Minhas contribuições".`,
+    data: formatarData(pg.data_pagamento),
+  }));
+  return avisos;
+}
+
 function PagarRadioPix({
   pendentes, colaborador, config, confirmacoes, aoConfirmar, selecionadaInicial,
 }: {
@@ -992,6 +1073,7 @@ function PagarRadioPix({
   const [msgConf, setMsgConf] = useState('');
   const [erroConf, setErroConf] = useState('');
   const [titularConta, setTitularConta] = useState('');
+  const [arquivoComprovante, setArquivoComprovante] = useState<File | null>(null);
 
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
   const hoje = new Date().toISOString().slice(0, 10);
@@ -1017,14 +1099,14 @@ function PagarRadioPix({
 
   if (pendentes.length === 0) {
     return (
-      <Cartao titulo="Doação voluntária via Pix">
-        <p>Você está em dia. Nenhuma doação voluntária pendente no momento.</p>
+      <Cartao titulo="Contribuição via Pix">
+        <p>Você está em dia. Nenhuma contribuição pendente no momento.</p>
       </Cartao>
     );
   }
   if (!config.radio_pix_chave) {
     return (
-      <Cartao titulo="Doação voluntária via Pix">
+      <Cartao titulo="Contribuição via Pix">
         <Aviso tipo="info" texto="A chave Pix da rádio ainda não foi configurada pela administração. Procure a administração ou pague diretamente na sede." />
         <div className="tabela-wrap">
           <table className="tabela">
@@ -1048,9 +1130,9 @@ function PagarRadioPix({
   }
 
   return (
-    <Cartao titulo="Doação voluntária via Pix">
+    <Cartao titulo="Contribuição via Pix">
       <SelectCampo
-        rotulo="Escolha a contribuição (competência da doação)"
+        rotulo="Escolha a contribuição (competência da contribuição)"
         value={selecionada}
         onChange={(e) => setSelecionada(e.target.value)}
       >
@@ -1064,9 +1146,10 @@ function PagarRadioPix({
         <>
           <p><b>Colaborador:</b> {colaborador.nome} — código {colaborador.codigo}</p>
           <p><b>Referência:</b> {competenciaLabel(mensalidade.competencia)}</p>
-          <p><b>Valor da doação:</b> {brl(mensalidade.valor)}</p>
+          <p><b>Valor da contribuição:</b> {brl(mensalidade.valor)}</p>
           <p><b>Vencimento:</b> {formatarData(mensalidade.vencimento)}</p>
           <p><b>Beneficiário:</b> {config.radio_pix_beneficiario}</p>
+          <p><b>Chave Pix:</b> <code style={{ wordBreak: 'break-all' }}>{config.radio_pix_chave}</code></p>
           {config.radio_pix_banco && <p><b>Banco:</b> {config.radio_pix_banco}</p>}
           <div className="qr">
             {qr && <img src={qr} alt="QR Code Pix" />}
@@ -1089,7 +1172,7 @@ function PagarRadioPix({
             <>
               <Aviso
                 tipo="info"
-                texto={`⏳ Doação confirmada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo da doação voluntária será liberado após a diretoria verificar que o valor caiu.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
+                texto={`⏳ Contribuição comunicada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo da contribuição será liberado após a diretoria verificar que o valor caiu.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
               />
               {!confirmacoes[mensalidade.id].titular_conta && (
                 <>
@@ -1101,7 +1184,7 @@ function PagarRadioPix({
                     onChange={(e) => setTitularConta(e.target.value)}
                   />
                   <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
-                    Preencha se pagou usando a conta de outra pessoa, para identificarmos o comprovante.
+                    Preencha se a contribuição saiu a conta de outra pessoa, para identificarmos o comprovante.
                   </p>
                   <div className="acoes">
                     <Botao
@@ -1137,6 +1220,10 @@ function PagarRadioPix({
                   texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix e, depois de doar, confirme novamente abaixo."
                 />
               )}
+              <label className="campo">
+                <span>📎 Anexar comprovante (foto ou PDF do Pix)</span>
+                <input type="file" accept="image/*,application/pdf" onChange={(e) => setArquivoComprovante(e.target.files?.[0] ?? null)} />
+              </label>
               <Campo
                 name="titularConta"
                 rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
@@ -1145,7 +1232,7 @@ function PagarRadioPix({
                 onChange={(e) => setTitularConta(e.target.value)}
               />
               <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
-                Preencha se pagou usando a conta de outra pessoa, para identificarmos o comprovante.
+                Preencha se a contribuição saiu a conta de outra pessoa, para identificarmos o comprovante.
               </p>
               <div className="acoes">
                 <Botao
@@ -1153,11 +1240,13 @@ function PagarRadioPix({
                   style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
-                    if (!window.confirm(`Você já fez o Pix da doação voluntária de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
+                    if (!window.confirm(`Você já fez o Pix da contribuição de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
                     setConfirmando(true);
                     setErroConf('');
                     setMsgConf('');
                     try {
+                      const comprovanteUrl = arquivoComprovante
+                        ? await uploadComprovantePagamento('radio', arquivoComprovante) : undefined;
                       const { jaExistia } = await confirmarPagamentoPeloPagador('radio', {
                         mensalidade_id: mensalidade.id,
                         pessoa_id: colaborador.id,
@@ -1166,30 +1255,32 @@ function PagarRadioPix({
                         competencia: mensalidade.competencia,
                         valor: mensalidade.valor,
                         titular_conta: titularConta.trim() || undefined,
+                        comprovante_url: comprovanteUrl,
+                        telefone: colaborador.whatsapp || colaborador.telefone || undefined,
                       });
                       setMsgConf(jaExistia
                         ? 'Sua confirmação já estava registrada e aguarda a diretoria.'
-                        : 'Doação confirmada! Agora aguarde a diretoria verificar o recebimento — o recibo será liberado após a confirmação.');
+                        : 'Contribuição comunicada! Agora aguarde a diretoria verificar o recebimento — o recibo será liberado após a confirmação.');
                       await aoConfirmar();
                     } catch (e) {
-                      setErroConf(e instanceof Error ? e.message : 'Não foi possível confirmar a doação.');
+                      setErroConf(e instanceof Error ? e.message : 'Não foi possível comunicar a contribuição.');
                     } finally {
                       setConfirmando(false);
                     }
                   }}
                 >
-                  {confirmando ? 'Confirmando…' : 'Já fiz o Pix — confirmar pagamento'}
+                  {confirmando ? 'Comunicando…' : '💬 Notificar contribuição — já fiz o Pix'}
                 </Botao>
               </div>
             </>
           )}
-          <Aviso tipo="info" texto='Depois de fazer a doação, toque em "Já fiz o Pix — confirmar pagamento" e, se quiser, envie também o comprovante no WhatsApp do financeiro. A diretoria verifica o recebimento, dá baixa e libera o recibo da doação voluntária.' />
+          <Aviso tipo="info" texto='Depois de fazer a contribuição, anexe o comprovante e toque em "Notificar contribuição". Fica pendente de baixa até a diretoria conferir e liberar o recibo; acompanhe em 🔔 Notificações.' />
           {numeroWhatsFinanceiro && (
             <div className="acoes">
               <a
                 className="btn btn-secundario"
                 href={`https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
-                  `Olá! Sou ${colaborador.nome}, código ${colaborador.codigo}. Fiz a doação voluntária referente a ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação e emissão do recibo da doação voluntária.`,
+                  `Olá! Sou ${colaborador.nome}, código ${colaborador.codigo}. Fiz a contribuição referente a ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação e emissão do recibo da contribuição.`,
                 )}`}
                 target="_blank"
                 rel="noreferrer"
@@ -1199,7 +1290,7 @@ function PagarRadioPix({
             </div>
           )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            O recibo da doação voluntária só é liberado após a diretoria confirmar que o
+            O recibo da contribuição só é liberado após a diretoria confirmar que o
             valor caiu. O Pix é processado pelo seu banco,
             com o valor e a identificação da transação acima.
           </p>
@@ -1223,7 +1314,7 @@ function CabecalhoRadio({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair:
       )}
       <div className="topo-titulo-colab">
         <h1>Rádio Nordeste FM 104,9 — Área do Colaborador</h1>
-        <p>Carnê, doações voluntárias e situação do colaborador</p>
+        <p>Carnê, contribuições e situação do colaborador</p>
       </div>
       <span className="spacer" />
       {nome && (
@@ -1641,7 +1732,7 @@ function BloqueioOperador({ titulo, bloqueantes, aoConfirmar }: {
     <div>
       <Aviso
         tipo="erro"
-        texto={`🔒 ${titulo}: remuneração paga pela diretoria e não confirmada em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias — ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)}${r.pago_em ? `, paga em ${formatarDataHora(r.pago_em)}` : ''})`).join('; ')}. Só libera após você confirmar o recebimento.`}
+        texto={`🔒 ${titulo}: remuneração liberada pela diretoria e não confirmada em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias — ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)}${r.pago_em ? `, liberada em ${formatarDataHora(r.pago_em)}` : ''})`).join('; ')}. Só libera após você confirmar o recebimento.`}
       />
       {bloqueantes.map((r) => (
         <p key={r.id} style={{ margin: '8px 0 0' }}>
@@ -1687,7 +1778,7 @@ function RemuneracoesOperador({ colaborador, lista, aoRecarregar }: { colaborado
   return (
     <Cartao titulo="Remunerações">
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-        Suas remunerações como operador de áudio. Quando a diretoria pagar e o valor cair para
+        Suas remunerações como operador de áudio. Quando a diretoria liberar e o valor cair para
         você, toque em "Confirmar recebimento" em até {PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias:
         passado esse prazo sem confirmar, sua carteira digital/crachá, o contrato voluntário e os
         requerimentos de documentação ficam bloqueados até a confirmação. A diretoria verifica do
@@ -1718,8 +1809,8 @@ function RemuneracoesOperador({ colaborador, lista, aoRecarregar }: { colaborado
                       return (
                         <div style={{ fontSize: '0.8rem', color: prazo.vencida ? 'var(--erro, #b00020)' : 'var(--muted)', marginTop: 2 }}>
                           {prazo.vencida
-                            ? `🔒 prazo de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias vencido (paga em ${r.pago_em ? formatarDataHora(r.pago_em) : ''}) — carteira digital, contrato e requerimentos bloqueados até confirmar`
-                            : `paga em ${r.pago_em ? formatarDataHora(r.pago_em) : ''} — confirme em até ${prazo.diasRestantes} dia(s) para não bloquear sua carteira digital e requerimentos`}
+                            ? `🔒 prazo de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias vencido (liberada em ${r.pago_em ? formatarDataHora(r.pago_em) : ''}) — carteira digital, contrato e requerimentos bloqueados até confirmar`
+                            : `liberada em ${r.pago_em ? formatarDataHora(r.pago_em) : ''} — confirme em até ${prazo.diasRestantes} dia(s) para não bloquear sua carteira digital e requerimentos`}
                         </div>
                       );
                     })()}

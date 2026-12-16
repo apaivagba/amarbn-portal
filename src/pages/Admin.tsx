@@ -6,7 +6,7 @@ import {
   gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
-  listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto,
+  listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto, normalizarTexto,
   baixarContribuicaoManual, listNotificacoes,
   listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
   listComprovantes, type ComprovanteFinanceiro,
@@ -19,24 +19,25 @@ import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/fo
 import { gerarDeclaracaoAdimplenciaPdf, gerarListaAdimplenciaAmarbnPdf, gerarPrestacaoSemestralAmarbnPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
 import { NIVEIS_ACESSO, podeEditarDados, podeGerenciarEnquetes, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
-import { DadosAssociado, TabelaMensalidades } from './Member';
+import MemberArea, { DadosAssociado, TabelaMensalidades } from './Member';
 import RadioAdmin from './RadioAdmin';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
-import { CentralNotificacoes } from '../components/notificacoes';
+import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 
 type AbaAdmin =
-  | 'painel' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
+  | 'painel' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
   | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
+  { id: 'minha-area', rotulo: '💚 Minha área' },
   { id: 'notificacoes', rotulo: '🔔 Notificações' },
   { id: 'associados', rotulo: 'Associados' },
   { id: 'mensalidades', rotulo: 'Mensalidades' },
-  { id: 'pagamentos', rotulo: 'Pagamentos' },
+  { id: 'pagamentos', rotulo: '⬇️ Baixa manual / Pagamentos' },
   { id: 'recibos', rotulo: 'Recibos' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'relatorios', rotulo: 'Relatórios' },
@@ -102,12 +103,36 @@ export default function Admin() {
           <SecaoComprovante origem="amarbn" aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />
         </div>
       )}
+      {abaPermitida && podeVerFinanceiro(nivel) && !somenteLeitura && (
+        <div
+          style={{
+            display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center',
+            background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10,
+            padding: '8px 10px', marginBottom: 10,
+          }}
+        >
+          <button
+            className="btn"
+            style={{ background: 'var(--laranja)', color: '#fff', padding: '8px 14px' }}
+            onClick={() => {
+              setAba('pagamentos'); setErro(''); setOk('');
+              window.setTimeout(() => document.getElementById('baixa-manual-associado')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+            }}
+          >
+            ⬇️ Baixa manual do associado
+          </button>
+          <span style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+            Pagou fora do app ou não soube informar? Dê a baixa e libere o recibo.
+          </span>
+        </div>
+      )}
       {!abaPermitida ? (
         <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
       ) : (
         <>
           {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
-          {aba === 'notificacoes' && (
+          {aba === 'minha-area' && <MinhaAreaDiretor sessao={sessao} />}
+          {aba === 'notificacoes' && (<>
             <CentralNotificacoes
               origem="amarbn"
               nomeLeitor={sessao?.nome ?? 'Diretoria AMARBN'}
@@ -118,6 +143,8 @@ export default function Admin() {
               aoErro={(t) => setErro(t)}
               aoMudarNaoLidas={setNotifNaoLidas}
             />
+            {podeVerFinanceiro(nivel) && (<FilaWhatsApp origem="amarbn" nomeLeitor={sessao?.nome ?? 'Diretoria AMARBN'} podeEditar={!somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />)}
+            </>
           )}
           {aba === 'associados' && <Associados veFinanceiro={podeVerFinanceiro(nivel)} somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -244,7 +271,7 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
       <Cartao titulo="Atalhos">
         <div className="acoes">
           <Botao onClick={() => irPara('associados')}>Cadastrar associado</Botao>
-          {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>Registrar pagamento</Botao>)}
+          {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>⬇️ Baixa manual do associado</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('recibos')}>Emitir recibos</Botao>)}
           <Botao onClick={() => irPara('relatorios')}>Emitir relatórios</Botao>
@@ -698,20 +725,8 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
 
   return (
     <div className="grade">
-      <ConfirmacoesPendentesAdmin
-        origem="amarbn"
-        titulo="Confirmações de Pix dos associados"
-        nomeDecisor={nomeDecisor}
-        somenteLeitura={somenteLeitura}
-        aoConfirmarRecebimento={confirmarRecebimento}
-        aoAvisar={aoAvisar}
-        aoErro={aoErro}
-        aoMudar={async () => {
-          await carregarUltimos();
-          if (associadoId) await carregarMensalidades(associadoId);
-        }}
-      />
       {!somenteLeitura && (
+      <div id="baixa-manual-associado" style={{ scrollMarginTop: 12 }}>
       <Cartao titulo="⬇️ Baixa manual de contribuição (pagou fora do app)">
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
           Para qualquer associado que pagou e não informou no app: escolha o associado,
@@ -789,7 +804,21 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
           {registrando ? 'Registrando…' : 'Dar baixa manual e liberar recibo'}
         </Botao>
       </Cartao>
+      </div>
       )}
+      <ConfirmacoesPendentesAdmin
+        origem="amarbn"
+        titulo="Confirmações de Pix dos associados"
+        nomeDecisor={nomeDecisor}
+        somenteLeitura={somenteLeitura}
+        aoConfirmarRecebimento={confirmarRecebimento}
+        aoAvisar={aoAvisar}
+        aoErro={aoErro}
+        aoMudar={async () => {
+          await carregarUltimos();
+          if (associadoId) await carregarMensalidades(associadoId);
+        }}
+      />
       <Cartao titulo="Últimos pagamentos">
         <div className="tabela-wrap">
           <table className="tabela">
@@ -2535,5 +2564,73 @@ function LogsAdmin() {
         </div>
       )}
     </Cartao>
+  );
+}
+
+
+/** Minha área do diretor (Alex, 16/12/2026): quem é da diretoria da
+ * associação entra na própria área de associado sem novo login —
+ * contribuições, contribuição via Pix, notificações e situação
+ * (devendo ou em dia), sempre com o termo "contribuição".
+ * O cadastro é localizado pelo associadoId da sessão (ligado no
+ * login pelo e-mail) ou, nas sessões antigas, pelo e-mail/nome. */
+function MinhaAreaDiretor({ sessao }: { sessao: ReturnType<typeof useAuth>['sessao'] }) {
+  const [associadoId, setAssociadoId] = useState<string | null>(sessao?.associadoId ?? null);
+  const [candidatos, setCandidatos] = useState<Associado[]>([]);
+  const [carregando, setCarregando] = useState(!sessao?.associadoId);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    if (sessao?.associadoId) { setAssociadoId(sessao.associadoId); setCarregando(false); return; }
+    listAssociados()
+      .then((lista) => {
+        const email = (sessao?.login ?? '').trim().toLowerCase();
+        const porEmail = lista.filter((a) => (a.email ?? '').trim().toLowerCase() === email && email);
+        if (porEmail.length === 1) { setAssociadoId(porEmail[0].id); return; }
+        const nome = normalizarTexto(sessao?.nome ?? '');
+        const porNome = lista.filter((a) => normalizarTexto(a.nome) === nome && nome);
+        if (porNome.length === 1) { setAssociadoId(porNome[0].id); return; }
+        setCandidatos(porEmail.length > 1 ? porEmail : porNome);
+      })
+      .catch((e) => setErro(e instanceof Error ? e.message : 'Não foi possível localizar seu cadastro de associado.'))
+      .finally(() => setCarregando(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (carregando) return <p>Carregando sua área de associado…</p>;
+  if (erro) return <Aviso tipo="erro" texto={erro} />;
+  if (!associadoId) {
+    return (
+      <Cartao titulo="💚 Minha área de associado">
+        {candidatos.length > 1 ? (
+          <>
+            <p style={{ marginTop: 0 }}>
+              Encontramos mais de um cadastro com seu nome/e-mail. Toque no seu para abrir
+              suas contribuições, notificações e situação (devendo ou em dia), sem novo login:
+            </p>
+            <div className="acoes">
+              {candidatos.map((a) => (
+                <Botao key={a.id} variante="secundario" onClick={() => setAssociadoId(a.id)}>
+                  {a.nome} — matrícula {a.matricula}
+                </Botao>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p style={{ marginTop: 0 }}>
+            Seu cadastro de associado não foi localizado pelo e-mail/nome do acesso da diretoria.
+            Confira em <b>Associados</b> se seu cadastro existe com o mesmo e-mail do login —
+            assim que bater, sua área de associado abre aqui, sem novo login, com contribuições,
+            contribuição via Pix, notificações e situação (devendo ou em dia).
+          </p>
+        )}
+      </Cartao>
+    );
+  }
+  return (
+    <>
+      <Aviso tipo="info" texto="💚 Sua área de associado, sem novo login: contribuições, contribuição via Pix, notificações e situação (devendo ou em dia)." />
+      <MemberArea associadoIdDireto={associadoId} embutido />
+    </>
   );
 }

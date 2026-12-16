@@ -13,7 +13,7 @@ import {
   decidirRemuneracaoOperador, definirValorRemuneracaoOperador, editarRemuneracaoOperador,
   excluirRemuneracaoOperador, lancarRemuneracaoOperador, listRemuneracoesOperadores, marcarRemuneracaoComoPaga, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS,
   listValoresRemuneracaoOperadores, type RemuneracaoOperador,
-  contribuicoesVencidasEmAberto, listEnquetes, statusEfetivoEnquete, listNotificacoes, baixarDoacaoManualRadio, competenciaAtual,
+  contribuicoesVencidasEmAberto, listEnquetes, ROTULOS_PAPEL_PROGRAMA, statusEfetivoEnquete, listNotificacoes, baixarDoacaoManualRadio, competenciaAtual,
   type SolicitacaoDeclaracao, type SolicitacaoContrato,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
@@ -26,7 +26,7 @@ import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
-import { CentralNotificacoes } from '../components/notificacoes';
+import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 
 type SubAba = 'notificacoes' | 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
@@ -110,7 +110,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
       {subabasVisiveis.length === 0 && (
         <Aviso tipo="erro" texto="Você não tem acesso liberado nesta área. Fale com a diretoria para liberar o seu acesso." />
       )}
-      {subPermitida && sub === 'notificacoes' && (
+      {subPermitida && sub === 'notificacoes' && (<>
         <CentralNotificacoes
           origem="radio"
           nomeLeitor={sessao?.nome ?? 'Diretoria da Rádio'}
@@ -121,6 +121,8 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
           aoErro={aoErro}
           aoMudarNaoLidas={setNotifNaoLidas}
         />
+          {podeVerFinanceiroRadio(nivel) && (<FilaWhatsApp origem="radio" nomeLeitor={sessao?.nome ?? 'Diretoria da Rádio'} podeEditar={nivel !== 'apoiadores_radio'} aoAvisar={aoAvisar} aoErro={aoErro} />)}
+        </>
       )}
       {subPermitida && sub === 'programas' && <ProgramasAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
@@ -359,7 +361,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
           <div className="tabela-wrap">
             <table className="tabela">
               <thead>
-                <tr><th>Código</th><th>Nome</th><th>Programas</th><th>Valor p/ Rádio</th><th>Valor p/ Operador</th><th>Situação</th><th></th></tr>
+                <tr><th>Código</th><th>Nome</th><th>Programas</th><th>Papel no programa</th><th>Contribuição p/ Rádio</th><th>Valor p/ Operador</th><th>Situação</th><th></th></tr>
               </thead>
               <tbody>
                 {lista.map((c) => (
@@ -369,13 +371,14 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                     <td>{(extrasColab[c.id]?.programas?.length
                       ? extrasColab[c.id].programas!.map((id) => programas.find((p) => p.id === id)?.nome).filter(Boolean).join(', ')
                       : c.programa?.nome) ?? '—'}</td>
-                    <td>{brl(c.valor_mensalidade)}</td>
+                    <td>{ROTULOS_PAPEL_PROGRAMA[c.papel_programa ?? 'sem_custo']}{c.papel_programa === 'agregado' && c.responsavel_programa_nome ? ` — responsável: ${c.responsavel_programa_nome}` : ''}</td>
+                    <td>{c.papel_programa === 'responsavel' ? brl(c.valor_mensalidade) : 'Sem custo'}</td>
                     <td>{brl(extrasColab[c.id]?.valor_operador ?? 0)}</td>
                     <td><span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span></td>
                     <td>
                       <button className="btn btn-fantasma-escuro" onClick={() => setVer(c)}>Ver</button>{' '}
                       <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(c); setNovo(false); }}>Editar</button>{' '}
-                      <button className="btn btn-fantasma-escuro" onClick={() => { setCarneDe(c); setCarneGerado(null); setValorCarne(String(c.valor_mensalidade ?? '')); }}>Carnê</button>{' '}
+                      <button className="btn btn-fantasma-escuro" disabled={c.papel_programa !== 'responsavel'} title={c.papel_programa !== 'responsavel' ? 'Carnê só para o responsável pela contribuição do programa' : undefined} onClick={() => { setCarneDe(c); setCarneGerado(null); setValorCarne(String(c.valor_mensalidade ?? '')); }}>Carnê</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(c)}>Excluir</button>
                     </td>
                   </tr>
@@ -394,7 +397,8 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
           <p><b>CPF:</b> {ver.cpf || '—'}</p>
           <p><b>Telefone:</b> {ver.telefone || '—'} • <b>WhatsApp:</b> {ver.whatsapp || '—'}</p>
           <p><b>E-mail:</b> {ver.email || '—'}</p>
-          <p><b>Valor mensal p/ Rádio:</b> {brl(ver.valor_mensalidade)} • <b>Valor mensal p/ Operador:</b> {brl(extrasColab[ver.id]?.valor_operador ?? 0)} • <b>Vencimento:</b> dia {ver.dia_vencimento}</p>
+          <p><b>Papel no programa:</b> {ROTULOS_PAPEL_PROGRAMA[ver.papel_programa ?? 'sem_custo']}{ver.papel_programa === 'agregado' && ver.responsavel_programa_nome ? ` — responsável: ${ver.responsavel_programa_nome}` : ''}</p>
+          <p><b>Contribuição mensal p/ Rádio:</b> {ver.papel_programa === 'responsavel' ? brl(ver.valor_mensalidade) : 'Sem custo'} • <b>Valor mensal p/ Operador:</b> {brl(extrasColab[ver.id]?.valor_operador ?? 0)} • <b>Vencimento:</b> dia {ver.dia_vencimento}</p>
           <p><b>Início:</b> {formatarData(ver.data_inicio)} • <b>Situação:</b> {ver.situacao}</p>
           <p><b>Observações:</b> {ver.observacoes || '—'}</p>
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
@@ -606,6 +610,23 @@ function FormularioColaborador({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colaborador?.id]);
   const [fotoUrl, setFotoUrl] = useState(colaborador?.foto_url ?? '');
+  const [programaSel, setProgramaSel] = useState(colaborador?.programa_id ?? '');
+  const [papelSel, setPapelSel] = useState<'responsavel' | 'agregado'>(
+    colaborador?.papel_programa === 'responsavel' ? 'responsavel' : 'agregado',
+  );
+  const [transferir, setTransferir] = useState(false);
+  const [responsaveis, setResponsaveis] = useState<Record<string, RadioColaborador>>({});
+  useEffect(() => {
+    listRadioColaboradores().then((todos) => {
+      const mapa: Record<string, RadioColaborador> = {};
+      todos.forEach((x) => {
+        if (x.programa_id && x.papel_programa === 'responsavel') mapa[x.programa_id] = x;
+      });
+      setResponsaveis(mapa);
+    }).catch(() => undefined);
+  }, []);
+  const responsavelAtual = programaSel ? responsaveis[programaSel] : undefined;
+  const conflitoPapel = papelSel === 'responsavel' && responsavelAtual && responsavelAtual.id !== colaborador?.id;
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const inputFotoRef = useRef<HTMLInputElement>(null);
   const c = colaborador;
@@ -644,7 +665,11 @@ function FormularioColaborador({
         situacao: String(fd.get('situacao') || 'ativo') as RadioColaborador['situacao'],
         data_inicio: String(fd.get('data_inicio') || hoje),
         observacoes: String(fd.get('observacoes') || ''),
+      }, {
+        papelPrograma: programaSel ? papelSel : undefined,
+        transferirResponsabilidade: Boolean(conflitoPapel && transferir),
       });
+      if (salvoColab.aviso_papel_programa) aoErro(salvoColab.aviso_papel_programa);
       {
         const cfg = await getTodasConfigs().catch(() => ({} as Record<string, string>));
         let extras: Record<string, unknown> = {};
@@ -652,7 +677,7 @@ function FormularioColaborador({
         const programaPrincipal = String(fd.get('programa_id') || '');
         extras[salvoColab.id] = {
           programas: Array.from(new Set([...(programaPrincipal ? [programaPrincipal] : []), ...programasMultiplos])),
-          valor_radio: Number(fd.get('valor_mensalidade') || 0),
+          valor_radio: salvoColab.valor_mensalidade,
           valor_operador: Number(String(fd.get('valor_operador') || '').replace(',', '.')) || 0,
           atualizado_em: new Date().toISOString(),
         };
@@ -679,13 +704,17 @@ function FormularioColaborador({
         <Campo name="telefone" rotulo="Telefone" defaultValue={c?.telefone ?? ''} />
         <Campo name="whatsapp" rotulo="WhatsApp" defaultValue={c?.whatsapp ?? ''} />
         <Campo name="email" type="email" rotulo="E-mail" defaultValue={c?.email ?? ''} />
-        <SelectCampo name="programa_id" rotulo="Programa" defaultValue={c?.programa_id ?? ''}>
+        <SelectCampo name="programa_id" rotulo="Programa" value={programaSel} onChange={(e) => { setProgramaSel(e.target.value); setTransferir(false); }}>
           <option value="">Sem programa</option>
           {programas.map((p) => (
             <option key={p.id} value={p.id}>{p.nome}</option>
           ))}
         </SelectCampo>
-        <Campo name="valor_mensalidade" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal para a Rádio (R$)" defaultValue={c?.valor_mensalidade ?? 0} />
+        <SelectCampo rotulo="Papel no programa" value={papelSel} onChange={(e) => setPapelSel(e.target.value as 'responsavel' | 'agregado')}>
+          <option value="agregado">👥 Agregado (sem custo, sem cobrança/notificação)</option>
+          <option value="responsavel">⭐ Responsável pela contribuição do programa</option>
+        </SelectCampo>
+        <Campo name="valor_mensalidade" type="number" step="0.01" min={papelSel === 'responsavel' ? '0.01' : '0'} required={papelSel === 'responsavel'} disabled={papelSel !== 'responsavel'} rotulo="Valor da contribuição mensal para a Rádio (R$) — só o responsável" defaultValue={c?.valor_mensalidade ?? 0} />
         <Campo name="valor_operador" type="number" step="0.01" min="0" rotulo="Valor da contribuição mensal para o Operador (R$)" value={valorOperador} onChange={(e) => setValorOperador(e.target.value)} placeholder="Ex.: 50,00" />
         <Campo name="dia_vencimento" type="number" min="1" max="28" rotulo="Dia de vencimento" defaultValue={c?.dia_vencimento ?? 10} />
         <Campo name="data_inicio" type="date" rotulo="Data de início" defaultValue={c?.data_inicio ?? hoje} />
@@ -696,6 +725,21 @@ function FormularioColaborador({
         </SelectCampo>
         <Campo name="observacoes" rotulo="Observações" defaultValue={c?.observacoes ?? ''} />
       </div>
+      {conflitoPapel && (
+        <div style={{ margin: '0 0 12px' }}>
+          <Aviso tipo="erro" texto={`⚠️ Este programa já tem um responsável pela contribuição (${responsavelAtual?.nome}). Sem transferir, este colaborador entra como agregado, sem custo.`} />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 8, cursor: 'pointer' }}>
+            <input type="checkbox" checked={transferir} onChange={(e) => setTransferir(e.target.checked)} style={{ width: 20, height: 20 }} />
+            <span><b>Diretoria:</b> transferir a responsabilidade para este colaborador ({responsavelAtual?.nome} vira agregado, sem custo, e as cobranças em aberto dele são canceladas).</span>
+          </label>
+        </div>
+      )}
+      {papelSel === 'agregado' && programaSel && (
+        <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+          Agregado: sem custo, sem carnê e sem notificação de contribuição.
+          {responsavelAtual && responsavelAtual.id !== c?.id ? ` Responsável atual: ${responsavelAtual.nome}.` : ''}
+        </p>
+      )}
       <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
         <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
           Programas dos quais participa (operador pode ter vários)
@@ -1079,6 +1123,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const filtrados = colaboradores.filter((c) =>
     !busca.trim() || `${c.nome} ${c.codigo}`.toLowerCase().includes(busca.trim().toLowerCase()));
   const ehOperador = Boolean(colaborador?.cargo && /operador/i.test(colaborador.cargo));
+  const ehAgregado = Boolean(colaborador && colaborador.papel_programa !== 'responsavel');
 
   async function carregarPagamentos() {
     try { setPagamentos(await listRadioPagamentos({})); }
@@ -1143,7 +1188,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           <SelectCampo rotulo="Colaborador" value={colaboradorId} onChange={(e) => setColaboradorId(e.target.value)}>
             <option value="">Selecione…</option>
             {filtrados.map((c) => (
-              <option key={c.id} value={c.id}>{c.codigo} — {c.nome}{c.programa?.nome ? ` (${c.programa.nome})` : ''}</option>
+              <option key={c.id} value={c.id}>{c.codigo} — {c.nome}{c.programa?.nome ? ` (${c.programa.nome})` : ''} — {ROTULOS_PAPEL_PROGRAMA[c.papel_programa ?? 'sem_custo']}</option>
             ))}
           </SelectCampo>
           <Campo rotulo="Mês da doação" type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
@@ -1158,9 +1203,11 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         </div>
         {colaborador && (
           <Aviso
-            tipo={ehOperador || doMes?.situacao === 'pago' ? 'erro' : 'info'}
+            tipo={ehOperador || ehAgregado || doMes?.situacao === 'pago' ? 'erro' : 'info'}
             texto={ehOperador
-              ? `⚠️ ${colaborador.nome} é operador de áudio e não faz doação voluntária; a remuneração dele fica na aba Remunerações.`
+              ? `⚠️ ${colaborador.nome} é operador de áudio e não tem contribuição; a remuneração dele fica na aba Remunerações.`
+              : ehAgregado
+                ? `⚠️ ${colaborador.nome} é agregado do programa, sem custo. A contribuição é só do responsável${colaborador.responsavel_programa_nome ? ` (${colaborador.responsavel_programa_nome})` : ''}; selecione o responsável para dar a baixa.`
               : doMes?.situacao === 'pago'
                 ? `⚠️ ${competenciaLabel(competencia)} já está PAGO para ${colaborador.nome}. Para corrigir, exclua o pagamento anterior na lista abaixo.`
                 : doMes
@@ -1184,7 +1231,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           </p>
         )}
         <Botao
-          disabled={!colaborador || ehOperador || !competencia || !(Number(valor) > 0) || !dataPagamento || doMes?.situacao === 'pago' || registrando}
+          disabled={!colaborador || ehOperador || ehAgregado || !competencia || !(Number(valor) > 0) || !dataPagamento || doMes?.situacao === 'pago' || registrando}
           onClick={async () => {
             if (!colaborador) return;
             setRegistrando(true);
@@ -1355,7 +1402,7 @@ async function montarListaApresentadores(): Promise<DadosListaApresentadores> {
   const inadimplentes: ItemListaApresentadores[] = [];
   let foraDaLista = 0;
   colaboradores.forEach((c) => {
-    if (/operador/i.test(c.cargo ?? '') || c.situacao !== 'ativo') { foraDaLista += 1; return; }
+    if (c.papel_programa !== 'responsavel' || c.situacao !== 'ativo') { foraDaLista += 1; return; }
     const suas = porColaborador.get(c.id) ?? [];
     const vencidas = contribuicoesVencidasEmAberto(suas);
     const maisAntiga = suas

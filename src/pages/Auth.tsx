@@ -30,6 +30,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [identificacaoColaborador, setIdentificacaoColaborador] = useState<{ nome: string; programaId: string } | null>(null);
   const [cadastroDirecao, setCadastroDirecao] = useState<CadastroDirecaoColaborador | null>(null);
   const [verificouColaborador, setVerificouColaborador] = useState(false);
+  const [responsavelPrograma, setResponsavelPrograma] = useState(false);
 
   useEffect(() => {
     if (tela !== 'login-admin') return;
@@ -335,7 +336,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   telefone: String(fd.get('telefone')),
                   programaId: String(fd.get('programa') || ''),
                   cargo: String(fd.get('cargo') || ''),
-                  valorMensal: Number(String(fd.get('valorPrograma') || '').replace(',', '.')) || 0,
+                  valorMensal: responsavelPrograma ? Number(String(fd.get('valorPrograma') || '').replace(',', '.')) || 0 : 0,
+                  responsavelPrograma,
                   diaVencimento: 10,
                   senha: String(fd.get('senha')),
                 });
@@ -381,23 +383,38 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <option value="Diretor">Diretor</option>
             </SelectCampo>
             <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-              Operador de áudio não paga pelo programa: deixe o valor em branco. Ele tem
-              direito ao crachá digital de operador (com foto) e a solicitar declaração.
+              Operador de áudio não tem custo de contribuição. Ele tem direito ao crachá
+              digital de operador (com foto) e a solicitar declaração.
             </p>
-            <Campo
-              name="valorPrograma"
-              type="number"
-              step="0.01"
-              min="0"
-              rotulo="Valor mensal que você paga para ter o programa no ar (R$) — opcional"
-              placeholder="Ex.: 150,00"
-            />
-            <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-              Se você é o responsável pelo pagamento do programa, informe o valor: as
-              mensalidades são geradas do mês atual até dezembro. Se não souber ou se outra
-              pessoa do programa é a responsável, deixe em branco — o valor é um só para o
-              programa inteiro e não é duplicado.
-            </p>
+            <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
+              <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
+                Você é o responsável pela contribuição do programa?
+              </legend>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
+                <input type="radio" name="responsavelPrograma" checked={responsavelPrograma} onChange={() => setResponsavelPrograma(true)} />
+                Sim, sou o responsável pelo programa
+              </label>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
+                <input type="radio" name="responsavelPrograma" checked={!responsavelPrograma} onChange={() => setResponsavelPrograma(false)} />
+                Não, sou agregado do programa (sem custo)
+              </label>
+              <p style={{ fontSize: '0.88rem', color: 'var(--muted)', margin: '6px 0 0' }}>
+                A contribuição é uma só por programa e é só do responsável. Agregado não
+                recebe cobrança nem notificação de contribuição. Se o programa já tiver
+                responsável, você entra como agregado e é avisado.
+              </p>
+            </fieldset>
+            {responsavelPrograma && (
+              <Campo
+                name="valorPrograma"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                rotulo="Valor da contribuição mensal do programa (R$)"
+                placeholder="Ex.: 150,00"
+              />
+            )}
             <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
             <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
               <input

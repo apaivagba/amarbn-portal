@@ -139,7 +139,7 @@ export function ConfirmacoesPendentesAdmin({
             <tbody>
               {aguardando.map((c) => (
                 <tr key={c.id}>
-                  <td>{c.nome} ({c.identificacao}){c.titular_conta ? <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>Pix de conta de terceiro: {c.titular_conta}</div> : null}{c.observacao ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{c.observacao}</div> : null}</td>
+                  <td>{c.nome} ({c.identificacao}){c.titular_conta ? <div style={{ fontSize: '0.85rem', fontWeight: 700 }}>Pix de conta de terceiro: {c.titular_conta}</div> : null}{c.observacao ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>{c.observacao}</div> : null}{c.comprovante_url ? <div><a href={c.comprovante_url} target="_blank" rel="noreferrer">🧾 Ver comprovante anexado</a></div> : null}</td>
                   <td>{competenciaLabel(c.competencia)}</td>
                   <td>{brl(c.valor)}</td>
                   <td>{formatarDataHora(c.confirmado_pagador_em)}</td>
@@ -175,7 +175,7 @@ export function ConfirmacoesPendentesAdmin({
               <tbody>
                 {decididas.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.nome} ({c.identificacao}){c.titular_conta ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>Pix de conta de terceiro: {c.titular_conta}</div> : null}</td>
+                    <td>{c.nome} ({c.identificacao}){c.titular_conta ? <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>Pix de conta de terceiro: {c.titular_conta}</div> : null}{c.comprovante_url ? <div><a href={c.comprovante_url} target="_blank" rel="noreferrer">🧾 Comprovante</a></div> : null}</td>
                     <td>{competenciaLabel(c.competencia)}</td>
                     <td>{brl(c.valor)}</td>
                     <td>

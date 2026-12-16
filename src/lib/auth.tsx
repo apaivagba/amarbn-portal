@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, responsavelDoPrograma, saveAssociado, saveRadioColaborador } from './db';
+import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, saveAssociado, saveRadioColaborador } from './db';
 import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
@@ -51,6 +51,8 @@ interface AuthContexto {
     valorMensal: number;
     diaVencimento: number;
     senha: string;
+    /** true = responsável pela contribuição; false = agregado sem custo. */
+    responsavelPrograma?: boolean;
   }) => Promise<void>;
   sair: () => void;
 }
@@ -175,12 +177,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : 'Este cadastro é da diretoria da rádio e não tem acesso à área da AMARBN.',
       );
     }
+    // Minha área sem novo login: liga o diretor ao cadastro de
+    // associado dele pelo e-mail (quando houver).
+    let associadoIdDiretor: string | null = null;
+    try {
+      const sb = requireSupabase();
+      const { data } = await sb.from('associados').select('id, email').ilike('email', normalizarEmail(usuario.login));
+      const achado = ((data as { id: string; email: string | null }[] | null) ?? []).find(
+        (a) => normalizarEmail(a.email) === normalizarEmail(usuario.login),
+      );
+      associadoIdDiretor = achado?.id ?? null;
+    } catch { /* Minha área resolve pelo nome depois */ }
     guardar({
       usuarioId: usuario.id,
       nome: usuario.nome,
       login: usuario.login,
       papel: 'admin',
       nivel: usuario.nivel,
+      associadoId: associadoIdDiretor,
       origem,
     });
   }
@@ -632,6 +646,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     valorMensal: number;
     diaVencimento: number;
     senha: string;
+    responsavelPrograma?: boolean;
   }) {
     const sb = requireSupabase();
     const cpfDigitos = somenteDigitos(dados.cpf);
@@ -671,12 +686,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         && (!dados.programaId || !c.programa_id || c.programa_id === dados.programaId),
     );
 
-    // Valor do programa é um só: se já há responsável, não duplica.
-    let valorPrograma = /operador/i.test(dados.cargo) ? 0 : dados.valorMensal || 0;
-    if (valorPrograma > 0 && dados.programaId) {
-      const responsavel = await responsavelDoPrograma(dados.programaId, existente?.id);
-      if (responsavel) valorPrograma = 0;
+    // Responsável x agregado: só o responsável tem valor de
+    // contribuição. Agregado entra sem custo; se marcar responsável
+    // onde já existe um, saveRadioColaborador vincula como agregado
+    // com aviso (só a diretoria transfere a responsabilidade).
+    const ehOperador = /operador/i.test(dados.cargo);
+    const querResponsavel = !ehOperador && dados.responsavelPrograma !== false && (dados.valorMensal || 0) > 0;
+    if (!ehOperador && dados.responsavelPrograma && !dados.programaId) {
+      throw new Error('Escolha o programa do qual você é o responsável.');
     }
+    if (!ehOperador && dados.responsavelPrograma && !(dados.valorMensal > 0)) {
+      throw new Error('Informe o valor da contribuição mensal do responsável pelo programa.');
+    }
+    const valorPrograma = querResponsavel ? dados.valorMensal : 0;
+    const papelPrograma = ehOperador ? undefined : querResponsavel ? 'responsavel' as const : 'agregado' as const;
 
     let colaborador: { id: string; codigo: string; nome: string };
     if (existente) {
@@ -697,11 +720,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
         programa_id: dados.programaId || existente.programa_id || null,
-        valor_mensalidade: valorPrograma || undefined,
+        valor_mensalidade: valorPrograma,
         dia_vencimento: dados.diaVencimento || undefined,
         cargo: existente.cargo || dados.cargo.trim() || 'Apresentador / Repórter / Comentarista',
         situacao: 'ativo',
-      });
+      }, { papelPrograma });
     } else {
       colaborador = await saveRadioColaborador({
         nome: dados.nome.trim(),
@@ -715,7 +738,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cargo: dados.cargo.trim() || 'Apresentador / Repórter / Comentarista',
         situacao: 'ativo',
         data_inicio: new Date().toISOString().slice(0, 10),
-      });
+      }, { papelPrograma });
     }
 
     const { data: criado, error } = await sb
