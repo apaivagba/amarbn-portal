@@ -490,7 +490,7 @@ async function assinaturaDigital(
   const a = assinaturaIdExistente
     ? { id: assinaturaIdExistente }
     : await registrarAssinaturaDigital(documento, resumo, assinante, cargo);
-  const url = `https://amarbn-portal.vercel.app/?validar-assinatura=${a.id}`;
+  const url = `https://amarbn.radionordestefm.com.br/?validar-assinatura=${a.id}`;
   try {
     const qr = await QRCode.toDataURL(url, { width: 300, margin: 1 });
     doc.addImage(qr, 'PNG', 160, y - 6, 34, 34);
@@ -679,6 +679,103 @@ export async function gerarRelatorioPdf(
   }
 
   doc.save(arquivo);
+}
+
+
+/** Relatório financeiro filtrado (Alex, 16/12/2026): pessoa/destinatário,
+ * categoria, tipo e período, com totais. Vale para AMARBN e Rádio; a
+ * assinatura digital é sempre de José Maurício Evaristo da Silva,
+ * presidente da AMARBN, com QR Code de autenticação/veracidade. */
+export async function gerarRelatorioFinanceiroFiltradoPdf(dados: {
+  origem: 'amarbn' | 'radio';
+  filtros: string;
+  itens: { data: string; pessoa: string; descricao: string; categoria: string; tipo: 'entrada' | 'saida'; valor: number; referencia?: string | null }[];
+  entradas: number;
+  saidas: number;
+  saldo: number;
+}): Promise<Blob> {
+  const doc = new jsPDF();
+  const radio = dados.origem === 'radio';
+  const logo = await carregarLogo(radio ? '/logo-nordeste.png' : '/logo-amarbn.jpg');
+  let y = cabecalhoTimbrado(
+    doc,
+    'RELATÓRIO FINANCEIRO FILTRADO',
+    logo ? { ...logo, formato: radio ? 'PNG' : 'JPEG' } : null,
+    radio ? 'Rádio Nordeste FM 104,9' : 'AMARBN',
+    radio
+      ? ['Rua Severino de Paiva Resende, 234, 1º andar, Bairro Nordeste I, Guarabira/PB', 'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com']
+      : ['Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I', `CNPJ: ${CNPJ}`, 'Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB'],
+  );
+  y = paragrafo(doc, `Filtros aplicados: ${dados.filtros}.`, y, 9.5);
+  const cabecalhoTabela = (yy: number) => {
+    doc.setFillColor(30, 90, 168);
+    doc.rect(14, yy, 182, 8, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.text('Data', 15.5, yy + 5.5);
+    doc.text('Pessoa/destinatário', 36, yy + 5.5);
+    doc.text('Descrição/categoria', 82, yy + 5.5);
+    doc.text('Tipo', 146, yy + 5.5);
+    doc.text('Valor', 194.5, yy + 5.5, { align: 'right' });
+    return yy + 8;
+  };
+  y = cabecalhoTabela(y);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  if (dados.itens.length === 0) {
+    doc.setTextColor(40, 40, 40);
+    doc.text('Nenhum lançamento encontrado com esses filtros.', 14, y + 6);
+    y += 12;
+  }
+  dados.itens.forEach((item, idx) => {
+    const pessoa = doc.splitTextToSize(item.pessoa, 42);
+    const descricao = doc.splitTextToSize(`${item.descricao} (${item.categoria})${item.referencia ? ` — ${item.referencia}` : ''}`, 58);
+    const altura = Math.max(8, Math.max(pessoa.length, descricao.length) * 4.5 + 3);
+    if (y + altura > 272) {
+      doc.addPage();
+      y = cabecalhoTabela(14);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+    }
+    if (idx % 2 === 1) { doc.setFillColor(247, 247, 247); doc.rect(14, y, 182, altura, 'F'); }
+    doc.setTextColor(40, 40, 40);
+    doc.text(formatarData(item.data), 15.5, y + 5.5);
+    doc.text(pessoa, 36, y + 5.5);
+    doc.text(descricao, 82, y + 5.5);
+    doc.text(item.tipo === 'entrada' ? 'Receita' : 'Despesa', 146, y + 5.5);
+    doc.text(brl(item.valor), 194.5, y + 5.5, { align: 'right' });
+    doc.setDrawColor(220, 220, 220);
+    doc.line(14, y + altura, 196, y + altura);
+    y += altura;
+  });
+  y += 7;
+  if (y > 232) { doc.addPage(); y = 20; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(40, 40, 40);
+  doc.text(`Total de receitas/entradas: ${brl(dados.entradas)}`, 14, y); y += 7;
+  doc.text(`Total de despesas/saídas: ${brl(dados.saidas)}`, 14, y); y += 7;
+  doc.text(`Saldo do filtro: ${brl(dados.saldo)}`, 14, y); y += 7;
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Quantidade de lançamentos: ${dados.itens.length}`, 14, y); y += 10;
+  doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
+  y += 14;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y,
+    `Relatório financeiro filtrado — ${radio ? 'Rádio Nordeste FM 104,9' : 'AMARBN'}`,
+    `Filtros: ${dados.filtros}; ${dados.itens.length} lançamento(s); receitas ${brl(dados.entradas)}; despesas ${brl(dados.saidas)}; saldo ${brl(dados.saldo)}`,
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
+  const total = doc.getNumberOfPages();
+  for (let pagina = 1; pagina <= total; pagina++) {
+    doc.setPage(pagina);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(120, 120, 120);
+    doc.text(`Emitido em ${formatarData(new Date().toISOString().slice(0, 10))}`, 14, 290);
+    doc.text(`Página ${pagina} de ${total}`, 196, 290, { align: 'right' });
+  }
+  return doc.output('blob');
 }
 
 /** Declaração de que o associado está em dia com a associação, em papel
@@ -1150,7 +1247,8 @@ export async function gerarPrestacaoContasPdf(dados: {
     dados.detalhado
       ? (anual ? 'Prestação de contas anual detalhada — Rádio Nordeste FM 104,9' : 'Prestação de contas detalhada — Rádio Nordeste FM 104,9')
       : (anual ? 'Prestação de contas anual (valores globais) — Rádio Nordeste FM 104,9' : 'Prestação de contas semestral (valores globais) — Rádio Nordeste FM 104,9'),
-    `${periodoRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo ${brl(dados.detalhado ? dados.saldoFinal : dados.entradas - dados.saidas)}${lista ? `; anexo com apresentadores: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`);
+    `${periodoRotulo}: entradas ${brl(dados.entradas)}, saídas ${brl(dados.saidas)}, saldo ${brl(dados.detalhado ? dados.saldoFinal : dados.entradas - dados.saidas)}${lista ? `; anexo com apresentadores: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`,
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
   if (lista) {
     doc.addPage();
     desenharPaginaListaAdimplencia(doc, {
@@ -1591,6 +1689,6 @@ export async function gerarListaApresentadoresRadioPdf(dados: ListaAdimplenciaPd
   cabecalho(doc, 'AUTENTICAÇÃO DO DOCUMENTO');
   await assinaturaDigital(doc, 58, 'Lista de apresentadores adimplentes e inadimplentes — Rádio Nordeste FM 104,9',
     `Emitida em ${dados.emitidoEm}: ${dados.adimplentes.length} adimplentes e ${dados.inadimplentes.length} inadimplentes`,
-    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo);
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
   return doc.output('blob');
 }

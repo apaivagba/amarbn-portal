@@ -27,6 +27,7 @@ import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
 import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
+import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
 
 type SubAba = 'notificacoes' | 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
@@ -44,7 +45,7 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'enquetes', rotulo: '🗳️ Enquetes' },
 ];
 
-export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null }) {
+export default function RadioAdmin({ aoAvisar, aoErro, nivel, aoMudarIdentidadeFinanceiro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void; nivel?: string | null; aoMudarIdentidadeFinanceiro?: (identidade: 'amarbn' | 'radio' | null) => void }) {
   const { sessao } = useAuth();
   const [sub, setSub] = useState<SubAba>(nivel === 'financeiro_radio' ? 'financeiro' : nivel === 'apoiadores_radio' ? 'apoiadores' : 'colaboradores');
   // Financeiro e prestação de contas da rádio só existem para quem Alex liberou.
@@ -60,6 +61,11 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
     return false;
   });
   const subPermitida = subabasVisiveis.some((s) => s.id === sub);
+  useEffect(() => {
+    // Financeiro/prestação da rádio: logo Nordeste FM no cabeçalho.
+    aoMudarIdentidadeFinanceiro?.('radio');
+    return () => aoMudarIdentidadeFinanceiro?.(null);
+  }, [sub, aoMudarIdentidadeFinanceiro]);
   const [pendConf, setPendConf] = useState(0);
   const [pendEnq, setPendEnq] = useState(0);
   const [pendRem, setPendRem] = useState(0);
@@ -783,7 +789,8 @@ function FormularioColaborador({
 
 function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const { sessao } = useAuth();
-  const [lista, setLista] = useState<RadioLancamento[]>([]);
+  const [todosLancamentos, setTodosLancamentos] = useState<RadioLancamento[]>([]);
+  const [pagamentosRadio, setPagamentosRadio] = useState<RadioPagamento[]>([]);
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
   const [excluindo, setExcluindo] = useState<RadioLancamento | null>(null);
   const [editando, setEditando] = useState<RadioLancamento | null>(null);
@@ -797,11 +804,13 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 
   async function carregar() {
     try {
-      const [l, s] = await Promise.all([
-        listRadioFinanceiro({ mes }),
+      const [l, s, pags] = await Promise.all([
+        listRadioFinanceiro({}),
         saldoInicialRadio(`${mes}-01`),
+        listRadioPagamentos({}).catch(() => [] as RadioPagamento[]),
       ]);
-      setLista(l);
+      setTodosLancamentos(l);
+      setPagamentosRadio(pags);
       setSaldoInicial(s);
       listComprovantes('radio').then(setComprovantes).catch(() => undefined);
     } catch (e) {
@@ -816,6 +825,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
     if (editando) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [editando]);
 
+  const lista = useMemo(() => todosLancamentos.filter((l) => l.data.slice(0, 7) === mes), [todosLancamentos, mes]);
   const totais = useMemo(() => {
     const entradas = lista.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + l.valor, 0);
     const saidas = lista.filter((l) => l.tipo === 'saida').reduce((s, l) => s + l.valor, 0);
@@ -858,6 +868,33 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
         <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
       </div>
+
+      <FiltrosFinanceiro
+        origem="radio"
+        aoErro={aoErro}
+        itens={[
+          ...todosLancamentos.map((l): ItemFinanceiroFiltrado => ({
+            id: `radio-${l.id}`, data: l.data, descricao: l.descricao,
+            categoria: l.categoria || 'Sem categoria', tipo: l.tipo, valor: Number(l.valor),
+            referencia: l.referencia, editavel: true,
+            comprovanteUrl: comprovantes.find((c) => c.lancamento_id === l.id)?.url,
+          })),
+          ...pagamentosRadio.map((pg): ItemFinanceiroFiltrado => ({
+            id: `doacao-${pg.id}`, data: String(pg.data_pagamento).slice(0, 10),
+            descricao: `Doação voluntária de apresentador${pg.mensalidade?.competencia ? ` (${competenciaLabel(pg.mensalidade.competencia)})` : ''} — ${pg.forma}`,
+            pessoa: pg.colaborador?.nome ?? 'Apresentador',
+            categoria: 'Doações voluntárias de apresentadores', tipo: 'entrada', valor: Number(pg.valor),
+          })),
+        ]}
+        aoEditar={(id) => {
+          const l = todosLancamentos.find((x) => `radio-${x.id}` === id);
+          if (l) { setEditando(l); setMes(l.data.slice(0, 7)); }
+        }}
+        aoExcluir={(id) => {
+          const l = todosLancamentos.find((x) => `radio-${x.id}` === id);
+          if (l) setExcluindo(l);
+        }}
+      />
 
       <div ref={formRef}>
       <Cartao titulo={editando ? 'Editar lançamento' : 'Novo lançamento'}>
@@ -1031,7 +1068,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
               <p><b>Saldo final:</b> {brl(saldoFinal)}</p>
             </>
           )}
-          <p style={{ fontSize: '0.85rem' }}>Emitido em {formatarData(new Date().toISOString().slice(0, 10))}</p>
+          <p style={{ fontSize: '0.85rem' }}>Emitido em {formatarData(new Date().toISOString().slice(0, 10))}. Relatório financeiro assinado digitalmente por José Maurício Evaristo da Silva, presidente da AMARBN — baixe o PDF assinado com QR Code nos filtros acima ou na prestação de contas.</p>
         </div>
         <div className="acoes" style={{ marginTop: 12 }}>
           <Botao

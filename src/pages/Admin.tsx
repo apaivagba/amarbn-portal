@@ -26,6 +26,7 @@ import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
 import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
+import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
 
 type AbaAdmin =
   | 'painel' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
@@ -47,7 +48,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'configuracoes', rotulo: 'Configurações' },
 ];
 
-export default function Admin() {
+export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentidadeFinanceiro?: (identidade: 'amarbn' | 'radio' | null) => void } = {}) {
   const { sessao } = useAuth();
   const [aba, setAba] = useState<AbaAdmin>(() => (podeVerAba(sessao?.nivel ?? null, 'painel') ? 'painel' : 'associados'));
   const [erro, setErro] = useState('');
@@ -77,6 +78,12 @@ export default function Admin() {
   const somenteLeitura = !podeEditarDados(nivel);
   const abasVisiveis = ABAS.filter((a) => podeVerAba(nivel, a.id));
   const abaPermitida = podeVerAba(nivel, aba);
+  useEffect(() => {
+    // Cabeçalho acompanha a área: financeiro AMARBN com logo AMARBN;
+    // área/financeiro da rádio com logo Nordeste FM (Alex, 16/12/2026).
+    aoMudarIdentidadeFinanceiro?.(aba === 'radio' ? 'radio' : 'amarbn');
+    return () => aoMudarIdentidadeFinanceiro?.(null);
+  }, [aba, aoMudarIdentidadeFinanceiro]);
   const irParaSeguro = (a: AbaAdmin) => { if (podeVerAba(nivel, a)) setAba(a); };
 
   return (
@@ -159,7 +166,7 @@ export default function Admin() {
           {aba === 'documentos' && <DocumentosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'configuracoes' && <Configuracoes aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'logs' && <LogsAdmin />}
-          {aba === 'radio' && <RadioAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} nivel={nivel} />}
+          {aba === 'radio' && <RadioAdmin aoMudarIdentidadeFinanceiro={aoMudarIdentidadeFinanceiro} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} nivel={nivel} />}
         </>
       )}
     </main>
@@ -1257,6 +1264,39 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
       {podeFinanceiro && !somenteLeitura && (
         <SecaoComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
       )}
+
+      <FiltrosFinanceiro
+        origem="amarbn"
+        somenteLeitura={somenteLeitura}
+        aoErro={aoErro}
+        itens={[
+          ...lancamentos.map((l): ItemFinanceiroFiltrado => ({
+            id: `caixa-${l.id}`, data: l.data, descricao: l.descricao,
+            categoria: l.categoria || 'Sem categoria', tipo: l.tipo, valor: Number(l.valor),
+            editavel: true,
+            comprovanteUrl: comprovantes.find((c) => c.lancamento_id === l.id)?.url,
+          })),
+          ...pagamentos.map((pg): ItemFinanceiroFiltrado => ({
+            id: `contribuicao-${pg.id}`, data: String(pg.data_pagamento).slice(0, 10),
+            descricao: `Contribuição de associado${pg.mensalidade?.competencia ? ` (${competenciaLabel(pg.mensalidade.competencia)})` : ''} — ${pg.forma}`,
+            pessoa: pg.associado?.nome ?? 'Associado',
+            categoria: 'Contribuições de associados', tipo: 'entrada', valor: Number(pg.valor),
+            referencia: pg.txid ? `Pix ${pg.txid}` : undefined,
+          })),
+        ]}
+        aoEditar={(id) => {
+          const l = lancamentos.find((x) => `caixa-${x.id}` === id);
+          if (!l) return;
+          setEditando(l); setTipo(l.tipo); setDescricao(l.descricao);
+          setCategoria(l.categoria ?? ''); setValor(String(l.valor).replace('.', ','));
+          setData(l.data.slice(0, 10));
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        aoExcluir={(id) => {
+          const l = lancamentos.find((x) => `caixa-${x.id}` === id);
+          if (l) setExcluindo(l);
+        }}
+      />
 
       <Cartao titulo="Caixa da AMARBN — outras entradas e saídas">
         {!somenteLeitura && (

@@ -967,3 +967,25 @@ table.tabela { width: 100%; max-width: 100%; }
 .colaboradores-grade { display: grid; gap: 10px; }
 .salvar-fixo { position: sticky; bottom: 0; background: #fff; padding: 12px 0 4px; margin-top: 12px; border-top: 1px solid var(--borda); }
 .salvar-fixo .btn { width: 100%; padding: 13px; font-size: 1rem; }
+
+/* Filtros financeiros e identidade do cabeçalho (Alex, 16/12/2026):
+   lista em cartões para não cortar informações no celular; logo inteira
+   da AMARBN ou da Rádio Nordeste conforme a área financeira aberta. */
+.topo .logo-caixa img { width: auto; max-width: min(150px, 42vw); object-fit: contain; }
+.topo-identidade-radio .logo-caixa img { max-width: min(170px, 46vw); }
+.filtros-financeiro { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.financeiro-lista { display: grid; gap: 8px; }
+.financeiro-item {
+  display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;
+  border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; background: #fff;
+}
+.financeiro-item-principal { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.financeiro-item-principal small { color: var(--muted); }
+.financeiro-item-valor { display: grid; justify-items: end; gap: 5px; flex-shrink: 0; text-align: right; }
+.financeiro-item-acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.financeiro-item-acoes .btn { padding: 7px 10px; font-size: .85rem; }
+@media (max-width: 560px) {
+  .financeiro-item { flex-direction: column; }
+  .financeiro-item-valor { justify-items: start; text-align: left; width: 100%; }
+  .financeiro-item-acoes { justify-content: flex-start; }
+}

@@ -102,7 +102,7 @@ Na Vercel, em *Settings → Environment Variables*, adicione:
 ### 5. Publicar
 
 Clique em **Deploy**. Ao final, a Vercel entrega um endereço como
-`https://amarbn-portal.vercel.app`. Esse é o link que os associados usam
+`https://amarbn.radionordestefm.com.br`. Esse é o link que os associados usam
 para acessar o portal pela internet. Para um domínio próprio (ex.:
 `portal.amarbn.org.br`), configure-o em *Settings → Domains* na Vercel.
 

@@ -245,6 +245,7 @@ export default function App() {
   const [chaveArea, setChaveArea] = useState(0);
   const [avisoRadio, setAvisoRadio] = useState('');
   const [erroRadio, setErroRadio] = useState('');
+  const [identidadeFinanceiro, setIdentidadeFinanceiro] = useState<'amarbn' | 'radio' | null>(null);
 
   /** Volta a área logada para o início: remonta o componente na aba inicial. */
   function voltarInicioArea() {
@@ -317,11 +318,11 @@ export default function App() {
     // financeiro visível apenas para master ou quem Alex liberou.
     return (
       <div>
-        <Cabecalho interno nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <Cabecalho interno identidade={identidadeFinanceiro ?? 'radio'} nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
         <main className="pagina">
           {avisoRadio && <Aviso tipo="sucesso" texto={avisoRadio} />}
           {erroRadio && <Aviso tipo="erro" texto={erroRadio} />}
-          <RadioAdmin key={chaveArea} aoAvisar={(t) => { setErroRadio(''); setAvisoRadio(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aoErro={(t) => { setAvisoRadio(''); setErroRadio(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} nivel={sessao.nivel} />
+          <RadioAdmin key={chaveArea} aoMudarIdentidadeFinanceiro={setIdentidadeFinanceiro} aoAvisar={(t) => { setErroRadio(''); setAvisoRadio(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aoErro={(t) => { setAvisoRadio(''); setErroRadio(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} nivel={sessao.nivel} />
         </main>
         <Rodape />
       </div>
@@ -331,8 +332,8 @@ export default function App() {
   if (sessao?.papel === 'admin') {
     return (
       <div>
-        <Cabecalho interno nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
-        <Admin key={chaveArea} />
+        <Cabecalho interno identidade={identidadeFinanceiro ?? 'amarbn'} nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
+        <Admin key={chaveArea} aoMudarIdentidadeFinanceiro={setIdentidadeFinanceiro} />
         <Rodape />
       </div>
     );
@@ -363,18 +364,21 @@ export default function App() {
   );
 }
 
-export function Cabecalho({ nome, aoSair, aoClicarLogo, interno }: { nome?: string; aoSair?: () => void; aoClicarLogo?: () => void; interno?: boolean }) {
+export function Cabecalho({ nome, aoSair, aoClicarLogo, interno, identidade = 'amarbn' }: { nome?: string; aoSair?: () => void; aoClicarLogo?: () => void; interno?: boolean; identidade?: 'amarbn' | 'radio' }) {
   if (interno) {
     // Páginas internas: sem o play da rádio, para não atrapalhar quem está logado.
+    const logoInterno = identidade === 'radio'
+      ? { src: '/logo-nordeste-grande.png', alt: 'Logomarca Rádio Nordeste FM 104,9' }
+      : { src: '/logo-amarbn.jpg', alt: 'Logomarca AMARBN' };
     return (
-      <header className="topo">
+      <header className={`topo topo-identidade-${identidade}`}>
         {aoClicarLogo ? (
           <button type="button" className="logo-caixa" onClick={aoClicarLogo} title="Ir para a página inicial" style={{ cursor: 'pointer', border: 'none' }}>
-            <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+            <img src={logoInterno.src} alt={logoInterno.alt} />
           </button>
         ) : (
           <span className="logo-caixa">
-            <img src="/logo-amarbn.jpg" alt="Logomarca AMARBN" />
+            <img src={logoInterno.src} alt={logoInterno.alt} />
           </span>
         )}
         <span className="spacer" />
