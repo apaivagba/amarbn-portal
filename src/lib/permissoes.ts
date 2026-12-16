@@ -121,3 +121,19 @@ export function podeVerArquivoDocumentos(nivel: string | null | undefined, orige
     ? ['admin', 'financeiro', 'relatorio_completo'].includes(nivel ?? '')
     : ['diretoria_radio', 'financeiro_radio'].includes(nivel ?? '');
 }
+
+
+/** Pode enviar comprovante para o caixa do financeiro do lado (Alex,
+ * 15/12/2026): master e financeiro do lado sempre; os demais diretores
+ * só se Alex liberar o usuário na lista de acesso aos comprovantes.
+ * Liberar o envio NÃO libera ver o financeiro inteiro. */
+export function podeEnviarComprovante(
+  nivel: string | null | undefined,
+  usuarioId: string | null | undefined,
+  origem: 'amarbn' | 'radio',
+  liberados: string[],
+): boolean {
+  if (nivel === 'master') return true;
+  if (origem === 'amarbn' ? nivel === 'financeiro' : nivel === 'financeiro_radio') return true;
+  return !!usuarioId && liberados.includes(usuarioId);
+}

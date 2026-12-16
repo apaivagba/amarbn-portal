@@ -2501,7 +2501,16 @@ export interface ComprovanteFinanceiro {
   tipo: 'entrada' | 'saida';
   valor: number;
   data: string;
+  descricao?: string;
+  /** Informação principal (Alex, 15/12/2026): destinatário do valor. */
+  destinatario?: string;
+  /** Informação principal: o que foi comprado/pago ou creditado. */
+  item?: string;
   registrado_por?: string;
+  registrado_por_id?: string;
+  /** Tamanho do arquivo arquivado (imagem comprimida em baixa qualidade). */
+  tamanho_kb?: number;
+  comprimido?: boolean;
   criado_em: string;
 }
 
@@ -2532,4 +2541,70 @@ export async function vincularComprovante(dados: Omit<ComprovanteFinanceiro, 'id
   const novo: ComprovanteFinanceiro = { ...dados, id: `comp-${Date.now()}`, criado_em: new Date().toISOString() };
   await saveConfig(CHAVE_COMPROVANTES, JSON.stringify([novo, ...lista]));
   return novo;
+}
+
+
+/** Edita destinatário/item/descrição de um comprovante arquivado. */
+export async function updateComprovante(
+  id: string,
+  dados: string | { descricao: string; destinatario?: string; item?: string },
+): Promise<void> {
+  const bruto = await getConfig(CHAVE_COMPROVANTES);
+  let lista: ComprovanteFinanceiro[] = [];
+  try { lista = JSON.parse(bruto || '[]') as ComprovanteFinanceiro[]; } catch { lista = []; }
+  const patch = typeof dados === 'string'
+    ? { descricao: dados.trim() }
+    : {
+        descricao: dados.descricao.trim(),
+        destinatario: dados.destinatario?.trim() || undefined,
+        item: dados.item?.trim() || undefined,
+      };
+  await saveConfig(CHAVE_COMPROVANTES, JSON.stringify(
+    lista.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+  ));
+}
+
+/** Exclui um comprovante do arquivo (registro + arquivo no bucket).
+ * O lançamento no caixa NÃO é apagado — só o anexo. */
+export async function deleteComprovante(id: string): Promise<void> {
+  const bruto = await getConfig(CHAVE_COMPROVANTES);
+  let lista: ComprovanteFinanceiro[] = [];
+  try { lista = JSON.parse(bruto || '[]') as ComprovanteFinanceiro[]; } catch { lista = []; }
+  const alvo = lista.find((c) => c.id === id);
+  await saveConfig(CHAVE_COMPROVANTES, JSON.stringify(lista.filter((c) => c.id !== id)));
+  if (alvo) {
+    const marca = '/storage/v1/object/public/fotos/';
+    const i = alvo.url.indexOf(marca);
+    if (i >= 0) {
+      const caminho = decodeURIComponent(alvo.url.slice(i + marca.length));
+      await requireSupabase().storage.from('fotos').remove([caminho]).catch(() => undefined);
+    }
+  }
+}
+
+/* ------- Quem pode enviar comprovantes (Alex, 15/12/2026) ------- */
+/* Alex (master) escolhe quais diretores podem enviar comprovantes para
+ * o caixa do financeiro, por lado (AMARBN/Rádio separados). Master e
+ * financeiro do lado já têm acesso automático; a lista guarda os
+ * diretores liberados além deles (ids de usuarios). JSON em
+ * configuracoes, sem migração SQL. */
+
+const CHAVE_ACESSO_COMPROVANTES = 'comprovantes_acesso';
+
+export type AcessoComprovantes = { amarbn: string[]; radio: string[] };
+
+export async function getAcessoComprovantes(): Promise<AcessoComprovantes> {
+  const bruto = await getConfig(CHAVE_ACESSO_COMPROVANTES);
+  try {
+    const v = JSON.parse(bruto || '{}') as Partial<AcessoComprovantes>;
+    return {
+      amarbn: Array.isArray(v.amarbn) ? v.amarbn : [],
+      radio: Array.isArray(v.radio) ? v.radio : [],
+    };
+  } catch { return { amarbn: [], radio: [] }; }
+}
+
+export async function saveAcessoComprovantes(origem: 'amarbn' | 'radio', usuarioIds: string[]): Promise<void> {
+  const atual = await getAcessoComprovantes();
+  await saveConfig(CHAVE_ACESSO_COMPROVANTES, JSON.stringify({ ...atual, [origem]: usuarioIds }));
 }
