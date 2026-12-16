@@ -13,7 +13,7 @@ import {
   decidirRemuneracaoOperador, definirValorRemuneracaoOperador, editarRemuneracaoOperador,
   excluirRemuneracaoOperador, lancarRemuneracaoOperador, listRemuneracoesOperadores, marcarRemuneracaoComoPaga, prazoConfirmacaoRemuneracao, remuneracaoBloqueandoOperador, PRAZO_CONFIRMACAO_REMUNERACAO_DIAS,
   listValoresRemuneracaoOperadores, type RemuneracaoOperador,
-  contribuicoesVencidasEmAberto, listEnquetes, statusEfetivoEnquete,
+  contribuicoesVencidasEmAberto, listEnquetes, statusEfetivoEnquete, listNotificacoes, baixarDoacaoManualRadio, competenciaAtual,
   type SolicitacaoDeclaracao, type SolicitacaoContrato,
   type RadioColaborador, type RadioLancamento, type RadioMensalidade,
   type RadioPagamento, type RadioPrograma, type ResumoRadioFinanceiro,
@@ -26,10 +26,12 @@ import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
+import { CentralNotificacoes } from '../components/notificacoes';
 
-type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
+type SubAba = 'notificacoes' | 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
+  { id: 'notificacoes', rotulo: '🔔 Notificações' },
   { id: 'programas', rotulo: 'Programas' },
   { id: 'colaboradores', rotulo: 'Colaboradores' },
   { id: 'financeiro', rotulo: 'Financeiro' },
@@ -50,6 +52,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
     if (nivel === 'master') return true;
     if (s.id === 'apoiadores') return podeVerApoiadores(nivel);
     if (nivel === 'apoiadores_radio') return false;
+    if (s.id === 'notificacoes') return true;
     if (s.id === 'enquetes') return podeGerenciarEnquetes(nivel, 'radio');
     if (s.id === 'arquivo') return podeVerArquivoDocumentos(nivel, 'radio');
     if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes', 'remuneracoes'].includes(s.id);
@@ -60,6 +63,12 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
   const [pendConf, setPendConf] = useState(0);
   const [pendEnq, setPendEnq] = useState(0);
   const [pendRem, setPendRem] = useState(0);
+  const [notifNaoLidas, setNotifNaoLidas] = useState(0);
+  useEffect(() => {
+    listNotificacoes('radio')
+      .then((l) => setNotifNaoLidas(l.filter((n) => !n.lida_em && (podeVerFinanceiroRadio(nivel) || !['pagamento_informado', 'baixa_pagamento', 'pagamento_recusado', 'comprovante', 'lancamento_financeiro'].includes(n.tipo))).length))
+      .catch(() => undefined);
+  }, [sub, nivel]);
   useEffect(() => {
     listConfirmacoesPagamento('radio')
       .then((l) => setPendConf(l.filter((c) => c.status === 'aguardando').length))
@@ -82,6 +91,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
             onClick={() => setSub(s.id)}
           >
             {s.rotulo}
+            {s.id === 'notificacoes' && notifNaoLidas > 0 ? ` ${notifNaoLidas}` : ''}
             {s.id === 'pagamentos' && pendConf > 0 ? ` 🔔 ${pendConf}` : ''}
             {s.id === 'remuneracoes' && pendRem > 0 ? ` 🔔 ${pendRem}` : ''}
             {s.id === 'enquetes' && pendEnq > 0 ? ` 🔔 ${pendEnq}` : ''}
@@ -99,6 +109,18 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
 
       {subabasVisiveis.length === 0 && (
         <Aviso tipo="erro" texto="Você não tem acesso liberado nesta área. Fale com a diretoria para liberar o seu acesso." />
+      )}
+      {subPermitida && sub === 'notificacoes' && (
+        <CentralNotificacoes
+          origem="radio"
+          nomeLeitor={sessao?.nome ?? 'Diretoria da Rádio'}
+          podeEditar={nivel !== 'apoiadores_radio'}
+          ocultarFinanceiro={!podeVerFinanceiroRadio(nivel)}
+          aoAbrirAba={(a) => { if (subabasVisiveis.some((x) => x.id === a)) setSub(a as SubAba); }}
+          aoAvisar={aoAvisar}
+          aoErro={aoErro}
+          aoMudarNaoLidas={setNotifNaoLidas}
+        />
       )}
       {subPermitida && sub === 'programas' && <ProgramasAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'colaboradores' && <ColaboradoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
@@ -1038,18 +1060,33 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
   const { sessao } = useAuth();
   const [colaboradores, setColaboradores] = useState<RadioColaborador[]>([]);
   const [pagamentos, setPagamentos] = useState<RadioPagamento[]>([]);
+  const [busca, setBusca] = useState('');
   const [colaboradorId, setColaboradorId] = useState('');
-  const [pendentes, setPendentes] = useState<RadioMensalidade[]>([]);
+  const [mensalidades, setMensalidades] = useState<RadioMensalidade[]>([]);
+  const [competencia, setCompetencia] = useState(competenciaAtual());
+  const [valor, setValor] = useState('');
+  const [dataPagamento, setDataPagamento] = useState(new Date().toISOString().slice(0, 10));
+  const [forma, setForma] = useState<'dinheiro' | 'pix' | 'transferencia'>('pix');
+  const [observacao, setObservacao] = useState('');
   const [registrando, setRegistrando] = useState(false);
   const [excluindo, setExcluindo] = useState<RadioPagamento | null>(null);
+  const [editando, setEditando] = useState<RadioPagamento | null>(null);
   const [apagando, setApagando] = useState(false);
 
+  const colaborador = colaboradores.find((c) => c.id === colaboradorId) ?? null;
+  const doMes = mensalidades.find((m) => m.competencia === competencia) ?? null;
+  const pendentes = mensalidades.filter((m) => m.situacao !== 'pago');
+  const filtrados = colaboradores.filter((c) =>
+    !busca.trim() || `${c.nome} ${c.codigo}`.toLowerCase().includes(busca.trim().toLowerCase()));
+  const ehOperador = Boolean(colaborador?.cargo && /operador/i.test(colaborador.cargo));
+
   async function carregarPagamentos() {
-    try {
-      setPagamentos(await listRadioPagamentos({}));
-    } catch (e) {
-      aoErro(e instanceof Error ? e.message : 'Erro ao listar doações.');
-    }
+    try { setPagamentos(await listRadioPagamentos({})); }
+    catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao listar doações.'); }
+  }
+  async function carregarMensalidades(id: string) {
+    try { setMensalidades(await listRadioMensalidades({ colaboradorId: id })); }
+    catch { /* mantém a lista atual */ }
   }
 
   useEffect(() => {
@@ -1057,19 +1094,23 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
     carregarPagamentos();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
   useEffect(() => {
-    if (!colaboradorId) { setPendentes([]); return; }
-    listRadioMensalidades({ colaboradorId, situacao: 'pendente' })
-      .then(setPendentes)
-      .catch(() => setPendentes([]));
+    if (!colaboradorId) { setMensalidades([]); return; }
+    carregarMensalidades(colaboradorId);
+    const c = colaboradores.find((x) => x.id === colaboradorId);
+    if (c?.valor_mensalidade) setValor(Number(c.valor_mensalidade).toFixed(2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colaboradorId]);
+  useEffect(() => {
+    if (doMes && doMes.situacao !== 'pago') setValor(Number(doMes.valor).toFixed(2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [competencia, mensalidades.length]);
 
   /** Diretoria confirmou que o Pix da doação caiu: dá baixa e registra;
    * o recibo da doação voluntária só então fica liberado ao apresentador. */
   async function confirmarRecebimento(c: ConfirmacaoPagamento) {
-    const mensalidades = await listRadioMensalidades({ colaboradorId: c.pessoa_id });
-    const m = mensalidades.find((x) => x.id === c.mensalidade_id);
+    const lista = await listRadioMensalidades({ colaboradorId: c.pessoa_id });
+    const m = lista.find((x) => x.id === c.mensalidade_id);
     if (!m) throw new Error('Competência da confirmação não encontrada.');
     if (m.situacao === 'pago') return; // já baixada: só marca a confirmação
     await registrarPagamentoRadio(m, 'pix', sessao?.nome ?? 'admin');
@@ -1087,67 +1128,84 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         aoErro={aoErro}
         aoMudar={async () => {
           await carregarPagamentos();
-          if (colaboradorId) {
-            setPendentes(await listRadioMensalidades({ colaboradorId, situacao: 'pendente' }));
-          }
+          if (colaboradorId) await carregarMensalidades(colaboradorId);
         }}
       />
-      <Cartao titulo="Registrar doação voluntária do apresentador">
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
+      <Cartao titulo="⬇️ Baixa manual de doação do colaborador (pagou fora do app)">
+        <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+          Para qualquer colaborador cadastrado que pagou a doação mensal do programa e não
+          informou no app: escolha o colaborador, o mês, o valor, a data e a forma. A baixa
+          libera o recibo da doação voluntária na área dele. Se o mês ainda não tiver
+          competência lançada, ela é criada na hora.
+        </p>
+        <div className="form-linha">
+          <Campo rotulo="Buscar colaborador" placeholder="Nome ou código…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <SelectCampo rotulo="Colaborador" value={colaboradorId} onChange={(e) => setColaboradorId(e.target.value)}>
+            <option value="">Selecione…</option>
+            {filtrados.map((c) => (
+              <option key={c.id} value={c.id}>{c.codigo} — {c.nome}{c.programa?.nome ? ` (${c.programa.nome})` : ''}</option>
+            ))}
+          </SelectCampo>
+          <Campo rotulo="Mês da doação" type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
+          <Campo rotulo="Valor pago (R$)" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+          <Campo rotulo="Data do pagamento" type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
+          <SelectCampo rotulo="Forma de pagamento" value={forma} onChange={(e) => setForma(e.target.value as typeof forma)}>
+            <option value="pix">Pix</option>
+            <option value="dinheiro">Dinheiro</option>
+            <option value="transferencia">Transferência</option>
+          </SelectCampo>
+          <Campo rotulo="Observação" value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: pagou em espécie na rádio" />
+        </div>
+        {colaborador && (
+          <Aviso
+            tipo={ehOperador || doMes?.situacao === 'pago' ? 'erro' : 'info'}
+            texto={ehOperador
+              ? `⚠️ ${colaborador.nome} é operador de áudio e não faz doação voluntária; a remuneração dele fica na aba Remunerações.`
+              : doMes?.situacao === 'pago'
+                ? `⚠️ ${competenciaLabel(competencia)} já está PAGO para ${colaborador.nome}. Para corrigir, exclua o pagamento anterior na lista abaixo.`
+                : doMes
+                  ? `${competenciaLabel(competencia)} está ${doMes.situacao} (${brl(doMes.valor)}, vence ${formatarData(doMes.vencimento)}). A baixa manual quita este mês e libera o recibo para o colaborador.`
+                  : `${competenciaLabel(competencia)} ainda não tem competência lançada para ${colaborador.nome}; ela será criada e baixada com o valor informado.`}
+          />
+        )}
+        {colaborador && pendentes.length > 0 && (
+          <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+            Meses em aberto de {colaborador.nome}:{' '}
+            {pendentes.map((m) => (
+              <button
+                key={m.id}
+                className="btn btn-fantasma-escuro"
+                style={{ padding: '3px 10px', margin: '2px 4px 2px 0', fontSize: '0.82rem' }}
+                onClick={() => { setCompetencia(m.competencia); setValor(Number(m.valor).toFixed(2)); }}
+              >
+                {competenciaLabel(m.competencia)} — {brl(m.valor)}
+              </button>
+            ))}
+          </p>
+        )}
+        <Botao
+          disabled={!colaborador || ehOperador || !competencia || !(Number(valor) > 0) || !dataPagamento || doMes?.situacao === 'pago' || registrando}
+          onClick={async () => {
+            if (!colaborador) return;
             setRegistrando(true);
             try {
-              const fd = new FormData(e.currentTarget);
-              const mensalidade = pendentes.find((m) => m.id === String(fd.get('mensalidade_id')));
-              if (!mensalidade) throw new Error('Escolha uma competência pendente.');
-              await registrarPagamentoRadio(
-                mensalidade,
-                String(fd.get('forma')) as 'dinheiro' | 'pix' | 'transferencia',
-                sessao?.nome ?? 'admin',
-                String(fd.get('data') || ''),
-              );
+              await baixarDoacaoManualRadio({
+                colaborador, competencia, valor: Number(valor), dataPagamento, forma,
+                observacao: observacao.trim() || undefined,
+                registradoPor: sessao?.nome ?? 'admin',
+              });
+              aoAvisar(`Baixa manual registrada para ${colaborador.nome} (${competenciaLabel(competencia)}). O recibo da doação voluntária já aparece para ele.`);
+              await registrarLog(sessao?.usuarioId ?? null, 'baixa_manual_radio', `Baixa manual de ${colaborador.nome} (${colaborador.codigo}) — doação voluntária de ${competenciaLabel(competencia)}, ${brl(Number(valor))} (${forma}), pago em ${formatarData(dataPagamento)}`);
               await carregarPagamentos();
-              const atualizadas = await listRadioMensalidades({ colaboradorId, situacao: 'pendente' });
-              setPendentes(atualizadas);
-              aoAvisar('Doação voluntária registrada. O recibo fica disponível na lista abaixo.');
-              await registrarLog(sessao?.usuarioId ?? null, 'pagamento_radio', `Doação voluntária de ${competenciaLabel(mensalidade.competencia)} — ${brl(mensalidade.valor)}`);
-            } catch (err) {
-              aoErro(err instanceof Error ? err.message : 'Não foi possível registrar.');
-            } finally {
-              setRegistrando(false);
-            }
+              await carregarMensalidades(colaborador.id);
+              setObservacao('');
+            } catch (e) {
+              aoErro(e instanceof Error ? e.message : 'Não foi possível registrar a baixa.');
+            } finally { setRegistrando(false); }
           }}
         >
-          <div className="form-linha">
-            <SelectCampo
-              name="colaborador_id"
-              rotulo="Colaborador"
-              value={colaboradorId}
-              onChange={(e) => setColaboradorId(e.target.value)}
-            >
-              <option value="">Selecione…</option>
-              {colaboradores.map((c) => (
-                <option key={c.id} value={c.id}>{c.nome} ({c.codigo})</option>
-              ))}
-            </SelectCampo>
-            <SelectCampo name="mensalidade_id" rotulo="Competência pendente" defaultValue="">
-              <option value="">Selecione…</option>
-              {pendentes.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {competenciaLabel(m.competencia)} — {brl(m.valor)} — vence {formatarData(m.vencimento)}
-                </option>
-              ))}
-            </SelectCampo>
-            <SelectCampo name="forma" rotulo="Forma da doação" defaultValue="dinheiro">
-              <option value="dinheiro">Dinheiro</option>
-              <option value="pix">Pix</option>
-              <option value="transferencia">Transferência</option>
-            </SelectCampo>
-            <Campo name="data" type="date" rotulo="Data da doação" defaultValue={new Date().toISOString().slice(0, 10)} />
-          </div>
-          <Botao disabled={!colaboradorId || registrando}>{registrando ? 'Registrando…' : 'Registrar doação'}</Botao>
-        </form>
+          {registrando ? 'Registrando…' : 'Dar baixa manual e liberar recibo'}
+        </Botao>
       </Cartao>
 
       <Cartao titulo="Doações voluntárias registradas">
@@ -1162,7 +1220,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
               <tbody>
                 {pagamentos.map((p) => (
                   <tr key={p.id}>
-                    <td>{formatarDataHora(p.data_pagamento)}</td>
+                    <td>{formatarData(p.data_pagamento)}</td>
                     <td>{p.colaborador?.nome ?? '—'} ({p.colaborador?.codigo ?? ''})</td>
                     <td>{p.mensalidade ? competenciaLabel(p.mensalidade.competencia) : '—'}</td>
                     <td>{p.forma}</td>
@@ -1186,8 +1244,9 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                           });
                         }}
                       >
-                        Recibo da doação voluntária
+                        Recibo
                       </button>{' '}
+                      <button className="btn btn-fantasma-escuro" onClick={() => setEditando(p)}>Editar</button>{' '}
                       <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
                     </td>
                   </tr>
@@ -1196,7 +1255,29 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
             </table>
           </div>
         )}
+        <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+          Editar uma doação: exclua a baixa (a competência volta para pendente) e faça a
+          baixa manual de novo com os dados certos.
+        </p>
       </Cartao>
+
+      {editando && (
+        <Modal titulo="Editar doação registrada" aoFechar={() => setEditando(null)}>
+          <p>
+            Doação de <strong>{brl(editando.valor)}</strong> de {editando.colaborador?.nome ?? 'colaborador'}
+            {editando.mensalidade ? ` (${competenciaLabel(editando.mensalidade.competencia)})` : ''},
+            em {formatarData(editando.data_pagamento)} via {editando.forma}.
+          </p>
+          <p>Para corrigir valor, data ou forma: exclua esta baixa e registre a baixa manual
+          novamente com os dados certos — o recibo é regerado para o colaborador.</p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setEditando(null)}>Fechar</Botao>
+            <button className="btn btn-perigo" onClick={() => { setExcluindo(editando); setEditando(null); }}>
+              Excluir para refazer
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {excluindo && (
         <Modal titulo="Excluir doação registrada?" aoFechar={() => setExcluindo(null)}>
@@ -1218,16 +1299,11 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
                   await deleteRadioPagamento(alvo.id);
                   setExcluindo(null);
                   await carregarPagamentos();
-                  if (colaboradorId) {
-                    const atualizadas = await listRadioMensalidades({ colaboradorId, situacao: 'pendente' });
-                    setPendentes(atualizadas);
-                  }
+                  if (colaboradorId) await carregarMensalidades(colaboradorId);
                   aoAvisar('Doação excluída. A competência voltou para pendente.');
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir doação.');
-                } finally {
-                  setApagando(false);
-                }
+                } finally { setApagando(false); }
               }}
             >
               {apagando ? 'Excluindo…' : 'Excluir definitivamente'}

@@ -7,6 +7,7 @@ import {
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto,
+  baixarContribuicaoManual, listNotificacoes,
   listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
   listComprovantes, type ComprovanteFinanceiro,
   listEnquetes, statusEfetivoEnquete,
@@ -24,13 +25,15 @@ import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
+import { CentralNotificacoes } from '../components/notificacoes';
 
 type AbaAdmin =
-  | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
+  | 'painel' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
   | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
+  { id: 'notificacoes', rotulo: '🔔 Notificações' },
   { id: 'associados', rotulo: 'Associados' },
   { id: 'mensalidades', rotulo: 'Mensalidades' },
   { id: 'pagamentos', rotulo: 'Pagamentos' },
@@ -51,6 +54,13 @@ export default function Admin() {
   const nivel = sessao?.nivel ?? null;
   const [confPendentes, setConfPendentes] = useState(0);
   const [enqPendentes, setEnqPendentes] = useState(0);
+  const [notifNaoLidas, setNotifNaoLidas] = useState(0);
+  useEffect(() => {
+    if (!podeVerAba(nivel, 'notificacoes')) return;
+    listNotificacoes('amarbn')
+      .then((l) => setNotifNaoLidas(l.filter((n) => !n.lida_em && (podeVerFinanceiro(nivel) || !['pagamento_informado', 'baixa_pagamento', 'pagamento_recusado', 'comprovante', 'lancamento_financeiro'].includes(n.tipo))).length))
+      .catch(() => undefined);
+  }, [nivel, aba]);
   useEffect(() => {
     if (!podeGerenciarEnquetes(nivel, 'amarbn')) return;
     listEnquetes('amarbn')
@@ -77,7 +87,7 @@ export default function Admin() {
             className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
             onClick={() => { setAba(a.id); setErro(''); setOk(''); }}
           >
-            {a.rotulo}{a.id === 'pagamentos' && confPendentes > 0 ? ` 🔔 ${confPendentes}` : ''}{a.id === 'enquetes' && enqPendentes > 0 ? ` 🔔 ${enqPendentes}` : ''}
+            {a.rotulo}{a.id === 'notificacoes' && notifNaoLidas > 0 ? ` ${notifNaoLidas}` : ''}{a.id === 'pagamentos' && confPendentes > 0 ? ` 🔔 ${confPendentes}` : ''}{a.id === 'enquetes' && enqPendentes > 0 ? ` 🔔 ${enqPendentes}` : ''}
           </button>
         ))}
       </div>
@@ -97,6 +107,18 @@ export default function Admin() {
       ) : (
         <>
           {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
+          {aba === 'notificacoes' && (
+            <CentralNotificacoes
+              origem="amarbn"
+              nomeLeitor={sessao?.nome ?? 'Diretoria AMARBN'}
+              podeEditar={!somenteLeitura}
+              ocultarFinanceiro={!podeVerFinanceiro(nivel)}
+              aoAbrirAba={(a) => irParaSeguro(a as AbaAdmin)}
+              aoAvisar={(t) => setOk(t)}
+              aoErro={(t) => setErro(t)}
+              aoMudarNaoLidas={setNotifNaoLidas}
+            />
+          )}
           {aba === 'associados' && <Associados veFinanceiro={podeVerFinanceiro(nivel)} somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} nomeDecisor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -619,37 +641,54 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
 
 function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoErro }: { somenteLeitura: boolean; usuarioId: string | null; nomeDecisor: string; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [associados, setAssociados] = useState<Associado[]>([]);
+  const [busca, setBusca] = useState('');
   const [associadoId, setAssociadoId] = useState('');
-  const [pendentes, setPendentes] = useState<Mensalidade[]>([]);
-  const [mensalidadeId, setMensalidadeId] = useState('');
+  const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
+  const [competencia, setCompetencia] = useState(competenciaAtual());
+  const [valor, setValor] = useState('5.00');
+  const [dataPagamento, setDataPagamento] = useState(new Date().toISOString().slice(0, 10));
   const [forma, setForma] = useState<'dinheiro' | 'pix' | 'transferencia'>('pix');
   const [txid, setTxid] = useState('');
+  const [observacao, setObservacao] = useState('');
   const [ultimos, setUltimos] = useState<Pagamento[]>([]);
   const [registrando, setRegistrando] = useState(false);
   const [excluindo, setExcluindo] = useState<Pagamento | null>(null);
+  const [editando, setEditando] = useState<Pagamento | null>(null);
   const [apagando, setApagando] = useState(false);
 
-  async function carregarPendentes(id: string) {
-    try {
-      const l = await listMensalidades({ associadoId: id, situacao: 'pendente' });
-      setPendentes(l);
-      setMensalidadeId(l[0]?.id ?? '');
-    } catch { /* mantém a lista atual */ }
+  const associado = associados.find((a) => a.id === associadoId) ?? null;
+  const doMes = mensalidades.find((m) => m.competencia === competencia) ?? null;
+  const pendentes = mensalidades.filter((m) => m.situacao !== 'pago');
+  const filtrados = associados.filter((a) =>
+    !busca.trim() || `${a.nome} ${a.matricula}`.toLowerCase().includes(busca.trim().toLowerCase()));
+
+  async function carregarMensalidades(id: string) {
+    try { setMensalidades(await listMensalidades({ associadoId: id })); }
+    catch { /* mantém a lista atual */ }
+  }
+  async function carregarUltimos() {
+    setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)).catch(() => [] as Pagamento[]));
   }
 
   useEffect(() => { listAssociados().then(setAssociados).catch(() => {}); }, []);
   useEffect(() => {
-    if (!associadoId) { setPendentes([]); return; }
-    carregarPendentes(associadoId);
+    if (!associadoId) { setMensalidades([]); return; }
+    carregarMensalidades(associadoId);
+    const a = associados.find((x) => x.id === associadoId);
+    if (a?.valor_mensalidade) setValor(Number(a.valor_mensalidade).toFixed(2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [associadoId]);
-  useEffect(() => { listPagamentos({}).then((p) => setUltimos(p.slice(0, 15))).catch(() => {}); }, []);
+  useEffect(() => { carregarUltimos(); }, []);
+  useEffect(() => {
+    if (doMes && doMes.situacao !== 'pago') setValor(Number(doMes.valor).toFixed(2));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [competencia, mensalidades.length]);
 
   /** Diretoria confirmou que o Pix caiu: dá baixa, registra o pagamento e
    * emite o recibo (que só então fica liberado para o associado). */
   async function confirmarRecebimento(c: ConfirmacaoPagamento) {
-    const mensalidades = await listMensalidades({ associadoId: c.pessoa_id });
-    const m = mensalidades.find((x) => x.id === c.mensalidade_id);
+    const lista = await listMensalidades({ associadoId: c.pessoa_id });
+    const m = lista.find((x) => x.id === c.mensalidade_id);
     if (!m) throw new Error('Mensalidade da confirmação não encontrada.');
     if (m.situacao === 'pago') return; // já baixada: só marca a confirmação
     const config = await getTodasConfigs();
@@ -668,61 +707,87 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
         aoAvisar={aoAvisar}
         aoErro={aoErro}
         aoMudar={async () => {
-          setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)));
-          if (associadoId) await carregarPendentes(associadoId);
+          await carregarUltimos();
+          if (associadoId) await carregarMensalidades(associadoId);
         }}
       />
       {!somenteLeitura && (
-      <Cartao titulo="Registrar pagamento">
+      <Cartao titulo="⬇️ Baixa manual de contribuição (pagou fora do app)">
+        <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+          Para qualquer associado que pagou e não informou no app: escolha o associado,
+          o mês, o valor, a data e a forma. A baixa gera o recibo, que aparece na área
+          do associado em “Meus recibos”. Se o mês ainda não tiver mensalidade lançada,
+          ela é criada na hora.
+        </p>
         <div className="form-linha">
+          <Campo rotulo="Buscar associado" placeholder="Nome ou matrícula…" value={busca} onChange={(e) => setBusca(e.target.value)} />
           <SelectCampo rotulo="Associado" value={associadoId} onChange={(e) => setAssociadoId(e.target.value)}>
             <option value="">Selecione…</option>
-            {associados.map((a) => (
+            {filtrados.map((a) => (
               <option key={a.id} value={a.id}>{a.matricula} — {a.nome}</option>
             ))}
           </SelectCampo>
-          <SelectCampo rotulo="Mensalidade pendente" value={mensalidadeId} onChange={(e) => setMensalidadeId(e.target.value)}>
-            {pendentes.map((m) => (
-              <option key={m.id} value={m.id}>
-                {competenciaLabel(m.competencia)} — {brl(m.valor)} — vence {formatarData(m.vencimento)}
-              </option>
-            ))}
-          </SelectCampo>
+          <Campo rotulo="Mês da contribuição" type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
+          <Campo rotulo="Valor pago (R$)" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+          <Campo rotulo="Data do pagamento" type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
           <SelectCampo rotulo="Forma de pagamento" value={forma} onChange={(e) => setForma(e.target.value as typeof forma)}>
             <option value="pix">Pix</option>
             <option value="dinheiro">Dinheiro</option>
             <option value="transferencia">Transferência</option>
           </SelectCampo>
           <Campo rotulo="Identificação da transação (Pix)" value={txid} onChange={(e) => setTxid(e.target.value)} placeholder="Opcional" />
+          <Campo rotulo="Observação" value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: pagou em espécie na associação" />
         </div>
+        {associado && (
+          <Aviso
+            tipo={doMes?.situacao === 'pago' ? 'erro' : 'info'}
+            texto={doMes?.situacao === 'pago'
+              ? `⚠️ ${competenciaLabel(competencia)} já está PAGO para ${associado.nome}. Para corrigir, exclua o pagamento anterior na lista abaixo.`
+              : doMes
+                ? `${competenciaLabel(competencia)} está ${doMes.situacao} (${brl(doMes.valor)}, vence ${formatarData(doMes.vencimento)}). A baixa manual quita este mês e libera o recibo.`
+                : `${competenciaLabel(competencia)} ainda não tem mensalidade lançada para ${associado.nome}; ela será criada e baixada com o valor informado.`}
+          />
+        )}
+        {associado && pendentes.length > 0 && (
+          <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
+            Meses em aberto de {associado.nome}:{' '}
+            {pendentes.map((m) => (
+              <button
+                key={m.id}
+                className="btn btn-fantasma-escuro"
+                style={{ padding: '3px 10px', margin: '2px 4px 2px 0', fontSize: '0.82rem' }}
+                onClick={() => { setCompetencia(m.competencia); setValor(Number(m.valor).toFixed(2)); }}
+              >
+                {competenciaLabel(m.competencia)} — {brl(m.valor)}
+              </button>
+            ))}
+          </p>
+        )}
         <Botao
-          disabled={!mensalidadeId || registrando}
+          disabled={!associado || !competencia || !(Number(valor) > 0) || !dataPagamento || doMes?.situacao === 'pago' || registrando}
           onClick={async () => {
-            const m = pendentes.find((x) => x.id === mensalidadeId);
-            if (!m) return;
+            if (!associado) return;
             setRegistrando(true);
             try {
               const config = await getTodasConfigs();
-              const { recibo } = await registrarPagamento(m, forma, txid || null, usuarioId ?? 'admin', config.responsavel || 'Administração AMARBN');
-              aoAvisar(`Pagamento registrado. Recibo nº ${String(recibo.numero).padStart(4, '0')} emitido.`);
-              await registrarLog(usuarioId, 'pagamento', `Baixa de ${competenciaLabel(m.competencia)} — ${brl(m.valor)} (${forma})`);
-              setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)));
-              setPendentes(pendentes.filter((x) => x.id !== mensalidadeId));
-              setTxid('');
+              const { recibo } = await baixarContribuicaoManual({
+                associado, competencia, valor: Number(valor), dataPagamento, forma,
+                txid: txid || null, observacao: observacao.trim() || undefined,
+                registradoPor: usuarioId ?? 'admin',
+                responsavel: config.responsavel || 'Administração AMARBN',
+              });
+              aoAvisar(`Baixa manual registrada para ${associado.nome} (${competenciaLabel(competencia)}). Recibo nº ${String(recibo.numero).padStart(4, '0')} já aparece para o associado.`);
+              await registrarLog(usuarioId, 'baixa_manual', `Baixa manual de ${associado.nome} (${associado.matricula}) — ${competenciaLabel(competencia)}, ${brl(Number(valor))} (${forma}), pago em ${formatarData(dataPagamento)}; recibo nº ${String(recibo.numero).padStart(4, '0')}`);
+              await carregarUltimos();
+              await carregarMensalidades(associado.id);
+              setTxid(''); setObservacao('');
             } catch (e) {
-              aoErro(e instanceof Error ? e.message : 'Não foi possível registrar.');
-            } finally {
-              setRegistrando(false);
-            }
+              aoErro(e instanceof Error ? e.message : 'Não foi possível registrar a baixa.');
+            } finally { setRegistrando(false); }
           }}
         >
-          {registrando ? 'Registrando…' : 'Registrar pagamento e emitir recibo'}
+          {registrando ? 'Registrando…' : 'Dar baixa manual e liberar recibo'}
         </Botao>
-        <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-          A baixa é registrada pela administração com data e hora. O associado paga via Pix usando
-          o QR Code da área dele; a confirmação automática por API bancária não está conectada a
-          este ambiente.
-        </p>
       </Cartao>
       )}
       <Cartao titulo="Últimos pagamentos">
@@ -734,20 +799,47 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
             <tbody>
               {ultimos.map((p) => (
                 <tr key={p.id}>
-                  <td>{formatarDataHora(p.data_pagamento)}</td>
+                  <td>{formatarData(p.data_pagamento)}</td>
                   <td>{p.associado?.nome ?? p.associado_id}</td>
                   <td>{p.mensalidade ? competenciaLabel(p.mensalidade.competencia) : '—'}</td>
                   <td>{brl(p.valor)}</td>
                   <td>{p.forma}</td>
                   <td>
-                    {!somenteLeitura && <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>}
+                    {!somenteLeitura && (
+                      <>
+                        <button className="btn btn-fantasma-escuro" onClick={() => setEditando(p)}>Editar</button>{' '}
+                        <button className="btn btn-perigo" onClick={() => setExcluindo(p)}>Excluir</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+          Editar um pagamento: exclua a baixa (a mensalidade volta para pendente e o recibo
+          é apagado) e faça a baixa manual de novo com os dados certos.
+        </p>
       </Cartao>
+
+      {editando && (
+        <Modal titulo="Editar pagamento" aoFechar={() => setEditando(null)}>
+          <p>
+            Pagamento de <strong>{brl(editando.valor)}</strong> de {editando.associado?.nome ?? 'associado'}
+            {editando.mensalidade ? ` (${competenciaLabel(editando.mensalidade.competencia)})` : ''},
+            em {formatarData(editando.data_pagamento)} via {editando.forma}.
+          </p>
+          <p>Para corrigir valor, data ou forma: exclua esta baixa e registre a baixa manual
+          novamente com os dados certos — o recibo é regerado para o associado.</p>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => setEditando(null)}>Fechar</Botao>
+            <button className="btn btn-perigo" onClick={() => { setExcluindo(editando); setEditando(null); }}>
+              Excluir para refazer
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {excluindo && (
         <Modal titulo="Excluir pagamento?" aoFechar={() => setExcluindo(null)}>
@@ -769,14 +861,12 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
                 try {
                   await deletePagamento(alvo.id);
                   setExcluindo(null);
-                  setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)));
-                  if (associadoId) await carregarPendentes(associadoId);
+                  await carregarUltimos();
+                  if (associadoId) await carregarMensalidades(associadoId);
                   aoAvisar('Pagamento excluído. A mensalidade voltou para pendente.');
                 } catch (e) {
                   aoErro(e instanceof Error ? e.message : 'Erro ao excluir pagamento.');
-                } finally {
-                  setApagando(false);
-                }
+                } finally { setApagando(false); }
               }}
             >
               {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
