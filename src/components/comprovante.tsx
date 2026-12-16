@@ -8,7 +8,7 @@ import {
 import { podeEnviarComprovante, rotuloNivel } from '../lib/permissoes';
 import { brl, formatarData, formatarDataHora } from '../lib/format';
 import { useAuth } from '../lib/auth';
-import { Botao, Campo, Cartao, Modal, SelectCampo } from './ui';
+import { Botao, Campo, Modal, SelectCampo } from './ui';
 
 /* Enviar comprovante de receita/despesa (Alex, 15/12/2026): a diretoria
  * envia foto/PDF, o sistema lê (OCR no navegador) e identifica receita
@@ -295,38 +295,63 @@ export function EnviarComprovante({
     } finally { setLancando(false); }
   }
 
+  /* Barra compacta e estratégica (Alex, 15/12/2026 22:58): o botão
+   * gigante no topo atrapalhava o menu e o histórico de lançamentos.
+   * Fechado, ocupa uma linha discreta; o formulário e o arquivo só
+   * abrem ao tocar, sem cobrir menu nem histórico. */
   return (
-    <Cartao titulo="🧾 Lançar comprovante">
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        style={{
-          display: 'block', width: '100%', textAlign: 'center', cursor: 'pointer',
-          background: 'linear-gradient(135deg, var(--laranja, #f58220), #e06a00)',
-          color: '#fff', border: 0, borderRadius: 14, padding: '18px 16px',
-          fontSize: '1.2rem', fontWeight: 800, letterSpacing: '0.02em',
-          boxShadow: '0 4px 14px rgba(245,130,32,0.45)',
-        }}
-      >
-        🧾 LANÇAR COMPROVANTE {aberto ? '▲' : '▼'}
-        <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, opacity: 0.95, marginTop: 4 }}>
-          Receita ou despesa — entra direto no {nomeLado} e fica arquivado
+    <div>
+      <div style={{
+        display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center',
+      }}>
+        <button
+          type="button"
+          onClick={() => { setAberto((v) => !v); setArquivoAberto(false); }}
+          aria-expanded={aberto}
+          style={{
+            cursor: 'pointer', border: 0, borderRadius: 999,
+            background: 'linear-gradient(135deg, var(--laranja, #f58220), #e06a00)',
+            color: '#fff', padding: '9px 16px',
+            fontSize: '0.95rem', fontWeight: 700, lineHeight: 1.2,
+            boxShadow: '0 2px 8px rgba(245,130,32,0.35)',
+          }}
+        >
+          🧾 Lançar comprovante {aberto ? '▲' : '▼'}
+        </button>
+        <button
+          type="button"
+          onClick={() => { setArquivoAberto((v) => !v); setAberto(false); }}
+          aria-expanded={arquivoAberto}
+          style={{
+            cursor: 'pointer', borderRadius: 999, padding: '8px 14px',
+            fontSize: '0.9rem', fontWeight: 600, lineHeight: 1.2,
+            background: 'transparent', color: 'inherit',
+            border: '1px solid var(--borda, #ccc)',
+          }}
+        >
+          🗂️ Arquivo {arquivoAberto ? '▲' : '▼'}
+        </button>
+        <span style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
+          receita ou despesa → {nomeLado}, com arquivo p/ conferência
         </span>
-      </button>
-      <div className="acoes" style={{ marginTop: 10 }}>
-        <Botao variante="secundario" onClick={() => setArquivoAberto((v) => !v)}>
-          🗂️ Arquivo de comprovantes {arquivoAberto ? '▲' : '▼'}
-        </Botao>
       </div>
       {arquivoAberto && (
-        <ArquivoComprovantes origem={origem} aoAvisar={aoAvisar} aoErro={aoErro} recarga={recargaArquivo} />
+        <div style={{
+          border: '1px solid var(--borda, #ddd)', borderRadius: 12,
+          padding: 12, marginTop: 10,
+        }}>
+          <ArquivoComprovantes origem={origem} aoAvisar={aoAvisar} aoErro={aoErro} recarga={recargaArquivo} />
+        </div>
       )}
       {aberto && (
-      <>
+      <div style={{
+        border: '1px solid var(--borda, #ddd)', borderRadius: 12,
+        padding: 12, marginTop: 10,
+      }}>
       <p style={{ marginTop: 12, fontSize: '0.9rem', color: 'var(--muted)' }}>
         Envie a foto ou o PDF do comprovante: o sistema identifica se é <b>receita</b> ou{' '}
         <b>despesa</b>, o valor, o <b>destinatário</b> e <b>o que foi comprado ou creditado</b> (se não identificar, você digita). Você confere tudo e <b>confirma o dia, o mês
-        e o ano</b> antes de lançar no {nomeLado} — nada entra sem a sua confirmação. O comprovante fica arquivado (foto em baixa qualidade) para conferência posterior no arquivo acima.
+        e o ano</b> antes de lançar no {nomeLado} — nada entra sem a sua confirmação. O comprovante fica arquivado (foto em baixa qualidade) para conferência posterior no botão Arquivo ao lado.
       </p>
       <div className="campo">
         <span>Comprovante</span>
@@ -450,9 +475,9 @@ export function EnviarComprovante({
           )}
         </>
       )}
-      </>
+      </div>
       )}
-    </Cartao>
+    </div>
   );
 }
 
@@ -702,18 +727,34 @@ export function AcessoComprovantesAdmin({
     finally { setSalvando(''); }
   }
 
+  /* Compacto (Alex, 15/12/2026 22:58): só um botão discreto fechado;
+   * a lista de diretores abre ao tocar, sem empurrar menu/histórico. */
   return (
-    <Cartao titulo="⚙️ Quem pode enviar comprovantes">
-      <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
-        Você escolhe quais diretores podem lançar comprovante direto no {nomeLado}.
-        Liberar aqui <b>não</b> libera ver o financeiro inteiro — só enviar o comprovante
-        e ver os que a própria pessoa enviou.
-      </p>
-      <Botao variante="secundario" onClick={() => setAberto((v) => !v)}>
-        {aberto ? 'Fechar lista ▲' : 'Escolher diretores ▼'}
-      </Botao>
+    <div style={{ marginTop: 6 }}>
+      <button
+        type="button"
+        onClick={() => setAberto((v) => !v)}
+        aria-expanded={aberto}
+        style={{
+          cursor: 'pointer', borderRadius: 999, padding: '6px 12px',
+          fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.2,
+          background: 'transparent', color: 'var(--muted)',
+          border: '1px solid var(--borda, #ccc)',
+        }}
+      >
+        ⚙️ Quem pode enviar comprovantes {aberto ? '▲' : '▼'}
+      </button>
       {aberto && (
-        <div className="grade" style={{ gap: 8, marginTop: 12 }}>
+        <div style={{
+          border: '1px solid var(--borda, #ddd)', borderRadius: 12,
+          padding: 12, marginTop: 8,
+        }}>
+          <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
+            Você escolhe quais diretores podem lançar comprovante direto no {nomeLado}.
+            Liberar aqui <b>não</b> libera ver o financeiro inteiro — só enviar o comprovante
+            e ver os que a própria pessoa enviou.
+          </p>
+        <div className="grade" style={{ gap: 8 }}>
           {admins.length === 0 && <p style={{ color: 'var(--muted)' }}>Nenhum diretor cadastrado neste lado.</p>}
           {admins.map((a) => {
             const automatico = a.nivel === 'master' || a.nivel === nivelFinanceiro;
@@ -742,15 +783,17 @@ export function AcessoComprovantesAdmin({
             );
           })}
         </div>
+        </div>
       )}
-    </Cartao>
+    </div>
   );
 }
 
-/* ------- Seção completa: botão em destaque + arquivo + acesso ------- */
+/* ------- Seção completa: barra compacta + arquivo + acesso ------- */
 /* Só aparece para quem pode enviar (master, financeiro do lado ou
- * diretor liberado por Alex). Usada no topo da diretoria e dentro do
- * financeiro, para ficar fácil de localizar. */
+ * diretor liberado por Alex). Barra discreta de uma linha, depois do
+ * menu da diretoria e dentro do financeiro acima do histórico —
+ * nunca gigante no topo cobrindo menu/lançamentos (Alex, 22:58). */
 
 export function SecaoComprovante({
   origem, aoAvisar, aoErro, aoLancar, mostrarAcesso = true,
@@ -778,7 +821,7 @@ export function SecaoComprovante({
 
   if (!permitido) return null;
   return (
-    <div className="grade">
+    <div>
       <EnviarComprovante origem={origem} aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={aoLancar} />
       {mostrarAcesso && sessao?.nivel === 'master' && (
         <AcessoComprovantesAdmin origem={origem} aoAvisar={aoAvisar} aoErro={aoErro} />
