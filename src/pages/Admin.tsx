@@ -23,7 +23,7 @@ import RadioAdmin from './RadioAdmin';
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
-import { EnviarComprovante } from '../components/comprovante';
+import { SecaoComprovante } from '../components/comprovante';
 
 type AbaAdmin =
   | 'painel' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
@@ -83,6 +83,12 @@ export default function Admin() {
       </div>
       {erro && <Aviso tipo="erro" texto={erro} />}
       {ok && <Aviso tipo="sucesso" texto={ok} />}
+      {/* Botão bem visível no topo da diretoria (Alex, 15/12/2026): só para
+          master, financeiro e diretores liberados; continua também na
+          Prestação de contas/financeiro. */}
+      <div style={{ marginBottom: 14 }}>
+        <SecaoComprovante origem="amarbn" aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />
+      </div>
       {!abaPermitida ? (
         <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
       ) : (
@@ -1127,7 +1133,7 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
       </Cartao>
 
       {podeFinanceiro && !somenteLeitura && (
-        <EnviarComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} />
+        <SecaoComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
       )}
 
       <Cartao titulo="Caixa da AMARBN — outras entradas e saídas">

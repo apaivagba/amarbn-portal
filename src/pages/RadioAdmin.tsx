@@ -25,7 +25,7 @@ import { podeVerFinanceiroRadio, podeVerApoiadores, podeGerenciarEnquetes, podeV
 import { ConfirmacoesPendentesAdmin } from '../components/confirmacoes';
 import { EnquetesAdmin } from '../components/enquetes';
 import { ArquivoDocumentos } from '../components/arquivo';
-import { EnviarComprovante } from '../components/comprovante';
+import { SecaoComprovante } from '../components/comprovante';
 
 type SubAba = 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
@@ -74,6 +74,10 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel }: { aoAvisar: (t: 
 
   return (
     <div className="grade">
+      {/* Botão bem visível no topo da diretoria da rádio (Alex, 15/12/2026):
+          só aparece para master, financeiro da rádio e diretores que Alex
+          liberar; continua também dentro do Financeiro. */}
+      <SecaoComprovante origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} />
       <div className="menu-lateral">
         {subabasVisiveis.map((s) => (
           <button
@@ -788,7 +792,7 @@ function FinanceiroRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
 
   return (
     <div className="grade">
-      <EnviarComprovante origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} />
+      <SecaoComprovante origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
       <div className="grade grade-3">
         <div className="cartao indicador destaque"><div className="valor">{brl(totais.entradas)}</div><div className="rotulo">Entradas no mês</div></div>
         <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
