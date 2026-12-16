@@ -28,6 +28,7 @@ import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
 import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
+import { BotaoAlterarSenha } from '../components/alterar-senha';
 
 type SubAba = 'notificacoes' | 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
 
@@ -373,6 +374,9 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
               <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
                 <button className="btn btn-primario" onClick={()=>{setEditando(c);setNovo(false)}}>✏️ Editar informações</button>
                 <button className="btn btn-fantasma-escuro" onClick={()=>setVer(c)}>Ver</button>
+                {sessao?.nivel === 'master' && (
+                  <BotaoAlterarSenha alvo={{ nome: c.nome, login: c.codigo, papel: 'colaborador_radio', colaboradorId: c.id }} aoAvisar={aoAvisar} aoErro={aoErro} />
+                )}
                 <button className="btn btn-perigo" onClick={()=>setExcluindo(c)}>Excluir</button>
               </div></div>))}
           </div>

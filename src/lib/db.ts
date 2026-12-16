@@ -1369,7 +1369,7 @@ export async function decidirConfirmacaoPagamento(
       ? `${brl(alvo.valor)} • recebimento confirmado pela diretoria, você está em dia neste mês e o recibo está na sua área.`
       : `${brl(alvo.valor)} • a diretoria não identificou o valor. Verifique o Pix e comunique novamente com o comprovante.`,
     mensagemWhats: status === 'confirmado'
-      ? `Olá, ${alvo.nome.split(' ')[0]}! Baixa realizada: ${brl(alvo.valor)} (${competenciaLabel(alvo.competencia)}). Você está em dia neste mês e o recibo está disponível na sua área do app: https://amarbn-portal.vercel.app Obrigado!`
+      ? `Olá, ${alvo.nome.split(' ')[0]}! Baixa realizada: ${brl(alvo.valor)} (${competenciaLabel(alvo.competencia)}). Você está em dia neste mês e o recibo está disponível na sua área do app: https://amarbn.radionordestefm.com.br Obrigado!`
       : `Olá, ${alvo.nome.split(' ')[0]}! Não conseguimos identificar o pagamento de ${brl(alvo.valor)} (${competenciaLabel(alvo.competencia)}). Confira o Pix e comunique novamente pelo app.`,
     chave_unica: `conf-decidida-${alvo.id}-${status}`,
   });
@@ -2272,7 +2272,7 @@ export async function registrarPagamento(
       tipo: 'baixa_pagamento',
       titulo: `✅ Baixa realizada — ${competenciaLabel(mensalidade.competencia)}`,
       detalhe: `${brl(valorPago)} via ${forma} • recibo nº ${numRecibo} liberado em "Meus recibos". Você está em dia neste mês.`,
-      mensagemWhats: `Olá, ${(pessoa?.nome ?? '').split(' ')[0]}! Baixa realizada na sua contribuição ${competenciaLabel(mensalidade.competencia)}: ${brl(valorPago)}. Recibo nº ${numRecibo} disponível na sua área do app (Meus recibos): https://amarbn-portal.vercel.app Obrigado! 💚`,
+      mensagemWhats: `Olá, ${(pessoa?.nome ?? '').split(' ')[0]}! Baixa realizada na sua contribuição ${competenciaLabel(mensalidade.competencia)}: ${brl(valorPago)}. Recibo nº ${numRecibo} disponível na sua área do app (Meus recibos): https://amarbn.radionordestefm.com.br Obrigado! 💚`,
       chave_unica: `baixa-pessoa-${(pagamento as Pagamento).id}`,
     });
   }
@@ -2769,6 +2769,70 @@ export async function deleteAdmin(adminId: string, usuarioLogadoId: string | nul
   }
   const { error } = await sb.from('administradores').delete().eq('id', adminId);
   if (error) throw error;
+}
+
+
+/** Alvo do botão "Alterar senha" do master (Alex, 16/12/2026). */
+export interface AlvoRedefinirSenha {
+  nome: string;
+  /** Login de acesso: matrícula (associado), código R000 (colaborador) ou e-mail (diretoria). */
+  login: string;
+  papel: 'admin' | 'associado' | 'colaborador_radio';
+  usuarioId?: string | null;
+  associadoId?: string | null;
+  colaboradorId?: string | null;
+  nivel?: string | null;
+}
+
+/**
+ * Redefine a senha de acesso de qualquer pessoa (associado, colaborador
+ * da rádio ou diretoria). Se a pessoa ainda não tiver acesso criado,
+ * cria o acesso com essa senha. Retorna true se criou, false se só alterou.
+ * Só deve ser chamado pela interface do master.
+ */
+export async function redefinirSenhaAcesso(
+  alvo: AlvoRedefinirSenha,
+  senhaHash: string,
+): Promise<boolean> {
+  const sb = requireSupabase();
+  const login = alvo.papel === 'admin' ? alvo.login.trim().toLowerCase() : alvo.login.trim();
+  let existente: { id: string } | null = null;
+  const buscar = async (coluna: string, valor: string) => {
+    const { data } = await sb.from('usuarios').select('id').eq(coluna, valor).limit(1);
+    return ((data as { id: string }[] | null) ?? [])[0] ?? null;
+  };
+  if (alvo.usuarioId) existente = await buscar('id', alvo.usuarioId);
+  if (!existente && alvo.associadoId) existente = await buscar('associado_id', alvo.associadoId);
+  if (!existente && alvo.colaboradorId) existente = await buscar('colaborador_id', alvo.colaboradorId);
+  if (!existente) {
+    const { data } = await sb
+      .from('usuarios')
+      .select('id')
+      .eq('login', login)
+      .eq('papel', alvo.papel)
+      .limit(1);
+    existente = ((data as { id: string }[] | null) ?? [])[0] ?? null;
+  }
+  if (existente) {
+    const { error } = await sb
+      .from('usuarios')
+      .update({ senha_hash: senhaHash, ativo: true })
+      .eq('id', existente.id);
+    if (error) throw error;
+    return false;
+  }
+  const { error } = await sb.from('usuarios').insert({
+    nome: alvo.nome,
+    login,
+    senha_hash: senhaHash,
+    papel: alvo.papel,
+    nivel: alvo.papel === 'admin' ? (alvo.nivel ?? 'leitura') : null,
+    associado_id: alvo.associadoId ?? null,
+    colaborador_id: alvo.colaboradorId ?? null,
+    ativo: true,
+  });
+  if (error) throw error;
+  return true;
 }
 
 /* ------------------------------ Backup ------------------------------- */
@@ -3272,7 +3336,7 @@ export async function registrarPagamentoRadio(
       tipo: 'baixa_pagamento',
       titulo: `✅ Baixa realizada — ${competenciaLabel(mensalidade.competencia)}`,
       detalhe: `${brl(valorBaixa)} via ${forma} • recibo da contribuição liberado na sua área. Você está em dia neste mês.`,
-      mensagemWhats: `Olá, ${(pessoa?.nome ?? '').split(' ')[0]}! Baixa realizada na sua contribuição ${competenciaLabel(mensalidade.competencia)}: ${brl(valorBaixa)}. O recibo está disponível na sua área do app: https://amarbn-portal.vercel.app Obrigado! 📻`,
+      mensagemWhats: `Olá, ${(pessoa?.nome ?? '').split(' ')[0]}! Baixa realizada na sua contribuição ${competenciaLabel(mensalidade.competencia)}: ${brl(valorBaixa)}. O recibo está disponível na sua área do app: https://amarbn.radionordestefm.com.br Obrigado! 📻`,
       chave_unica: `baixa-radio-pessoa-${(pagamento as RadioPagamento).id}`,
     });
   }

@@ -27,6 +27,7 @@ import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
 import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
+import { BotaoAlterarSenha } from '../components/alterar-senha';
 
 type AbaAdmin =
   | 'painel' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
@@ -333,6 +334,9 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
                   {veFinanceiro && <td>{brl(a.valor_mensalidade)}</td>}
                   <td>
                     <button className="btn btn-fantasma-escuro" onClick={() => setVer(a)}>Ver</button>{' '}
+                    {sessao?.nivel === 'master' && (
+                      <><BotaoAlterarSenha alvo={{ nome: a.nome, login: a.matricula, papel: 'associado', associadoId: a.id }} aoAvisar={aoAvisar} aoErro={aoErro} />{' '}</>
+                    )}
                     {!somenteLeitura && (
                       <>
                         <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(a); setNovo(false); }}>Editar</button>{' '}
@@ -2456,6 +2460,9 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                         )}
                       </td>
                       <td>
+                        {sessao?.nivel === 'master' && (
+                          <><BotaoAlterarSenha alvo={{ nome: a.nome, login: a.email, papel: 'admin', usuarioId: a.usuario_id, nivel: a.nivel }} aoAvisar={aoAvisar} aoErro={aoErro} />{' '}</>
+                        )}
                         {ehEu ? (
                           <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>você</span>
                         ) : (
