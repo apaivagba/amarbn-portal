@@ -274,6 +274,50 @@ export default function RadioArea() {
         </div>
 
 
+        {(!colaborador.cpf || !colaborador.telefone || !colaborador.email) && (
+          <div style={{ marginTop: 14 }}>
+            <Cartao titulo="✏️ Complete seu cadastro">
+              <p style={{ marginTop: 0 }}>
+                Você já foi cadastrado pela direção e criou sua senha. Agora preencha o
+                restante dos seus dados — nome completo, CPF e contatos — para finalizar.
+              </p>
+              {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.currentTarget);
+                  const cpf = String(fd.get('cpf') || '').trim();
+                  if (cpf.replace(/\D/g, '').length !== 11) {
+                    setErro('Informe um CPF válido, com 11 dígitos.');
+                    return;
+                  }
+                  try {
+                    await saveRadioColaborador({
+                      id: colaborador.id,
+                      nome: String(fd.get('nome') || '').trim() || colaborador.nome,
+                      cpf,
+                      email: String(fd.get('email') || '').trim() || null,
+                      telefone: String(fd.get('telefone') || '').trim(),
+                      whatsapp: String(fd.get('telefone') || '').trim(),
+                      situacao: 'ativo',
+                    });
+                    setOkMsg('Cadastro completado. Obrigado!');
+                    await carregar();
+                  } catch (err) {
+                    setErro(err instanceof Error ? err.message : 'Não foi possível completar o cadastro.');
+                  }
+                }}
+              >
+                <Campo name="nome" required rotulo="Nome completo" defaultValue={colaborador.nome} />
+                <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" defaultValue={colaborador.cpf ?? ''} />
+                <Campo name="email" type="email" rotulo="E-mail (recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" defaultValue={colaborador.email ?? ''} />
+                <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" defaultValue={colaborador.telefone ?? colaborador.whatsapp ?? ''} />
+                <Botao>Salvar meus dados</Botao>
+              </form>
+            </Cartao>
+          </div>
+        )}
+
         <div style={{ marginTop: 14 }}>
           <Cartao titulo="Escolha o nome do seu programa para finalizar o seu cadastro completo">
             {!ehOperador && (

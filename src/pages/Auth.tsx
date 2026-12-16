@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../lib/auth';
 import { requireSupabase } from '../lib/supabase';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
-import { listRadioProgramas, type RadioPrograma } from '../lib/db';
+import { listRadioProgramas, verificarCadastroDirecaoColaborador, type CadastroDirecaoColaborador, type RadioPrograma } from '../lib/db';
 import { PopupContratoCadastro, registrarAceiteContrato, type TipoAceiteContrato } from '../components/aceite-contrato';
 import type { TelaPublica } from '../App';
 
@@ -27,6 +27,9 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [programas, setProgramas] = useState<RadioPrograma[]>([]);
   const [contratoAberto, setContratoAberto] = useState<TipoAceiteContrato | null>(null);
   const [aceitouContrato, setAceitouContrato] = useState<Record<TipoAceiteContrato, boolean>>({ associado: false, colaborador: false });
+  const [identificacaoColaborador, setIdentificacaoColaborador] = useState<{ nome: string; programaId: string } | null>(null);
+  const [cadastroDirecao, setCadastroDirecao] = useState<CadastroDirecaoColaborador | null>(null);
+  const [verificouColaborador, setVerificouColaborador] = useState(false);
 
   useEffect(() => {
     if (tela !== 'login-admin') return;
@@ -45,7 +48,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
 
   useEffect(() => {
     if (tela === 'criar-cadastro') setContratoAberto('associado');
-    if (tela === 'criar-cadastro-colaborador') setContratoAberto('colaborador');
+    // Colaborador: primeiro identifica se a direção já cadastrou; o
+    // contrato abre na etapa final, junto da senha/cadastro completo.
   }, [tela]);
 
   useEffect(() => {
@@ -209,7 +213,113 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
           </form>
         )}
 
-        {tela === 'criar-cadastro-colaborador' && (
+        {tela === 'criar-cadastro-colaborador' && !verificouColaborador && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                const fd = new FormData(e.currentTarget);
+                const nome = String(fd.get('nome') || '').trim();
+                const programaId = String(fd.get('programa') || '');
+                const achado = await verificarCadastroDirecaoColaborador(nome, programaId);
+                setIdentificacaoColaborador({ nome, programaId });
+                setCadastroDirecao(achado);
+                setVerificouColaborador(true);
+              }, e)
+            }
+          >
+            <div style={{ textAlign: 'center', marginBottom: 12 }}>
+              <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
+            </div>
+            <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+              Informe seu nome e seu programa. Se a direção já tiver cadastrado você,
+              pedimos só a criação da sua senha — o restante você preenche depois de entrar.
+            </p>
+            <Campo name="nome" required rotulo="Seu nome (como aparece na grade)" />
+            {programas.length > 0 && (
+              <SelectCampo name="programa" required rotulo="Programa do qual participa">
+                <option value="">Selecione o programa…</option>
+                {programas.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nome}</option>
+                ))}
+              </SelectCampo>
+            )}
+            <Botao disabled={carregando}>{carregando ? 'Verificando…' : 'Continuar'}</Botao>
+            <p style={{ fontSize: '0.88rem' }}>
+              Já tem cadastro e senha?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-colaborador'); }}>
+                Entrar na Área do Colaborador
+              </a>
+            </p>
+          </form>
+        )}
+
+        {tela === 'criar-cadastro-colaborador' && verificouColaborador && cadastroDirecao && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                if (cadastroDirecao.jaTemAcesso) {
+                  irPara('login-colaborador');
+                  return;
+                }
+                const fd = new FormData(e.currentTarget);
+                if (!aceitouContrato.colaborador) {
+                  setContratoAberto('colaborador');
+                  throw new Error('Leia o contrato de colaborador voluntário e marque a caixinha concordando para finalizar.');
+                }
+                await auth.ativarCadastroColaboradorDirecao({
+                  nome: identificacaoColaborador?.nome ?? cadastroDirecao.nome,
+                  programaId: identificacaoColaborador?.programaId ?? '',
+                  senha: String(fd.get('senha')),
+                });
+                await registrarAceiteContrato({
+                  tipo: 'colaborador',
+                  nome: cadastroDirecao.nome,
+                  cpf: '',
+                  telefone: '',
+                  email: '',
+                  programa: cadastroDirecao.programaNome ?? '',
+                  cargo: 'Apresentador / Repórter / Comentarista',
+                }).catch(() => undefined);
+                setOk('Senha criada. Você já está logado — complete o restante dos seus dados na área do colaborador.');
+              }, e)
+            }
+          >
+            <div style={{ textAlign: 'center', marginBottom: 12 }}>
+              <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
+            </div>
+            <Aviso
+              tipo="sucesso"
+              texto={cadastroDirecao.jaTemAcesso
+                ? `Você já foi cadastrado pela direção (${cadastroDirecao.nome} — ${cadastroDirecao.identificacao}) e já tem acesso. Entre com sua senha ou use "Esqueci minha senha".`
+                : `Você já foi cadastrado pela direção: ${cadastroDirecao.nome} (${cadastroDirecao.identificacao})${cadastroDirecao.programaNome ? ` — ${cadastroDirecao.programaNome}` : ''}. Não precisa cadastrar de novo: crie só a sua senha e, ao entrar, preencha o restante dos dados.`}
+            />
+            {!cadastroDirecao.jaTemAcesso && (
+              <>
+                <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={aceitouContrato.colaborador}
+                    onChange={(e) => e.target.checked ? setContratoAberto('colaborador') : setAceitouContrato((a) => ({ ...a, colaborador: false }))}
+                    style={{ width: 20, height: 20, marginTop: 2, flexShrink: 0 }}
+                  />
+                  <span>Li e concordo com o <b>contrato de colaborador voluntário</b> da Rádio Nordeste FM 104,9.</span>
+                </label>
+              </>
+            )}
+            <Botao disabled={carregando}>
+              {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar na Área do Colaborador' : 'Criar minha senha e entrar'}
+            </Botao>
+            <p style={{ fontSize: '0.88rem' }}>
+              Não é você?{' '}
+              <a href="#" onClick={(ev) => { ev.preventDefault(); setVerificouColaborador(false); setCadastroDirecao(null); }}>
+                Tentar outro nome/programa
+              </a>
+            </p>
+          </form>
+        )}
+
+        {tela === 'criar-cadastro-colaborador' && verificouColaborador && !cadastroDirecao && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -246,15 +356,15 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Área exclusiva da Rádio Nordeste FM: informe o seu programa e crie sua senha.
-              O acesso é liberado na hora.
+              Não encontramos cadastro da direção com esse nome/programa. Complete os dados
+              abaixo e crie sua senha — o acesso é liberado na hora.
             </p>
-            <Campo name="nome" required rotulo="Nome completo" />
+            <Campo name="nome" required rotulo="Nome completo" defaultValue={identificacaoColaborador?.nome ?? ''} />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="email" type="email" rotulo="E-mail (opcional, recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" autoComplete="email" />
             <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             {programas.length > 0 ? (
-              <SelectCampo name="programa" required rotulo="Programa do qual participa">
+              <SelectCampo name="programa" required rotulo="Programa do qual participa" defaultValue={identificacaoColaborador?.programaId ?? ''}>
                 <option value="">Selecione o programa…</option>
                 {programas.map((p) => (
                   <option key={p.id} value={p.id}>{p.nome}</option>

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { gerarMensalidadesDoCadastro, getTodasConfigs, proximaMatricula, responsavelDoPrograma, saveAssociado, saveRadioColaborador } from './db';
+import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, responsavelDoPrograma, saveAssociado, saveRadioColaborador } from './db';
 import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
@@ -36,6 +36,11 @@ interface AuthContexto {
   recuperarSenha: (cpf: string, nascimento: string, novaSenha: string) => Promise<void>;
   recuperarSenhaColaborador: (cpf: string, telefone: string, novaSenha: string) => Promise<void>;
   entrarColaborador: (emailCpfOuCodigo: string, senha: string) => Promise<void>;
+  ativarCadastroColaboradorDirecao: (dados: {
+    nome: string;
+    programaId: string;
+    senha: string;
+  }) => Promise<void>;
   criarCadastroColaborador: (dados: {
     nome: string;
     cpf: string;
@@ -309,7 +314,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const email = validarEmailOpcional(dados.email);
     await garantirEmailLivre(email, cpfDigitos);
-    const comCpf = await associadosPorCpf(cpfDigitos);
+    let comCpf = await associadosPorCpf(cpfDigitos);
+    if (comCpf.length === 0) {
+      // Cadastro pendente pré-criado sem CPF (mesmo nome + nascimento):
+      // completa esse cadastro em vez de duplicar a pessoa.
+      const { data: todos } = await sb.from('associados').select('*');
+      const pendente = ((todos as typeof comCpf | null) ?? []).find(
+        (a) => !somenteDigitos(a.cpf ?? '')
+          && normalizarTexto(a.nome) === normalizarTexto(dados.nome)
+          && String(a.nascimento ?? '').slice(0, 10) === dados.nascimento,
+      );
+      if (pendente) comCpf = [pendente];
+    }
 
     if (comCpf.length > 0) {
       const { data: usuarios } = await sb
@@ -332,6 +348,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       await saveAssociado({
         id: existente.id,
+        cpf: somenteDigitos(existente.cpf ?? '') ? existente.cpf : dados.cpf.trim(),
         email: existente.email || email || null,
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
@@ -515,6 +532,90 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  /** Quem a direção já cadastrou (pendente da grade ou associada como a
+   * Paula Duarte) só cria a senha: o cadastro existente é ativado/
+   * reaproveitado, o restante fica em branco para preencher logado e
+   * nenhuma pessoa é duplicada. */
+  async function ativarCadastroColaboradorDirecao(dados: {
+    nome: string;
+    programaId: string;
+    senha: string;
+  }) {
+    if (dados.senha.length < 6) throw new Error('Crie uma senha com pelo menos 6 caracteres.');
+    const sb = requireSupabase();
+    const canonico = nomeCanonicoGrade(dados.nome);
+    const { data: colaboradores } = await sb.from('radio_colaboradores').select('*');
+    const existente = ((colaboradores as {
+      id: string; codigo: string; nome: string; cpf: string | null;
+      programa_id: string | null; situacao: string;
+    }[] | null) ?? []).find((c) => nomeCanonicoGrade(c.nome) === canonico);
+
+    let colaborador: { id: string; codigo: string; nome: string };
+    if (existente) {
+      const { data: usuarioExistente } = await sb
+        .from('usuarios')
+        .select('id')
+        .eq('colaborador_id', existente.id)
+        .eq('papel', 'colaborador_radio')
+        .maybeSingle();
+      if (usuarioExistente) {
+        throw new Error('Você já tem acesso de colaborador. Entre com seu e-mail, CPF ou código e sua senha, ou use "Esqueci minha senha".');
+      }
+      colaborador = await saveRadioColaborador({
+        id: existente.id,
+        programa_id: existente.programa_id || dados.programaId || null,
+        situacao: 'ativo',
+      });
+    } else {
+      const { data: associados } = await sb.from('associados').select('*');
+      const associado = ((associados as {
+        id: string; matricula: string; nome: string; cpf: string | null;
+        email: string | null; telefone: string | null; whatsapp: string | null;
+      }[] | null) ?? []).find((a) => nomeCanonicoGrade(a.nome) === canonico);
+      if (!associado) {
+        throw new Error('Cadastro da direção não encontrado. Confira o nome e o programa ou faça o cadastro completo.');
+      }
+      // Mesma pessoa já associada: cria só o vínculo de colaboradora,
+      // reaproveitando nome/CPF/contatos já cadastrados (sem duplicar
+      // a associada nem pedir os dados de novo).
+      colaborador = await saveRadioColaborador({
+        nome: associado.nome,
+        cpf: associado.cpf,
+        email: associado.email,
+        telefone: associado.telefone,
+        whatsapp: associado.whatsapp,
+        programa_id: dados.programaId || null,
+        cargo: 'Apresentador / Repórter / Comentarista',
+        valor_mensalidade: 0,
+        dia_vencimento: 10,
+        situacao: 'ativo',
+        observacoes: `Vínculo de colaboradora ativado a partir do cadastro de associada matrícula ${associado.matricula}, sem duplicar a pessoa.`,
+      });
+    }
+
+    const { data: criado, error } = await sb
+      .from('usuarios')
+      .insert({
+        colaborador_id: colaborador.id,
+        nome: colaborador.nome,
+        login: colaborador.codigo,
+        senha_hash: await hashSenha(dados.senha),
+        papel: 'colaborador_radio',
+        ativo: true,
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    guardar({
+      usuarioId: (criado as { id: string }).id,
+      nome: colaborador.nome,
+      login: colaborador.codigo,
+      papel: 'colaborador_radio',
+      colaboradorId: colaborador.id,
+      codigo: colaborador.codigo,
+    });
+  }
+
   /** Criar cadastro do colaborador da rádio: dados essenciais + programa
    * do qual participa, com acesso liberado na hora, sem depender da
    * administração. Quem já foi cadastrado pela diretoria e ainda não tem
@@ -541,9 +642,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await garantirEmailLivre(email, cpfDigitos);
     const { data: colaboradores } = await sb
       .from('radio_colaboradores')
-      .select('*')
-      .not('cpf', 'is', null);
-    const existente = (
+      .select('*');
+    const existentePorCpf = (
       (colaboradores as {
         id: string;
         codigo: string;
@@ -556,7 +656,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cargo: string | null;
         situacao: string;
       }[] | null) ?? []
-    ).find((c) => somenteDigitos(c.cpf) === cpfDigitos);
+    ).find((c) => somenteDigitos(c.cpf ?? '') === cpfDigitos);
+    // Cadastro pendente da grade oficial (sem CPF): mesmo nome, e mesmo
+    // programa quando informado, completa o existente — nunca duplica.
+    const existente = existentePorCpf ?? (
+      (colaboradores as {
+        id: string; codigo: string; nome: string; cpf: string | null;
+        email: string | null; telefone: string | null; whatsapp: string | null;
+        programa_id: string | null; cargo: string | null; situacao: string;
+      }[] | null) ?? []
+    ).find(
+      (c) => !somenteDigitos(c.cpf ?? '')
+        && normalizarTexto(c.nome) === normalizarTexto(dados.nome)
+        && (!dados.programaId || !c.programa_id || c.programa_id === dados.programaId),
+    );
 
     // Valor do programa é um só: se já há responsável, não duplica.
     let valorPrograma = /operador/i.test(dados.cargo) ? 0 : dados.valorMensal || 0;
@@ -578,6 +691,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       colaborador = await saveRadioColaborador({
         id: existente.id,
+        cpf: somenteDigitos(existente.cpf ?? '') ? existente.cpf : dados.cpf.trim(),
+        nome: dados.nome.trim(),
         email: existente.email || email || null,
         telefone: existente.telefone || dados.telefone.trim(),
         whatsapp: existente.whatsapp || dados.telefone.trim(),
@@ -643,6 +758,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         recuperarSenha,
         recuperarSenhaColaborador,
         entrarColaborador,
+        ativarCadastroColaboradorDirecao,
         criarCadastroColaborador,
         sair,
       }}

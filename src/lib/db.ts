@@ -1,6 +1,23 @@
 import { requireSupabase } from './supabase';
 import { brl, competenciaLabel, somenteDigitos, valorPorExtenso } from './format';
 
+/* ------- Anti-duplicidade geral (Alex, 16/12/2026) -------
+ * Nenhum cadastro nem lançamento financeiro duplicado, na AMARBN nem
+ * na Rádio Nordeste FM. Comparações sempre normalizadas (sem acento,
+ * caixa alta/baixa e espaços extras não criam registro novo). */
+export function normalizarTexto(valor?: string | null): string {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+export function normalizarEmailDb(valor?: string | null): string {
+  return String(valor ?? '').trim().toLowerCase();
+}
+
 /* ------------------------------- Tipos ------------------------------- */
 
 export interface Associado {
@@ -398,12 +415,12 @@ export async function saveLancamentoAmarbn(dados: {
   registrado_por?: string;
 }): Promise<LancamentoAmarbn> {
   const lista = await listLancamentosAmarbn();
-  const descricaoNorm = dados.descricao.trim().toLowerCase();
-  const categoriaNorm = (dados.categoria ?? '').trim().toLowerCase();
+  const descricaoNorm = normalizarTexto(dados.descricao);
+  const categoriaNorm = normalizarTexto(dados.categoria);
   const duplicado = lista.some((l) => l.id !== dados.id
     && l.tipo === dados.tipo
-    && l.descricao.trim().toLowerCase() === descricaoNorm
-    && (l.categoria ?? '').trim().toLowerCase() === categoriaNorm
+    && normalizarTexto(l.descricao) === descricaoNorm
+    && normalizarTexto(l.categoria) === categoriaNorm
     && Number(l.valor).toFixed(2) === Number(dados.valor).toFixed(2)
     && l.data.slice(0, 10) === dados.data.slice(0, 10));
   if (duplicado) throw new Error('Já existe um lançamento igual a este no caixa da AMARBN.');
@@ -888,6 +905,14 @@ export async function editarConfirmacaoPagamento(
   dados: Partial<Pick<ConfirmacaoPagamento, 'nome' | 'identificacao' | 'competencia' | 'valor' | 'observacao' | 'titular_conta'>>,
 ): Promise<void> {
   const lista = await listConfirmacoesPagamento(origem);
+  const alvo = lista.find((c) => c.id === id);
+  if (alvo) {
+    const editada = { ...alvo, ...dados };
+    const duplicada = lista.some((c) => c.id !== id && c.status === 'aguardando'
+      && editada.status === 'aguardando'
+      && c.mensalidade_id === editada.mensalidade_id);
+    if (duplicada) throw new Error('Já existe uma confirmação aguardando para esta mensalidade.');
+  }
   await salvarConfirmacoes(origem, lista.map((c) => (c.id === id ? { ...c, ...dados } : c)));
 }
 
@@ -1355,6 +1380,14 @@ export async function editarRemuneracaoOperador(
   dados: Partial<Pick<RemuneracaoOperador, 'nome' | 'codigo' | 'competencia' | 'valor' | 'observacao'>>,
 ): Promise<void> {
   const lista = await listRemuneracoesOperadores();
+  const alvo = lista.find((r) => r.id === id);
+  if (alvo) {
+    const editada = { ...alvo, ...dados };
+    const duplicada = lista.some((r) => r.id !== id
+      && r.colaborador_id === editada.colaborador_id
+      && r.competencia === editada.competencia);
+    if (duplicada) throw new Error('Já existe remuneração deste operador nesta competência.');
+  }
   await salvarRemuneracoes(lista.map((r) => (r.id === id ? { ...r, ...dados } : r)));
 }
 
@@ -1417,12 +1450,41 @@ export async function saveAssociado(
   const sb = requireSupabase();
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
-  if (payload.cpf && somenteDigitos(payload.cpf)) {
-    const { data: outros } = await sb.from('associados').select('id, cpf').not('cpf', 'is', null);
-    const duplicado = (((outros as { id: string; cpf: string }[] | null) ?? []).some(
-      (a) => a.id !== payload.id && somenteDigitos(a.cpf) === somenteDigitos(payload.cpf),
-    ));
-    if (duplicado) throw new Error('Já existe um associado com este CPF.');
+  {
+    // Anti-duplicidade: CPF, e-mail, matrícula, nome+nascimento e
+    // nome+telefone. Edição parcial é conferida com o cadastro atual.
+    const { data: todos } = await sb
+      .from('associados')
+      .select('id, nome, cpf, email, matricula, nascimento, telefone, whatsapp');
+    const lista = ((todos as Partial<Associado>[] | null) ?? []);
+    const atual = payload.id ? lista.find((a) => a.id === payload.id) : undefined;
+    const efetivo = { ...atual, ...payload };
+    const outros = lista.filter((a) => a.id !== payload.id);
+    const cpf = somenteDigitos(efetivo.cpf ?? '');
+    if (cpf && outros.some((a) => somenteDigitos(a.cpf ?? '') === cpf)) {
+      throw new Error('Já existe um associado com este CPF.');
+    }
+    const email = normalizarEmailDb(efetivo.email);
+    if (email && outros.some((a) => normalizarEmailDb(a.email) === email)) {
+      throw new Error('Já existe um associado com este e-mail.');
+    }
+    if (efetivo.matricula && outros.some((a) => a.matricula === efetivo.matricula)) {
+      throw new Error('Já existe um associado com esta matrícula.');
+    }
+    const nome = normalizarTexto(efetivo.nome);
+    const nascimento = String(efetivo.nascimento ?? '').slice(0, 10);
+    if (nome && nascimento && outros.some(
+      (a) => normalizarTexto(a.nome) === nome && String(a.nascimento ?? '').slice(0, 10) === nascimento,
+    )) {
+      throw new Error('Já existe um associado com este nome e data de nascimento.');
+    }
+    const fone = somenteDigitos(efetivo.whatsapp || efetivo.telefone || '');
+    if (nome && fone && outros.some(
+      (a) => normalizarTexto(a.nome) === nome
+        && somenteDigitos(a.whatsapp || a.telefone || '') === fone,
+    )) {
+      throw new Error('Já existe um associado com este nome e telefone.');
+    }
   }
   if (!payload.id) {
     payload.matricula = payload.matricula || (await proximaMatricula());
@@ -1658,6 +1720,14 @@ export async function registrarPagamento(
     .maybeSingle();
   if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
     throw new Error('Esta mensalidade já está paga.');
+  }
+  const { data: pagamentoExistente } = await sb
+    .from('pagamentos').select('id').eq('mensalidade_id', mensalidade.id).maybeSingle();
+  if (pagamentoExistente) throw new Error('Já existe pagamento registrado para esta mensalidade.');
+  if (txid && txid.trim()) {
+    const { data: txidExistente } = await sb
+      .from('pagamentos').select('id').eq('txid', txid.trim()).maybeSingle();
+    if (txidExistente) throw new Error('Já existe um pagamento com este txid/comprovante.');
   }
   const valorPago = opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor;
   const agora = opcoes?.dataPagamento
@@ -2107,6 +2177,10 @@ export async function criarAdmin(
   const login = email.trim().toLowerCase();
   const { data: existente } = await sb.from('usuarios').select('id').eq('login', login).maybeSingle();
   if (existente) throw new Error('Já existe um acesso da diretoria com este e-mail.');
+  const { data: admins } = await sb.from('administradores').select('email');
+  if (((admins as { email: string }[] | null) ?? []).some((a) => normalizarEmailDb(a.email) === login)) {
+    throw new Error('Já existe um acesso da diretoria com este e-mail.');
+  }
   const { data, error } = await sb
     .from('usuarios')
     .insert({ nome, login, senha_hash: senhaHash, papel: 'admin', nivel, ativo: true })
@@ -2222,11 +2296,11 @@ export async function saveRadioPrograma(
   const sb = requireSupabase();
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
-  const nomeNorm = String(payload.nome ?? '').trim().toLowerCase();
+  const nomeNorm = normalizarTexto(payload.nome);
   if (nomeNorm) {
     const { data } = await sb.from('radio_programas').select('id, nome');
     const duplicado = (((data as { id: string; nome: string }[] | null) ?? []).some(
-      (p) => p.id !== payload.id && String(p.nome).trim().toLowerCase() === nomeNorm,
+      (p) => p.id !== payload.id && normalizarTexto(p.nome) === nomeNorm,
     ));
     if (duplicado) throw new Error('Já existe um programa com este nome.');
   }
@@ -2372,12 +2446,38 @@ export async function saveRadioColaborador(
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
   delete (payload as Record<string, unknown>).programa;
-  if (payload.cpf && somenteDigitos(payload.cpf)) {
-    const { data: outros } = await sb.from('radio_colaboradores').select('id, cpf').not('cpf', 'is', null);
-    const duplicado = (((outros as { id: string; cpf: string }[] | null) ?? []).some(
-      (c) => c.id !== payload.id && somenteDigitos(c.cpf) === somenteDigitos(payload.cpf),
-    ));
-    if (duplicado) throw new Error('Já existe um colaborador com este CPF.');
+  {
+    // Anti-duplicidade: CPF, e-mail, código e nome (nome+programa é o
+    // caso típico da grade; nome igual em outro programa também é a
+    // mesma pessoa e não vira cadastro novo). Edição parcial é
+    // conferida com o cadastro atual.
+    const { data: todos } = await sb
+      .from('radio_colaboradores')
+      .select('id, nome, cpf, email, codigo, programa_id');
+    const lista = ((todos as Partial<RadioColaborador>[] | null) ?? []);
+    const atual = payload.id ? lista.find((c) => c.id === payload.id) : undefined;
+    const efetivo = { ...atual, ...payload };
+    const outros = lista.filter((c) => c.id !== payload.id);
+    const cpf = somenteDigitos(efetivo.cpf ?? '');
+    if (cpf && outros.some((c) => somenteDigitos(c.cpf ?? '') === cpf)) {
+      throw new Error('Já existe um colaborador com este CPF.');
+    }
+    const email = normalizarEmailDb(efetivo.email);
+    if (email && outros.some((c) => normalizarEmailDb(c.email) === email)) {
+      throw new Error('Já existe um colaborador com este e-mail.');
+    }
+    if (efetivo.codigo && outros.some((c) => c.codigo === efetivo.codigo)) {
+      throw new Error('Já existe um colaborador com este código.');
+    }
+    const nome = normalizarTexto(efetivo.nome);
+    const mesmoNome = nome ? outros.find((c) => normalizarTexto(c.nome) === nome) : undefined;
+    if (mesmoNome) {
+      throw new Error(
+        mesmoNome.programa_id && efetivo.programa_id && mesmoNome.programa_id === efetivo.programa_id
+          ? `Já existe um colaborador com este nome neste programa (${mesmoNome.codigo}).`
+          : `Já existe um colaborador com este nome (${mesmoNome.codigo}). Edite o cadastro existente em vez de criar outro.`,
+      );
+    }
   }
   // Operador de áudio não tem custo: nunca gera valor de pagamento.
   if (payload.cargo && /operador/i.test(payload.cargo)) payload.valor_mensalidade = 0;
@@ -2529,6 +2629,9 @@ export async function registrarPagamentoRadio(
   if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
     throw new Error('Esta mensalidade já está paga.');
   }
+  const { data: pagamentoExistente } = await sb
+    .from('radio_pagamentos').select('id').eq('mensalidade_id', mensalidade.id).maybeSingle();
+  if (pagamentoExistente) throw new Error('Já existe pagamento registrado para esta mensalidade.');
   const agora = dataPagamento ? new Date(`${dataPagamento}T12:00:00`).toISOString() : new Date().toISOString();
   const { data: pagamento, error } = await sb
     .from('radio_pagamentos')
@@ -2681,17 +2784,19 @@ export async function saveRadioLancamento(
   const sb = requireSupabase();
   const payload = { ...dados };
   delete (payload as Record<string, unknown>).created_at;
-  const descricaoNorm = String(payload.descricao ?? '').trim().toLowerCase();
-  const categoriaNorm = String(payload.categoria ?? '').trim().toLowerCase();
+  const descricaoNorm = normalizarTexto(payload.descricao);
+  const categoriaNorm = normalizarTexto(payload.categoria);
+  const referenciaNorm = normalizarTexto(payload.referencia);
   const valorNorm = Number(payload.valor || 0).toFixed(2);
   const dataNorm = String(payload.data ?? '').slice(0, 10);
   if (descricaoNorm && dataNorm) {
-    const { data } = await sb.from('radio_financeiro').select('id, tipo, descricao, categoria, valor, data');
-    const duplicado = (((data as { id: string; tipo: string; descricao: string; categoria: string | null; valor: number; data: string }[] | null) ?? []).some(
+    const { data } = await sb.from('radio_financeiro').select('id, tipo, descricao, categoria, valor, data, referencia');
+    const duplicado = (((data as { id: string; tipo: string; descricao: string; categoria: string | null; valor: number; data: string; referencia: string | null }[] | null) ?? []).some(
       (l) => l.id !== payload.id
         && l.tipo === payload.tipo
-        && String(l.descricao).trim().toLowerCase() === descricaoNorm
-        && String(l.categoria ?? '').trim().toLowerCase() === categoriaNorm
+        && normalizarTexto(l.descricao) === descricaoNorm
+        && normalizarTexto(l.categoria) === categoriaNorm
+        && normalizarTexto(l.referencia) === referenciaNorm
         && Number(l.valor).toFixed(2) === valorNorm
         && String(l.data).slice(0, 10) === dataNorm,
     ));
@@ -2905,6 +3010,16 @@ export async function vincularComprovante(dados: Omit<ComprovanteFinanceiro, 'id
   const bruto = await getConfig(CHAVE_COMPROVANTES);
   let lista: ComprovanteFinanceiro[] = [];
   try { lista = JSON.parse(bruto || '[]') as ComprovanteFinanceiro[]; } catch { lista = []; }
+  const duplicado = lista.some((c) => c.origem === dados.origem && (
+    (dados.lancamento_id && c.lancamento_id === dados.lancamento_id && c.url === dados.url)
+    || (c.tipo === dados.tipo
+      && Number(c.valor).toFixed(2) === Number(dados.valor).toFixed(2)
+      && String(c.data).slice(0, 10) === String(dados.data).slice(0, 10)
+      && normalizarTexto(c.destinatario) === normalizarTexto(dados.destinatario)
+      && normalizarTexto(c.item || c.descricao) === normalizarTexto(dados.item || dados.descricao)
+      && normalizarTexto(c.nome_arquivo) === normalizarTexto(dados.nome_arquivo))
+  ));
+  if (duplicado) throw new Error('Este comprovante já foi lançado neste caixa. Não foi duplicado.');
   const novo: ComprovanteFinanceiro = { ...dados, id: `comp-${Date.now()}`, criado_em: new Date().toISOString() };
   await saveConfig(CHAVE_COMPROVANTES, JSON.stringify([novo, ...lista]));
   if (!ehAlex(dados.registrado_por)) await registrarNotificacao(dados.origem, {
@@ -2980,4 +3095,189 @@ export async function getAcessoComprovantes(): Promise<AcessoComprovantes> {
 export async function saveAcessoComprovantes(origem: 'amarbn' | 'radio', usuarioIds: string[]): Promise<void> {
   const atual = await getAcessoComprovantes();
   await saveConfig(CHAVE_ACESSO_COMPROVANTES, JSON.stringify({ ...atual, [origem]: usuarioIds }));
+}
+
+/* ------- Importação da grade oficial (Alex, 16/12/2026) -------
+ * Programas e apresentadores de radionordestefm.com/programacao
+ * (conferido em 16/12/2026). Idempotente: rodar de novo não duplica
+ * programa nem colaborador. Quem já existe não é alterado. Novo entra
+ * PENDENTE (situacao 'inativo', valor 0, sem CPF/e-mail/telefone/senha
+ * inventados) até completar o cadastro — ao criar o acesso com CPF, o
+ * cadastro pendente é completado em vez de criar outro (auth.tsx).
+ * Programas sem apresentador nomeado (Programação Livre, A Voz do
+ * Brasil, Câmara, missas, AA etc.) não viram colaborador. */
+export const GRADE_RADIO_NORDESTE: {
+  programa: string;
+  apresentadores: string[];
+  grade: string;
+}[] = [
+  { programa: 'Forró da Nossa Gente', apresentadores: ['Isac Melo'], grade: 'seg–sex 05:00' },
+  { programa: 'Jornal da Comunidade', apresentadores: ['Albert Minuto', 'Paula Duarte', 'Germano Ferreira'], grade: 'seg–sex 07:00' },
+  { programa: 'Manhã da Gente', apresentadores: ['Germano Ferreira'], grade: 'seg–sex 08:30' },
+  { programa: 'Resenha Esportiva', apresentadores: ['Hilton Santos', 'Alberto Nascimento'], grade: 'seg/qua/qui/sex 11:00 Hilton Santos; ter 11:00 Alberto Nascimento' },
+  { programa: 'Na Fonte do Improviso', apresentadores: ['Cícero Felipe'], grade: 'seg/qua/sex 16:00' },
+  { programa: 'Caminhando com Maria', apresentadores: ['Ivanildo Clementino'], grade: 'seg 17:00' },
+  { programa: 'Raio de Luz', apresentadores: ['Cosme da Silva'], grade: 'ter/qua/qui 15:00' },
+  { programa: 'Terço das Santas Chagas', apresentadores: ['Luciano Junior'], grade: 'ter 18:00' },
+  { programa: 'Terço dos Homens', apresentadores: ['Josafá'], grade: 'qua 18:00, com Josafá e Luciano (site só traz o primeiro nome; confirmar se Luciano é Luciano Junior)' },
+  { programa: 'Programa Itinerante na Comunidade', apresentadores: ['Márcio Cuiabá'], grade: 'sex 12:00' },
+  { programa: 'Testemunhando a Fé', apresentadores: ['Adão Benício'], grade: 'sex 17:00' },
+  { programa: 'Na Construção da Cidadania', apresentadores: ['Sebastião Santos'], grade: 'sáb 07:00' },
+  { programa: 'Bregaiada do Boydhega', apresentadores: ['Mauricio Evaristo'], grade: 'sáb 11:00' },
+  { programa: 'Tapete Rosa', apresentadores: ['Claudiana Antunes'], grade: 'sáb e dom 14:00' },
+  { programa: 'Expressão Cultural', apresentadores: ['Camaleoa'], grade: 'dom 12:00 (nome artístico no site; confirmar nome completo)' },
+];
+
+/** Nome da grade -> nome já cadastrado da mesma pessoa (não duplicar). */
+const ALIASES_GRADE: Record<string, string> = {
+  'germano ferreira': 'jose germano ferreira bernardino',
+  'claudiana antunes': 'claudiana raimunda de souza',
+  // Paula já é associada (matrícula 0004): nunca criar outra pessoa.
+  'paula duarte': 'paula cristina duarte dias',
+};
+
+/** Nome comparável da grade: resolve apelido/nome curto para o nome já
+ * cadastrado (Paula Duarte = Paula Cristina Duarte Dias etc.). */
+export function nomeCanonicoGrade(nome?: string | null): string {
+  const n = normalizarTexto(nome);
+  return ALIASES_GRADE[n] ?? n;
+}
+
+export interface CadastroDirecaoColaborador {
+  origem: 'colaborador' | 'associado';
+  nome: string;
+  identificacao: string;
+  programaNome: string | null;
+  jaTemAcesso: boolean;
+}
+
+/** Ao tentar criar cadastro de colaborador, reconhece quem a direção já
+ * cadastrou (pendente da grade, colaborador sem senha ou associada como
+ * a Paula) para a tela pedir só a senha, sem duplicar a pessoa. Não
+ * devolve CPF/e-mail/telefone. */
+export async function verificarCadastroDirecaoColaborador(
+  nome: string,
+  programaId?: string,
+): Promise<CadastroDirecaoColaborador | null> {
+  const sb = requireSupabase();
+  const canonico = nomeCanonicoGrade(nome);
+  if (!canonico) return null;
+  const [colaboradores, associados, programas, usuarios] = await Promise.all([
+    listRadioColaboradores(),
+    listAssociados(),
+    listRadioProgramas(),
+    sb.from('usuarios').select('colaborador_id, associado_id, papel'),
+  ]);
+  const programaSel = programas.find((p) => p.id === programaId) ?? null;
+  const programasDaGrade = GRADE_RADIO_NORDESTE
+    .filter((g) => g.apresentadores.some((a) => nomeCanonicoGrade(a) === canonico))
+    .map((g) => normalizarTexto(g.programa));
+  const programaConfere = (programaIdCadastro?: string | null) => {
+    if (!programaSel) return true;
+    if (programaIdCadastro === programaSel.id) return true;
+    return programasDaGrade.includes(normalizarTexto(programaSel.nome));
+  };
+  const listaUsuarios = ((usuarios.data as { colaborador_id: string | null; associado_id: string | null; papel: string }[] | null) ?? []);
+  const colaborador = colaboradores.find(
+    (c) => nomeCanonicoGrade(c.nome) === canonico && programaConfere(c.programa_id),
+  );
+  if (colaborador) {
+    return {
+      origem: 'colaborador',
+      nome: colaborador.nome,
+      identificacao: colaborador.codigo,
+      programaNome: colaborador.programa?.nome ?? programaSel?.nome ?? null,
+      jaTemAcesso: listaUsuarios.some(
+        (u) => u.papel === 'colaborador_radio' && u.colaborador_id === colaborador.id,
+      ),
+    };
+  }
+  const associado = associados.find((a) => nomeCanonicoGrade(a.nome) === canonico);
+  if (associado && programaConfere(null)) {
+    return {
+      origem: 'associado',
+      nome: associado.nome,
+      identificacao: associado.matricula,
+      programaNome: programaSel?.nome ?? null,
+      jaTemAcesso: false,
+    };
+  }
+  return null;
+}
+
+export interface RelatorioImportacaoGrade {
+  programasCriados: string[];
+  programasExistentes: string[];
+  colaboradoresCriados: string[];
+  colaboradoresExistentes: string[];
+}
+
+export async function importarGradeRadioNordeste(): Promise<RelatorioImportacaoGrade> {
+  const relatorio: RelatorioImportacaoGrade = {
+    programasCriados: [], programasExistentes: [],
+    colaboradoresCriados: [], colaboradoresExistentes: [],
+  };
+  const programasPorNome = new Map<string, RadioPrograma>();
+  for (const p of await listRadioProgramas()) {
+    programasPorNome.set(normalizarTexto(p.nome), p);
+  }
+  for (const item of GRADE_RADIO_NORDESTE) {
+    const chave = normalizarTexto(item.programa);
+    if (programasPorNome.has(chave)) {
+      relatorio.programasExistentes.push(item.programa);
+    } else {
+      const criado = await saveRadioPrograma({
+        nome: item.programa,
+        descricao: `Grade oficial radionordestefm.com — ${item.grade}`,
+        ativo: true,
+      });
+      programasPorNome.set(chave, criado);
+      relatorio.programasCriados.push(item.programa);
+    }
+  }
+  const existentes = await listRadioColaboradores();
+  const porNome = new Map(existentes.map((c) => [nomeCanonicoGrade(c.nome), c]));
+  const associados = await listAssociados();
+  const associadoPorNome = new Map(associados.map((a) => [nomeCanonicoGrade(a.nome), a]));
+  const vistos = new Set<string>();
+  for (const item of GRADE_RADIO_NORDESTE) {
+    for (const nome of item.apresentadores) {
+      const chave = normalizarTexto(nome);
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      const jaExiste = porNome.get(nomeCanonicoGrade(nome));
+      if (jaExiste) {
+        relatorio.colaboradoresExistentes.push(`${nome} (${jaExiste.codigo})`);
+        continue;
+      }
+      // Já cadastrada como associada (Paula Duarte, matrícula 0004):
+      // não duplicar a pessoa; o vínculo de colaboradora nasce quando
+      // ela ativar o acesso, reaproveitando os dados já cadastrados.
+      const jaAssociado = associadoPorNome.get(nomeCanonicoGrade(nome));
+      if (jaAssociado) {
+        relatorio.colaboradoresExistentes.push(
+          `${nome} (já associada, matrícula ${jaAssociado.matricula}; não duplicar)`,
+        );
+        continue;
+      }
+      const programasDaPessoa = GRADE_RADIO_NORDESTE
+        .filter((g) => g.apresentadores.some((a) => normalizarTexto(a) === chave))
+        .map((g) => `${g.programa} (${g.grade})`)
+        .join('; ');
+      const criado = await saveRadioColaborador({
+        nome,
+        cargo: 'Apresentador / Repórter / Comentarista',
+        programa_id: programasPorNome.get(normalizarTexto(item.programa))?.id ?? null,
+        valor_mensalidade: 0,
+        dia_vencimento: 10,
+        situacao: 'inativo',
+        observacoes: `Cadastro pendente criado da grade oficial radionordestefm.com em 16/12/2026. `
+          + `Programas: ${programasDaPessoa}. Restante em branco para a pessoa preencher após criar a senha; `
+          + 'sem senha criada.',
+      });
+      porNome.set(nomeCanonicoGrade(nome), criado);
+      relatorio.colaboradoresCriados.push(`${nome} (${criado.codigo})`);
+    }
+  }
+  return relatorio;
 }
