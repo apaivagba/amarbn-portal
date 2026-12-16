@@ -3555,9 +3555,20 @@ export async function deleteApoiador(id: string): Promise<void> {
 }
 
 
-/** Assinatura digital de Alex Paiva com verificação por QR Code
- * (pedido de Alex, 13/12/2026): cada documento assinado é registrado
- * e o QR leva à página pública de validação do portal. */
+/** Assinaturas digitais oficiais com verificação por QR Code:
+ * AMARBN = José Maurício Evaristo da Silva, presidente;
+ * Rádio Nordeste FM = Alex da Silva Paiva, diretor geral.
+ * Cada documento é registrado uma única vez e o QR leva à página
+ * pública de autenticação/veracidade do portal. */
+export const ASSINANTE_AMARBN = {
+  nome: 'José Maurício Evaristo da Silva',
+  cargo: 'Presidente da AMARBN',
+} as const;
+export const ASSINANTE_RADIO = {
+  nome: 'Alex da Silva Paiva',
+  cargo: 'Diretor Geral da Rádio Nordeste FM 104,9',
+} as const;
+
 export interface AssinaturaDigital {
   id: string;
   documento: string;
@@ -3573,11 +3584,13 @@ const CHAVE_ASSINATURAS = 'assinaturas_digitais';
 export async function registrarAssinaturaDigital(
   documento: string,
   resumo: string,
-  assinante = 'Alex da Silva Paiva',
-  cargo = 'Diretor Geral da Rádio Nordeste FM 104,9',
+  assinante: string = ASSINANTE_RADIO.nome,
+  cargo: string = ASSINANTE_RADIO.cargo,
 ): Promise<AssinaturaDigital> {
   const assinado_em = new Date().toISOString();
-  const base = `${documento}|${resumo}|${assinante}|${assinado_em}`;
+  // Sem o instante no hash: regerar o mesmo documento reaproveita a
+  // mesma assinatura/QR, sem duplicar o registro de autenticação.
+  const base = `${documento}|${resumo}|${assinante}|${cargo}`;
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(base));
   const hash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
   const assinatura: AssinaturaDigital = {
@@ -3589,7 +3602,9 @@ export async function registrarAssinaturaDigital(
   };
   try {
     const bruto = await getConfig(CHAVE_ASSINATURAS);
-    const lista = (JSON.parse(bruto || '[]') as AssinaturaDigital[]).filter((a) => a.id !== assinatura.id);
+    const lista = JSON.parse(bruto || '[]') as AssinaturaDigital[];
+    const existente = lista.find((a) => a.id === assinatura.id);
+    if (existente) return existente;
     lista.unshift(assinatura);
     await saveConfig(CHAVE_ASSINATURAS, JSON.stringify(lista.slice(0, 500)));
   } catch { /* PDF sai mesmo se o registro falhar; QR mostra o código */ }

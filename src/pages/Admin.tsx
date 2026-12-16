@@ -1513,7 +1513,7 @@ function Relatorios({ completo }: { completo: boolean }) {
       const subtitulo = `Competência: ${competenciaLabel(competencia)}${forma ? ` • Forma: ${forma}` : ''}`;
       const rodape = [`Total de registros: ${dados.linhas.length}`];
       if (dados.totalValor !== null) rodape.push(`Valor total: ${brl(dados.totalValor)}`);
-      gerarRelatorioPdf(
+      await gerarRelatorioPdf(
         `Relatório de ${ROTULOS_RELATORIO[tipo] ?? tipo}`,
         subtitulo,
         dados.colunas.map((rotulo, i) => ({ rotulo, peso: dados.pesos[i] ?? 10 })),

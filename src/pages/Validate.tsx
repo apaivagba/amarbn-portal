@@ -191,8 +191,9 @@ export function ValidateAssinatura({ codigo, aoVoltar }: { codigo: string; aoVol
     <main className="pagina" style={{ maxWidth: 560 }}>
       <Cartao titulo="Verificar assinatura digital">
         <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-          Confira aqui a autenticidade de documentos assinados digitalmente no
-          portal, como os da Rádio Nordeste FM 104,9 e os recibos da AMARBN.
+          Confira a veracidade/autenticação de documentos assinados digitalmente:
+          AMARBN por José Maurício Evaristo da Silva, presidente; Rádio Nordeste
+          FM 104,9 por Alex da Silva Paiva, diretor geral.
         </p>
         <form onSubmit={(e) => { e.preventDefault(); validar(busca); }}>
           <Campo rotulo="Código de verificação" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -230,7 +231,7 @@ export function ValidateCertificado({ codigo, aoVoltar }: { codigo: string; aoVo
   const [busca, setBusca] = useState(codigo);
   const [resultado, setResultado] = useState<{
     codigo: string; nome: string; curso: string; datas: string;
-    carga_horaria?: string; emitido_em?: string;
+    carga_horaria?: string; emitido_em?: string; assinante?: string; cargo_assinante?: string;
   } | null | undefined>(undefined);
   const [erro, setErro] = useState('');
 
@@ -239,7 +240,7 @@ export function ValidateCertificado({ codigo, aoVoltar }: { codigo: string; aoVo
     setResultado(undefined);
     try {
       const cfg = await getTodasConfigs();
-      let lista: Array<{ codigo: string; nome: string; curso: string; datas: string; carga_horaria?: string; emitido_em?: string }> = [];
+      let lista: Array<{ codigo: string; nome: string; curso: string; datas: string; carga_horaria?: string; emitido_em?: string; assinante?: string; cargo_assinante?: string }> = [];
       try { lista = JSON.parse(cfg.certificados_cursos || '[]'); } catch { lista = []; }
       setResultado(lista.find((x) => x.codigo.toUpperCase() === cod.trim().toUpperCase()) ?? null);
     } catch (err) {
@@ -270,6 +271,7 @@ export function ValidateCertificado({ codigo, aoVoltar }: { codigo: string; aoVo
             <p><b>Curso:</b> {resultado.curso}</p>
             <p><b>Realizado:</b> {resultado.datas}</p>
             <p><b>Carga horária:</b> {resultado.carga_horaria ?? '7 (sete) horas'}</p>
+            <p><b>Assinante:</b> {resultado.assinante ?? 'José Maurício Evaristo da Silva'} — {resultado.cargo_assinante ?? 'Presidente da AMARBN'}</p>
             <p><b>Código:</b> {resultado.codigo}</p>
           </div>
         )}

@@ -956,3 +956,14 @@ table.tabela { width: 100%; max-width: 100%; }
   .carrossel-noticias .noticia-imagem { grid-row: auto; height: 180px; margin-bottom: 10px; }
   .inicio-compacta .hero .logo-caixa img { max-width: 220px; }
 }
+
+/* Editar colaboradores no PC (Alex 16/12/2026): modal acima do cabeçalho
+   grudado e do play fixo, mais largo no desktop; cartões em 2 colunas. */
+.modal-fundo { z-index: 1300; }
+@media (min-width: 900px) {
+  .modal { max-width: 860px; }
+  .colaboradores-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+}
+.colaboradores-grade { display: grid; gap: 10px; }
+.salvar-fixo { position: sticky; bottom: 0; background: #fff; padding: 12px 0 4px; margin-top: 12px; border-top: 1px solid var(--borda); }
+.salvar-fixo .btn { width: 100%; padding: 13px; font-size: 1rem; }

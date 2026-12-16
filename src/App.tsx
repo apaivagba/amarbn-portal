@@ -9,6 +9,7 @@ import RadioAdmin from './pages/RadioAdmin';
 import RadioArea from './pages/Radio';
 import Validate, { ValidateColaborador, ValidateAssinatura, ValidateCertificado } from './pages/Validate';
 import PortalNoticias from './pages/Noticias';
+import { Aviso } from './components/ui';
 
 export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador' | 'esqueci-senha-colaborador';
 
@@ -242,6 +243,8 @@ export default function App() {
   const [codigoAssinatura, setCodigoAssinatura] = useState<string | null>(null);
   const [codigoCertificado, setCodigoCertificado] = useState<string | null>(null);
   const [chaveArea, setChaveArea] = useState(0);
+  const [avisoRadio, setAvisoRadio] = useState('');
+  const [erroRadio, setErroRadio] = useState('');
 
   /** Volta a área logada para o início: remonta o componente na aba inicial. */
   function voltarInicioArea() {
@@ -316,7 +319,9 @@ export default function App() {
       <div>
         <Cabecalho interno nome={sessao.nome} aoSair={sair} aoClicarLogo={voltarInicioArea} />
         <main className="pagina">
-          <RadioAdmin key={chaveArea} aoAvisar={() => undefined} aoErro={() => undefined} nivel={sessao.nivel} />
+          {avisoRadio && <Aviso tipo="sucesso" texto={avisoRadio} />}
+          {erroRadio && <Aviso tipo="erro" texto={erroRadio} />}
+          <RadioAdmin key={chaveArea} aoAvisar={(t) => { setErroRadio(''); setAvisoRadio(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aoErro={(t) => { setAvisoRadio(''); setErroRadio(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} nivel={sessao.nivel} />
         </main>
         <Rodape />
       </div>

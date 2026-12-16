@@ -222,7 +222,8 @@ function ProgramasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; a
                 await carregar();
                 aoAvisar('Programa salvo com sucesso.');
               } catch (err) {
-                aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+                const msg = err instanceof Error ? err.message : 'Não foi possível salvar.';
+      aoErro(msg);
               } finally {
                 setSalvando(false);
               }
@@ -358,33 +359,16 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
         {lista.length === 0 ? (
           <p>Nenhum colaborador cadastrado.</p>
         ) : (
-          <div className="tabela-wrap">
-            <table className="tabela">
-              <thead>
-                <tr><th>Código</th><th>Nome</th><th>Programas</th><th>Papel no programa</th><th>Contribuição p/ Rádio</th><th>Valor p/ Operador</th><th>Situação</th><th></th></tr>
-              </thead>
-              <tbody>
-                {lista.map((c) => (
-                  <tr key={c.id}>
-                    <td>{c.codigo}</td>
-                    <td>{c.nome}</td>
-                    <td>{(extrasColab[c.id]?.programas?.length
-                      ? extrasColab[c.id].programas!.map((id) => programas.find((p) => p.id === id)?.nome).filter(Boolean).join(', ')
-                      : c.programa?.nome) ?? '—'}</td>
-                    <td>{ROTULOS_PAPEL_PROGRAMA[c.papel_programa ?? 'sem_custo']}{c.papel_programa === 'agregado' && c.responsavel_programa_nome ? ` — responsável: ${c.responsavel_programa_nome}` : ''}</td>
-                    <td>{c.papel_programa === 'responsavel' ? brl(c.valor_mensalidade) : 'Sem custo'}</td>
-                    <td>{brl(extrasColab[c.id]?.valor_operador ?? 0)}</td>
-                    <td><span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span></td>
-                    <td>
-                      <button className="btn btn-fantasma-escuro" onClick={() => setVer(c)}>Ver</button>{' '}
-                      <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(c); setNovo(false); }}>Editar</button>{' '}
-                      <button className="btn btn-fantasma-escuro" disabled={c.papel_programa !== 'responsavel'} title={c.papel_programa !== 'responsavel' ? 'Carnê só para o responsável pela contribuição do programa' : undefined} onClick={() => { setCarneDe(c); setCarneGerado(null); setValorCarne(String(c.valor_mensalidade ?? '')); }}>Carnê</button>{' '}
-                      <button className="btn btn-perigo" onClick={() => setExcluindo(c)}>Excluir</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="colaboradores-grade">
+            {lista.map((c)=>(<div key={c.id} style={{border:'1px solid var(--borda)',borderRadius:12,padding:12}}>
+              <b>{c.nome}</b> <span>{c.codigo}</span> <span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span>
+              <div style={{fontSize:'.9rem',margin:'6px 0'}}>{c.programa?.nome??'Sem programa'} • {ROTULOS_PAPEL_PROGRAMA[c.papel_programa??'sem_custo']} • {c.papel_programa==='responsavel'?brl(c.valor_mensalidade):'Sem custo'}</div>
+              {(!c.cpf||!c.telefone)&&<div style={{color:'#b45309',fontSize:'.88rem'}}>⚠️ Cadastro pendente: completar CPF/telefone</div>}
+              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
+                <button className="btn btn-primario" onClick={()=>{setEditando(c);setNovo(false)}}>✏️ Editar informações</button>
+                <button className="btn btn-fantasma-escuro" onClick={()=>setVer(c)}>Ver</button>
+                <button className="btn btn-perigo" onClick={()=>setExcluindo(c)}>Excluir</button>
+              </div></div>))}
           </div>
         )}
       </Cartao>
@@ -561,7 +545,8 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                   await carregarCarne(carneDe.id, Number(anoCarne));
                   aoAvisar('Mensalidade atualizada.');
                 } catch (err) {
-                  aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+                  const msg = err instanceof Error ? err.message : 'Não foi possível salvar.';
+      aoErro(msg);
                 } finally {
                   setSalvandoEdicao(false);
                 }
@@ -596,6 +581,7 @@ function FormularioColaborador({
   aoErro: (t: string) => void;
 }) {
   const [salvando, setSalvando] = useState(false);
+  const [erroForm, setErroForm] = useState('');
   const [programasMultiplos, setProgramasMultiplos] = useState<string[]>([]);
   const [valorOperador, setValorOperador] = useState('');
   useEffect(() => {
@@ -646,6 +632,7 @@ function FormularioColaborador({
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setErroForm('');
     setSalvando(true);
     try {
       const fd = new FormData(e.currentTarget);
@@ -669,7 +656,7 @@ function FormularioColaborador({
         papelPrograma: programaSel ? papelSel : undefined,
         transferirResponsabilidade: Boolean(conflitoPapel && transferir),
       });
-      if (salvoColab.aviso_papel_programa) aoErro(salvoColab.aviso_papel_programa);
+      if (salvoColab.aviso_papel_programa) setErroForm(salvoColab.aviso_papel_programa);
       {
         const cfg = await getTodasConfigs().catch(() => ({} as Record<string, string>));
         let extras: Record<string, unknown> = {};
@@ -685,7 +672,9 @@ function FormularioColaborador({
       }
       await aoSalvar();
     } catch (err) {
-      aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
+      const msg = err instanceof Error ? err.message : 'Não foi possível salvar.';
+      setErroForm(msg);
+      aoErro(msg);
     } finally {
       setSalvando(false);
     }
@@ -693,6 +682,7 @@ function FormularioColaborador({
 
   return (
     <form onSubmit={enviar}>
+      {erroForm && <Aviso tipo="erro" texto={erroForm} />}
       <div className="form-linha">
         <Campo name="nome" required rotulo="Nome completo" defaultValue={c?.nome ?? ''} />
         <SelectCampo name="cargo" rotulo="Categoria / cargo (aparece no crachá)" defaultValue={c?.cargo ?? 'Apresentador / Repórter / Comentarista'}>
@@ -784,7 +774,7 @@ function FormularioColaborador({
         O código do colaborador (ex.: R001) é gerado automaticamente no cadastro. Ele usa o código
         e o CPF para criar a senha no primeiro acesso.
       </p>
-      <Botao disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar colaborador'}</Botao>
+      <div className="salvar-fixo"><Botao disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar colaborador'}</Botao></div>
     </form>
   );
 }
@@ -2247,7 +2237,8 @@ function ApoiadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
       setEditando(null); setVinculo('radio');
       (e.target as HTMLFormElement).reset();
       await carregar();
-    } catch (err) { aoErro(err instanceof Error ? err.message : 'Não foi possível salvar.'); }
+    } catch (err) { const msg = err instanceof Error ? err.message : 'Não foi possível salvar.';
+      aoErro(msg); }
   }
 
   return (

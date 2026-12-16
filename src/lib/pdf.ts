@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
-import { registrarAssinaturaDigital, registrarDocumentoArquivado, type OrigemDocumentoArquivo, type TipoDocumentoArquivo } from './db';
+import { ASSINANTE_AMARBN, ASSINANTE_RADIO, registrarAssinaturaDigital, registrarDocumentoArquivado, type OrigemDocumentoArquivo, type TipoDocumentoArquivo } from './db';
 import { brl, competenciaLabel, formatarData, mascararCpf, valorPorExtenso } from './format';
 import type { Associado, Recibo } from './db';
 
@@ -125,15 +125,14 @@ export async function gerarReciboPdf(recibo: Recibo, associado: Associado, opcoe
   doc.text(`referente à contribuição mensal ${recibo.referencia}.`, 14, y);
   y += 16;
   doc.text('Guarabira/PB, ' + formatarData(recibo.data_pagamento) + '.', 14, y);
-  y += 22;
-  doc.line(60, y, 150, y);
-  doc.setFontSize(9);
-  doc.text(NOME_ASSOC, 105, y + 6, { align: 'center' });
-  doc.text(`CNPJ: ${CNPJ}`, 105, y + 11, { align: 'center' });
+  y += 16;
+  const assinaturaId = await assinaturaDigital(doc, y, 'Recibo de contribuição — AMARBN',
+    `Recibo nº ${String(recibo.numero).padStart(4, '0')}: ${associado.nome} (matrícula ${associado.matricula}), contribuição de ${brl(recibo.valor)} referente a ${recibo.referencia}, em ${formatarData(recibo.data_pagamento)}`,
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'recibo_associado', origem: 'amarbn',
     titulo: `Recibo nº ${String(recibo.numero).padStart(4, '0')} — ${associado.nome}`,
-    nome: associado.nome, identificacao: associado.matricula,
+    nome: associado.nome, identificacao: associado.matricula, assinaturaId,
     payload: { recibo, associado },
   });
   return finalizarPdf(doc, `recibo-${String(recibo.numero).padStart(4, '0')}.pdf`, opcoes);
@@ -189,6 +188,9 @@ export async function gerarCarteirinhaPdf(
     doc.setFontSize(5.5);
     doc.text('Aponte a câmera para validar', 27, y + 14.5, { align: 'center' });
   }
+  doc.setFontSize(4.8);
+  doc.setTextColor(80, 80, 80);
+  doc.text(`Emitida pela AMARBN — ${ASSINANTE_AMARBN.nome}, presidente`, 27, 79.5, { align: 'center' });
   doc.setFillColor(122, 199, 79);
   doc.rect(0, 81, 54, 5, 'F');
   doc.setTextColor(255, 255, 255);
@@ -247,6 +249,9 @@ export async function gerarCrachaPdf(dados: {
     doc.setFontSize(5);
     doc.text('Validar', 27, y + 13, { align: 'center' });
   }
+  doc.setFontSize(4.8);
+  doc.setTextColor(80, 80, 80);
+  doc.text(`Emitido pela Rádio — ${ASSINANTE_RADIO.nome}, diretor geral`, 27, 79.5, { align: 'center' });
   doc.setFillColor(11, 61, 145);
   doc.rect(0, 81, 54, 5, 'F');
   doc.setTextColor(255, 255, 255);
@@ -478,8 +483,8 @@ async function assinaturaDigital(
   y: number,
   documento: string,
   resumo: string,
-  assinante = 'Alex da Silva Paiva',
-  cargo = 'Diretor Geral da Rádio Nordeste FM 104,9',
+  assinante: string = ASSINANTE_RADIO.nome,
+  cargo: string = ASSINANTE_RADIO.cargo,
   assinaturaIdExistente?: string,
 ): Promise<string> {
   const a = assinaturaIdExistente
@@ -591,14 +596,14 @@ function cabecalhoTimbrado(
 
 /** Relatório em PDF com tabela (cabeçalho azul, quebra de página, rodapé com
  * data de emissão e número da página). `peso` distribui a largura útil. */
-export function gerarRelatorioPdf(
+export async function gerarRelatorioPdf(
   titulo: string,
   subtitulo: string,
   colunas: { rotulo: string; peso: number }[],
   linhas: string[][],
   rodape: string[],
   arquivo: string,
-): void {
+): Promise<void> {
   const doc = new jsPDF();
   cabecalho(doc, titulo);
   const larguraTotal = 182;
@@ -658,6 +663,11 @@ export function gerarRelatorioPdf(
     y += 7;
   });
 
+  y += 8;
+  if (y > 245) { doc.addPage(); y = 24; }
+  await assinaturaDigital(doc, y, `${titulo} — AMARBN`,
+    `${subtitulo}; ${rodape.join('; ')}`,
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
   const total = doc.getNumberOfPages();
   for (let p = 1; p <= total; p++) {
     doc.setPage(p);
@@ -709,12 +719,14 @@ export async function gerarDeclaracaoAdimplenciaPdf(
   doc.setFontSize(11);
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${hoje}.`, 14, y);
-  y += 26;
-  assinatura(doc, y, 'Diretoria da AMARBN', `${config.nome} — CNPJ ${config.cnpj}`);
+  y += 18;
+  const assinaturaId = await assinaturaDigital(doc, y, 'Declaração de adimplência — AMARBN',
+    `${associado.nome} (matrícula ${associado.matricula}), adimplente com as contribuições até ${hoje}`,
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'declaracao_adimplencia', origem: 'amarbn',
     titulo: `Declaração de adimplência — ${associado.nome}`,
-    nome: associado.nome, identificacao: associado.matricula,
+    nome: associado.nome, identificacao: associado.matricula, assinaturaId,
     payload: { associado, config: { ...config, dataEmissao } },
   });
   return finalizarPdf(doc, `declaracao-adimplencia-${associado.matricula}.pdf`, opcoes);
@@ -772,7 +784,7 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
   y += 26;
   const assinaturaId = await assinaturaDigital(doc, y, 'Declaração de trabalho voluntário — Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), ${dados.cargo}, programa ${dados.programa}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`,
-    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'declaracao_voluntario', origem: 'radio',
     titulo: `Declaração de trabalho voluntário — ${dados.nome}`,
@@ -827,7 +839,7 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   y += 26;
   const assinaturaId = await assinaturaDigital(doc, y, 'Declaração do colaborador da Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`,
-    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'declaracao_colaborador', origem: 'radio',
     titulo: `Declaração — ${dados.nome}`,
@@ -1206,14 +1218,12 @@ export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
   y += anual ? 16 : 22;
-  assinatura(doc, y, 'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
-  y += anual ? 20 : 24;
   if (y > 252) { doc.addPage(); y = 24; }
   const lista = dados.listaAssociados;
   await assinaturaDigital(doc, y,
     anual ? 'Prestação de contas anual (valores globais) — AMARBN' : 'Prestação de contas semestral (valores globais) — AMARBN',
     `${dados.periodoRotulo}: total de entradas ${brl(dados.totalEntradas)}, total de saídas ${brl(dados.totalSaidas)}, saldo ${anual ? 'do ano' : 'do semestre'} ${brl(dados.saldo)}${lista ? `; anexo com associados: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`,
-    'José Maurício Evaristo da Silva', 'Presidente da AMARBN');
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
   if (lista) {
     doc.addPage();
     desenharPaginaListaAdimplencia(doc, {
@@ -1330,7 +1340,7 @@ export async function gerarContratoVoluntarioPdf(dados: {
   if (y > 245) { doc.addPage(); y = 24; }
   const assinaturaId = await assinaturaDigital(doc, y, 'Contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}` : ''}`,
-    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'contrato_voluntario', origem: 'radio',
     titulo: `Contrato de trabalho voluntário — ${dados.nome}`,
@@ -1421,7 +1431,7 @@ export async function gerarReciboDoacaoVoluntariaPdf(dados: {
   if (y > 245) { doc.addPage(); y = 24; }
   const assinaturaId = await assinaturaDigital(doc, y, 'Recibo de doação voluntária — AMARBN',
     `${dados.nome} (${dados.codigo})${dados.cargo ? `, ${dados.cargo}` : ''}${dados.programa ? `, programa ${dados.programa}` : ''}, doação voluntária de ${brl(dados.valor)} referente a ${referencia}, em ${formatarData(dados.dataPagamento)}`,
-    'José Maurício Evaristo da Silva', 'Presidente da AMARBN', opcoes?.assinaturaId);
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'recibo_doacao', origem: 'radio',
     titulo: `Recibo de doação voluntária — ${dados.nome} (${referencia})`,
@@ -1497,7 +1507,7 @@ export async function gerarReciboRemuneracaoOperadorPdf(dados: {
   if (y > 245) { doc.addPage(); y = 24; }
   const assinaturaId = await assinaturaDigital(doc, y, 'Recibo de remuneração de operador de áudio — Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), operador de áudio${dados.programa ? `, programa ${dados.programa}` : ''}, remuneração de ${brl(dados.valor)} referente a ${referencia}, confirmada em ${formatarData(dados.dataConfirmacao)}`,
-    'Alex da Silva Paiva', 'Diretor Geral da Rádio Nordeste FM 104,9', opcoes?.assinaturaId);
+    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'recibo_remuneracao', origem: 'radio',
     titulo: `Recibo de remuneração — ${dados.nome} (${referencia})`,
@@ -1545,6 +1555,11 @@ export async function gerarListaAdimplenciaAmarbnPdf(dados: {
       foraDaLista: dados.foraDaLista,
     },
   });
+  doc.addPage();
+  cabecalho(doc, 'AUTENTICAÇÃO DO DOCUMENTO');
+  await assinaturaDigital(doc, 58, 'Lista de associados adimplentes e inadimplentes — AMARBN',
+    `Emitida em ${dados.emitidoEm}: ${dados.adimplentes.length} adimplentes e ${dados.inadimplentes.length} inadimplentes`,
+    ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
   return doc.output('blob');
 }
 
@@ -1572,5 +1587,10 @@ export async function gerarListaApresentadoresRadioPdf(dados: ListaAdimplenciaPd
     rodape: 'Guarabira/PB • Rádio Nordeste FM 104,9 — documento que acompanha a prestação de contas global.',
     dados,
   });
+  doc.addPage();
+  cabecalho(doc, 'AUTENTICAÇÃO DO DOCUMENTO');
+  await assinaturaDigital(doc, 58, 'Lista de apresentadores adimplentes e inadimplentes — Rádio Nordeste FM 104,9',
+    `Emitida em ${dados.emitidoEm}: ${dados.adimplentes.length} adimplentes e ${dados.inadimplentes.length} inadimplentes`,
+    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo);
   return doc.output('blob');
 }
