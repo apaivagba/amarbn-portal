@@ -70,10 +70,10 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
       // Diretoria: gestão geral, mas financeiro e relatórios não existem
       // para ela, salvo liberação expressa de Alex mudando o nível.
       // Enquetes: a diretoria avalia, libera a votação e publica o resultado.
-      return ['associados', 'comunicados', 'noticias', 'enquetes', 'arquivo'].includes(aba);
+      return ['notificacoes', 'associados', 'comunicados', 'noticias', 'enquetes', 'arquivo'].includes(aba);
     case 'financeiro':
       // Financeiro da AMARBN apenas: sem aba da rádio.
-      return ['painel', 'mensalidades', 'pagamentos', 'recibos', 'prestacao', 'arquivo'].includes(aba);
+      return ['painel', 'notificacoes', 'mensalidades', 'pagamentos', 'recibos', 'prestacao', 'arquivo'].includes(aba);
     case 'financeiro_radio':
       // Financeiro da rádio apenas, e só pelo login da Rádio Nordeste.
       return false;

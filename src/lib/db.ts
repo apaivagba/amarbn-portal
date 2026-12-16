@@ -1,5 +1,5 @@
 import { requireSupabase } from './supabase';
-import { somenteDigitos, valorPorExtenso } from './format';
+import { brl, competenciaLabel, somenteDigitos, valorPorExtenso } from './format';
 
 /* ------------------------------- Tipos ------------------------------- */
 
@@ -239,6 +239,120 @@ export async function saveConfig(chave: string, valor: string): Promise<void> {
   if (error) throw error;
 }
 
+
+/* ------- Central de notificações da diretoria (Alex, 16/12/2026) -------
+ * Tudo que ocorre num só lugar no painel: novo cadastro, pagamento
+ * informado, baixa manual/confirmada, solicitação de documento,
+ * alteração de cadastro, enquete, notícia enviada, comprovante etc.
+ * JSON em configuracoes, chaves SEPARADAS AMARBN x Rádio (a diretoria
+ * de um lado não vê os eventos do outro), sem migração SQL.
+ * registrarNotificacao nunca quebra o fluxo principal: se falhar,
+ * o cadastro/pagamento continua valendo. */
+export type OrigemNotificacao = 'amarbn' | 'radio';
+export type TipoNotificacao =
+  | 'novo_cadastro' | 'alteracao_cadastro' | 'pagamento_informado'
+  | 'baixa_pagamento' | 'pagamento_recusado' | 'solicitacao_documento'
+  | 'documento_decidido' | 'enquete' | 'noticia' | 'comprovante'
+  | 'lancamento_financeiro' | 'outro';
+
+export const ROTULOS_NOTIFICACAO: Record<TipoNotificacao, string> = {
+  novo_cadastro: '🆕 Novo cadastro',
+  alteracao_cadastro: '✏️ Alteração de cadastro',
+  pagamento_informado: '💬 Pagamento informado',
+  baixa_pagamento: '✅ Baixa de pagamento',
+  pagamento_recusado: '⚠️ Pagamento recusado',
+  solicitacao_documento: '📄 Solicitação de documento',
+  documento_decidido: '📄 Documento decidido',
+  enquete: '🗳️ Enquete',
+  noticia: '📰 Notícia',
+  comprovante: '🧾 Comprovante',
+  lancamento_financeiro: '💰 Lançamento financeiro',
+  outro: '🔔 Aviso',
+};
+
+export interface NotificacaoDiretoria {
+  id: string;
+  origem: OrigemNotificacao;
+  tipo: TipoNotificacao;
+  titulo: string;
+  detalhe: string;
+  pessoa_id?: string;
+  identificacao?: string;
+  /** Aba do painel para onde o botão "Abrir" leva (ex.: pagamentos). */
+  aba?: string;
+  criado_em: string;
+  lida_em?: string;
+  lida_por?: string;
+  chave_unica?: string;
+}
+
+const CHAVES_NOTIFICACOES: Record<OrigemNotificacao, string> = {
+  amarbn: 'notificacoes_diretoria_amarbn',
+  radio: 'notificacoes_diretoria_radio',
+};
+
+export async function listNotificacoes(origem: OrigemNotificacao): Promise<NotificacaoDiretoria[]> {
+  const bruto = await getConfig(CHAVES_NOTIFICACOES[origem]);
+  try {
+    const lista = JSON.parse(bruto || '[]') as NotificacaoDiretoria[];
+    return Array.isArray(lista) ? lista : [];
+  } catch { return []; }
+}
+
+async function salvarNotificacoes(origem: OrigemNotificacao, lista: NotificacaoDiretoria[]): Promise<void> {
+  await saveConfig(CHAVES_NOTIFICACOES[origem], JSON.stringify(lista.slice(0, 300)));
+}
+
+export async function registrarNotificacao(
+  origem: OrigemNotificacao,
+  dados: Omit<NotificacaoDiretoria, 'id' | 'origem' | 'criado_em' | 'lida_em' | 'lida_por'>,
+): Promise<void> {
+  try {
+    const lista = await listNotificacoes(origem);
+    if (dados.chave_unica && lista.some((n) => n.chave_unica === dados.chave_unica)) return;
+    const nova: NotificacaoDiretoria = {
+      ...dados,
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      origem,
+      criado_em: new Date().toISOString(),
+    };
+    await salvarNotificacoes(origem, [nova, ...lista]);
+  } catch { /* notificação nunca bloqueia o fluxo principal */ }
+}
+
+/** Lançamento feito pelo próprio Alex não precisa notificar a central
+ * (Alex, 16/12/2026: notificar todo lançamento que NÃO seja dele). */
+export function ehAlex(nome?: string | null): boolean {
+  const n = (nome ?? '').trim().toLowerCase();
+  return n === 'alex' || n.startsWith('alex paiva') || n.startsWith('alex da silva paiva');
+}
+
+export async function marcarNotificacaoLida(origem: OrigemNotificacao, id: string, lidaPor: string): Promise<void> {
+  const lista = await listNotificacoes(origem);
+  await salvarNotificacoes(origem, lista.map((n) => (n.id === id && !n.lida_em
+    ? { ...n, lida_em: new Date().toISOString(), lida_por: lidaPor } : n)));
+}
+
+export async function marcarTodasNotificacoesLidas(origem: OrigemNotificacao, lidaPor: string): Promise<void> {
+  const lista = await listNotificacoes(origem);
+  const agora = new Date().toISOString();
+  await salvarNotificacoes(origem, lista.map((n) => (n.lida_em ? n : { ...n, lida_em: agora, lida_por: lidaPor })));
+}
+
+export async function editarNotificacao(
+  origem: OrigemNotificacao,
+  id: string,
+  dados: Partial<Pick<NotificacaoDiretoria, 'titulo' | 'detalhe'>>,
+): Promise<void> {
+  const lista = await listNotificacoes(origem);
+  await salvarNotificacoes(origem, lista.map((n) => (n.id === id ? { ...n, ...dados } : n)));
+}
+
+export async function excluirNotificacao(origem: OrigemNotificacao, id: string): Promise<void> {
+  const lista = await listNotificacoes(origem);
+  await salvarNotificacoes(origem, lista.filter((n) => n.id !== id));
+}
+
 /* ------- Caixa da AMARBN (entradas e saídas da associação) ------- */
 /* A AMARBN não tinha caixa de entradas/saídas (só os pagamentos dos
  * associados). Para a prestação de contas semestral global pedida por
@@ -299,6 +413,11 @@ export async function saveLancamentoAmarbn(dados: {
       ...dados, id: dados.id,
     };
     await salvarLancamentosAmarbn(lista.map((l) => (l.id === dados.id ? atualizado : l)));
+    if (!ehAlex(dados.registrado_por)) await registrarNotificacao('amarbn', {
+      tipo: 'lancamento_financeiro', aba: 'prestacao',
+      titulo: `Lançamento financeiro alterado — ${dados.descricao}`,
+      detalhe: `${dados.tipo === 'entrada' ? 'Receita' : 'Despesa'} • ${brl(dados.valor)} • ${dados.data.slice(0, 10).split('-').reverse().join('/')}${dados.registrado_por ? ` • por ${dados.registrado_por}` : ''}`,
+    });
     return atualizado;
   }
   const novo: LancamentoAmarbn = {
@@ -307,6 +426,12 @@ export async function saveLancamentoAmarbn(dados: {
     criado_em: new Date().toISOString(),
   };
   await salvarLancamentosAmarbn([novo, ...lista]);
+  if (!ehAlex(dados.registrado_por)) await registrarNotificacao('amarbn', {
+    tipo: 'lancamento_financeiro', aba: 'prestacao',
+    titulo: `Novo lançamento financeiro — ${dados.descricao}`,
+    detalhe: `${dados.tipo === 'entrada' ? 'Receita' : 'Despesa'} • ${brl(dados.valor)} • ${dados.data.slice(0, 10).split('-').reverse().join('/')}${dados.registrado_por ? ` • por ${dados.registrado_por}` : ''}`,
+    chave_unica: `lanc-amarbn-${novo.id}`,
+  });
   return novo;
 }
 
@@ -370,6 +495,13 @@ export async function solicitarDeclaracao(dados: {
     solicitado_em: new Date().toISOString(),
   };
   await salvarSolicitacoes([nova, ...lista]);
+  await registrarNotificacao('radio', {
+    tipo: 'solicitacao_documento', aba: 'declaracoes',
+    titulo: `Declaração solicitada — ${dados.nome}`,
+    detalhe: `${dados.codigo} • ${dados.programa}: ${dados.descricao}`,
+    pessoa_id: dados.colaborador_id, identificacao: dados.codigo,
+    chave_unica: `sol-declaracao-${nova.id}`,
+  });
   return nova;
 }
 
@@ -384,6 +516,12 @@ export async function decidirSolicitacaoDeclaracao(
   );
   // Aprovada entra no Arquivo de documentos da diretoria (Alex, 14/12/2026).
   const sol = lista.find((s) => s.id === id);
+  if (sol) await registrarNotificacao('radio', {
+    tipo: 'documento_decidido', aba: 'declaracoes',
+    titulo: `Declaração ${status} — ${sol.nome}`,
+    detalhe: `${sol.codigo} • ${sol.programa}`,
+    pessoa_id: sol.colaborador_id, identificacao: sol.codigo,
+  });
   if (status === 'aprovada' && sol) {
     await registrarDocumentoArquivado({
       chave_unica: `declaracao-colaborador-${sol.id}`,
@@ -465,6 +603,13 @@ export async function solicitarContrato(dados: Omit<SolicitacaoContrato, 'id' | 
     solicitado_em: new Date().toISOString(),
   };
   await salvarContratos([nova, ...lista]);
+  await registrarNotificacao('radio', {
+    tipo: 'solicitacao_documento', aba: 'declaracoes',
+    titulo: `Contrato voluntário solicitado — ${dados.nome}`,
+    detalhe: `${dados.codigo} • ${dados.cargo} • ${dados.programa}`,
+    pessoa_id: dados.colaborador_id, identificacao: dados.codigo,
+    chave_unica: `sol-contrato-${nova.id}`,
+  });
   return nova;
 }
 
@@ -479,6 +624,12 @@ export async function decidirSolicitacaoContrato(
   );
   // Validado entra no Arquivo de documentos da diretoria (Alex, 14/12/2026).
   const sol = lista.find((s) => s.id === id);
+  if (sol) await registrarNotificacao('radio', {
+    tipo: 'documento_decidido', aba: 'declaracoes',
+    titulo: `Contrato voluntário ${status} — ${sol.nome}`,
+    detalhe: `${sol.codigo} • ${sol.programa}`,
+    pessoa_id: sol.colaborador_id, identificacao: sol.codigo,
+  });
   if (status === 'validado' && sol) {
     await registrarDocumentoArquivado({
       chave_unica: `contrato-voluntario-${sol.id}`,
@@ -694,6 +845,13 @@ export async function confirmarPagamentoPeloPagador(
     confirmado_pagador_em: new Date().toISOString(),
   };
   await salvarConfirmacoes(origem, [nova, ...lista]);
+  await registrarNotificacao(origem, {
+    tipo: 'pagamento_informado', aba: 'pagamentos',
+    titulo: `Pagamento informado — ${dados.nome}`,
+    detalhe: `${dados.identificacao} • ${competenciaLabel(dados.competencia)} • ${brl(dados.valor)}${dados.titular_conta ? ` • Pix de terceiro: ${dados.titular_conta}` : ''} — aguardando a diretoria confirmar o recebimento.`,
+    pessoa_id: dados.pessoa_id, identificacao: dados.identificacao,
+    chave_unica: `conf-pag-${nova.id}`,
+  });
   return { confirmacao: nova, jaExistia: false };
 }
 
@@ -713,6 +871,15 @@ export async function decidirConfirmacaoPagamento(
         : c,
     ),
   );
+  const alvo = lista.find((c) => c.id === id);
+  if (alvo) await registrarNotificacao(origem, {
+    tipo: status === 'confirmado' ? 'baixa_pagamento' : 'pagamento_recusado', aba: 'pagamentos',
+    titulo: status === 'confirmado'
+      ? `Recebimento confirmado — ${alvo.nome}`
+      : `Pagamento não confirmado — ${alvo.nome}`,
+    detalhe: `${alvo.identificacao} • ${competenciaLabel(alvo.competencia)} • ${brl(alvo.valor)} • decidido por ${decididoPor}`,
+    pessoa_id: alvo.pessoa_id, identificacao: alvo.identificacao,
+  });
 }
 
 export async function editarConfirmacaoPagamento(
@@ -885,6 +1052,13 @@ export async function criarEnquete(
   };
   const lista = await listEnquetes(origem);
   await salvarEnquetes(origem, [nova, ...lista]);
+  await registrarNotificacao(origem, {
+    tipo: 'enquete', aba: 'enquetes',
+    titulo: `Nova enquete aguardando liberação — ${dados.autor_nome}`,
+    detalhe: dados.pergunta.trim(),
+    pessoa_id: dados.autor_id, identificacao: dados.autor_identificacao,
+    chave_unica: `enquete-${nova.id}`,
+  });
   return nova;
 }
 
@@ -1088,6 +1262,7 @@ export async function lancarRemuneracaoOperador(dados: {
 /** Operador confirma que o valor caiu: fica aguardando a diretoria. */
 export async function confirmarRecebimentoRemuneracao(id: string): Promise<void> {
   const lista = await listRemuneracoesOperadores();
+  const alvo = lista.find((r) => r.id === id && r.status === 'pendente');
   await salvarRemuneracoes(
     lista.map((r) =>
       r.id === id && r.status === 'pendente'
@@ -1095,6 +1270,12 @@ export async function confirmarRecebimentoRemuneracao(id: string): Promise<void>
         : r,
     ),
   );
+  if (alvo) await registrarNotificacao('radio', {
+    tipo: 'pagamento_informado', aba: 'remuneracoes',
+    titulo: `Operador confirmou recebimento — ${alvo.nome}`,
+    detalhe: `${alvo.codigo} • ${competenciaLabel(alvo.competencia)} • ${brl(alvo.valor)} — aguardando confirmação da diretoria.`,
+    pessoa_id: alvo.colaborador_id, identificacao: alvo.codigo,
+  });
 }
 
 /** Diretoria confirma (encerra como confirmada) ou recusa/estorna para
@@ -1153,6 +1334,7 @@ export function remuneracaoBloqueandoOperador(r: RemuneracaoOperador, agora = ne
  * de 5 dias para o operador confirmar o recebimento. */
 export async function marcarRemuneracaoComoPaga(id: string, pagoPor: string): Promise<void> {
   const lista = await listRemuneracoesOperadores();
+  const alvo = lista.find((r) => r.id === id && r.status === 'pendente' && !r.pago_em);
   await salvarRemuneracoes(
     lista.map((r) =>
       r.id === id && r.status === 'pendente' && !r.pago_em
@@ -1160,6 +1342,12 @@ export async function marcarRemuneracaoComoPaga(id: string, pagoPor: string): Pr
         : r,
     ),
   );
+  if (alvo && !ehAlex(pagoPor)) await registrarNotificacao('radio', {
+    tipo: 'lancamento_financeiro', aba: 'remuneracoes',
+    titulo: `Remuneração marcada como paga — ${alvo.nome}`,
+    detalhe: `${alvo.codigo} • ${competenciaLabel(alvo.competencia)} • ${brl(alvo.valor)} • por ${pagoPor}`,
+    pessoa_id: alvo.colaborador_id, identificacao: alvo.codigo,
+  });
 }
 
 export async function editarRemuneracaoOperador(
@@ -1246,13 +1434,27 @@ export async function saveAssociado(
     } catch {
       // cadastro não falha por causa das parcelas; a diretoria pode gerar depois
     }
+    await registrarNotificacao('amarbn', {
+      tipo: 'novo_cadastro', aba: 'associados',
+      titulo: `Novo associado — ${novo.nome}`,
+      detalhe: `Matrícula ${novo.matricula}${novo.telefone || novo.whatsapp ? ` • ${novo.whatsapp || novo.telefone}` : ''}`,
+      pessoa_id: novo.id, identificacao: novo.matricula,
+      chave_unica: `novo-associado-${novo.id}`,
+    });
     return novo;
   }
   const id = payload.id;
   delete payload.id;
   const { data, error } = await sb.from('associados').update(payload).eq('id', id).select().single();
   if (error) throw error;
-  return data as Associado;
+  const atualizado = data as Associado;
+  await registrarNotificacao('amarbn', {
+    tipo: 'alteracao_cadastro', aba: 'associados',
+    titulo: `Cadastro alterado — ${atualizado.nome}`,
+    detalhe: `Matrícula ${atualizado.matricula} • campos: ${Object.keys(payload).join(', ')}`,
+    pessoa_id: atualizado.id, identificacao: atualizado.matricula,
+  });
+  return atualizado;
 }
 
 /** Exclui o associado e todo o seu histórico. O login do associado é removido
@@ -1445,6 +1647,7 @@ export async function registrarPagamento(
   txid: string | null,
   registradoPor: string,
   responsavel: string,
+  opcoes?: { valor?: number; dataPagamento?: string; manual?: boolean; observacao?: string },
 ): Promise<{ pagamento: Pagamento; recibo: Recibo }> {
   const sb = requireSupabase();
   // Não permite baixar duas vezes a mesma mensalidade.
@@ -1456,13 +1659,16 @@ export async function registrarPagamento(
   if ((mensalidadeAtual as { situacao?: string } | null)?.situacao === 'pago') {
     throw new Error('Esta mensalidade já está paga.');
   }
-  const agora = new Date().toISOString();
+  const valorPago = opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor;
+  const agora = opcoes?.dataPagamento
+    ? new Date(`${opcoes.dataPagamento.slice(0, 10)}T12:00:00`).toISOString()
+    : new Date().toISOString();
   const { data: pagamento, error: erroPag } = await sb
     .from('pagamentos')
     .insert({
       mensalidade_id: mensalidade.id,
       associado_id: mensalidade.associado_id,
-      valor: mensalidade.valor,
+      valor: valorPago,
       forma,
       data_pagamento: agora,
       txid,
@@ -1484,8 +1690,8 @@ export async function registrarPagamento(
       numero,
       pagamento_id: (pagamento as Pagamento).id,
       associado_id: mensalidade.associado_id,
-      valor: mensalidade.valor,
-      valor_extenso: valorPorExtenso(mensalidade.valor),
+      valor: valorPago,
+      valor_extenso: valorPorExtenso(valorPago),
       referencia: mensalidade.competencia,
       data_pagamento: agora,
       forma,
@@ -1495,7 +1701,74 @@ export async function registrarPagamento(
     .select()
     .single();
   if (erroRec) throw erroRec;
+  const associadoNome = mensalidade.associado?.nome;
+  await registrarNotificacao('amarbn', {
+    tipo: 'baixa_pagamento', aba: 'pagamentos',
+    titulo: opcoes?.manual
+      ? `Baixa manual de contribuição${associadoNome ? ` — ${associadoNome}` : ''}`
+      : `Baixa de contribuição${associadoNome ? ` — ${associadoNome}` : ''}`,
+    detalhe: `${competenciaLabel(mensalidade.competencia)} • ${brl(valorPago)} • ${forma} • recibo nº ${String((recibo as Recibo).numero).padStart(4, '0')} liberado para o associado${opcoes?.observacao ? ` • ${opcoes.observacao}` : ''}`,
+    pessoa_id: mensalidade.associado_id,
+    identificacao: mensalidade.associado?.matricula,
+    chave_unica: `baixa-${(pagamento as Pagamento).id}`,
+  });
   return { pagamento: pagamento as Pagamento, recibo: recibo as Recibo };
+}
+
+/** Baixa MANUAL de contribuição pela diretoria (Alex, 16/12/2026):
+ * associado pagou fora do app (ex.: Adriana Maria) e não informou.
+ * Qualquer associado, mês/competência, valor, data e forma. Se a
+ * mensalidade do mês ainda não existir, ela é criada já com o valor
+ * informado; se existir pendente/atrasada, recebe a baixa; se já
+ * estiver paga, recusa para não duplicar. Gera pagamento + recibo,
+ * que aparece na área do associado ("Meus recibos"). */
+export async function baixarContribuicaoManual(dados: {
+  associado: Associado;
+  competencia: string; // AAAA-MM
+  valor: number;
+  dataPagamento: string; // AAAA-MM-DD
+  forma: 'dinheiro' | 'pix' | 'transferencia';
+  txid?: string | null;
+  observacao?: string;
+  registradoPor: string;
+  responsavel: string;
+}): Promise<{ pagamento: Pagamento; recibo: Recibo; mensalidade: Mensalidade }> {
+  const sb = requireSupabase();
+  if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da contribuição.');
+  if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
+  if (!dados.dataPagamento) throw new Error('Informe a data do pagamento.');
+  const { data: existente } = await sb
+    .from('mensalidades')
+    .select('*')
+    .eq('associado_id', dados.associado.id)
+    .eq('competencia', dados.competencia)
+    .maybeSingle();
+  let mensalidade = existente as Mensalidade | null;
+  if (mensalidade?.situacao === 'pago') {
+    throw new Error(`${competenciaLabel(dados.competencia)} já está pago para ${dados.associado.nome}. Para corrigir, exclua o pagamento anterior primeiro.`);
+  }
+  if (!mensalidade) {
+    const dia = Math.min(Math.max(dados.associado.dia_vencimento || 10, 1), 28);
+    const { data: criada, error } = await sb
+      .from('mensalidades')
+      .insert({
+        associado_id: dados.associado.id,
+        competencia: dados.competencia,
+        vencimento: `${dados.competencia}-${String(dia).padStart(2, '0')}`,
+        valor: dados.valor,
+        situacao: 'pendente',
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    mensalidade = criada as Mensalidade;
+  }
+  mensalidade = { ...mensalidade, associado: dados.associado };
+  const { pagamento, recibo } = await registrarPagamento(
+    mensalidade, dados.forma, dados.txid || null, dados.registradoPor, dados.responsavel,
+    { valor: dados.valor, dataPagamento: dados.dataPagamento, manual: true, observacao: dados.observacao },
+  );
+  return { pagamento, recibo, mensalidade };
 }
 
 export async function listPagamentos(filtros: {
@@ -1747,6 +2020,15 @@ export async function saveNoticia(dados: Partial<Noticia> & { id?: string }): Pr
       ativo: dados.ativo ?? true,
     });
     if (error) throw error;
+    if (dados.ativo === false) {
+      const ehRadio = /^R\d/i.test(dados.autor_ref ?? '');
+      await registrarNotificacao(ehRadio ? 'radio' : 'amarbn', {
+        tipo: 'noticia', aba: 'noticias',
+        titulo: `Notícia enviada aguardando aprovação${dados.autor ? ` — ${dados.autor}` : ''}`,
+        detalhe: dados.titulo ?? '',
+        identificacao: dados.autor_ref ?? undefined,
+      });
+    }
   }
 }
 
@@ -2110,6 +2392,7 @@ export async function saveRadioColaborador(
     }
   }
   let salvo: RadioColaborador;
+  const ehNovo = !payload.id;
   if (!payload.id) {
     payload.codigo = payload.codigo || (await proximaCodigoColaborador());
     const { data, error } = await sb.from('radio_colaboradores').insert(payload).select().single();
@@ -2122,6 +2405,13 @@ export async function saveRadioColaborador(
     if (error) throw error;
     salvo = data as RadioColaborador;
   }
+  await registrarNotificacao('radio', {
+    tipo: ehNovo ? 'novo_cadastro' : 'alteracao_cadastro', aba: 'colaboradores',
+    titulo: ehNovo ? `Novo colaborador — ${salvo.nome}` : `Cadastro alterado — ${salvo.nome}`,
+    detalhe: `${salvo.codigo}${salvo.cargo ? ` • ${salvo.cargo}` : ''}`,
+    pessoa_id: salvo.id, identificacao: salvo.codigo,
+    chave_unica: ehNovo ? `novo-colaborador-${salvo.id}` : undefined,
+  });
   // Responsável com valor: gera do mês atual até dezembro (sem duplicar).
   try { await gerarMensalidadesProgramaRadio(salvo); } catch { /* cadastro não falha por isso */ }
   return salvo;
@@ -2227,6 +2517,7 @@ export async function registrarPagamentoRadio(
   forma: 'dinheiro' | 'pix' | 'transferencia',
   registradoPor: string,
   dataPagamento?: string,
+  opcoes?: { valor?: number; manual?: boolean; observacao?: string },
 ): Promise<RadioPagamento> {
   const sb = requireSupabase();
   // Não permite baixar duas vezes a mesma mensalidade.
@@ -2244,7 +2535,7 @@ export async function registrarPagamentoRadio(
     .insert({
       mensalidade_id: mensalidade.id,
       colaborador_id: mensalidade.colaborador_id,
-      valor: mensalidade.valor,
+      valor: opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor,
       forma,
       data_pagamento: agora,
       registrado_por: registradoPor,
@@ -2253,7 +2544,71 @@ export async function registrarPagamentoRadio(
     .single();
   if (error) throw error;
   await sb.from('radio_mensalidades').update({ situacao: 'pago' }).eq('id', mensalidade.id);
+  await registrarNotificacao('radio', {
+    tipo: 'baixa_pagamento', aba: 'pagamentos',
+    titulo: `${opcoes?.manual ? 'Baixa manual de doação voluntária' : 'Baixa de doação voluntária'}${mensalidade.colaborador?.nome ? ` — ${mensalidade.colaborador.nome}` : ''}`,
+    detalhe: `${competenciaLabel(mensalidade.competencia)} • ${brl(opcoes?.valor && opcoes.valor > 0 ? opcoes.valor : mensalidade.valor)} • ${forma} • recibo liberado para o colaborador${opcoes?.observacao ? ` • ${opcoes.observacao}` : ''}`,
+    pessoa_id: mensalidade.colaborador_id,
+    identificacao: mensalidade.colaborador?.codigo,
+    chave_unica: `baixa-radio-${(pagamento as RadioPagamento).id}`,
+  });
   return pagamento as RadioPagamento;
+}
+
+/** Baixa MANUAL da doação voluntária do colaborador pela diretoria
+ * (Alex, 16/12/2026), mesmo padrão do associado: colaborador pagou
+ * fora do app e não informou. Qualquer colaborador/mês/valor/data/
+ * forma; cria a competência se não existir, recusa se já paga e o
+ * recibo aparece na área do colaborador ("Minhas doações
+ * voluntárias — recibos"). Operador de áudio não faz doação. */
+export async function baixarDoacaoManualRadio(dados: {
+  colaborador: RadioColaborador;
+  competencia: string; // AAAA-MM
+  valor: number;
+  dataPagamento: string; // AAAA-MM-DD
+  forma: 'dinheiro' | 'pix' | 'transferencia';
+  observacao?: string;
+  registradoPor: string;
+}): Promise<{ pagamento: RadioPagamento; mensalidade: RadioMensalidade }> {
+  const sb = requireSupabase();
+  if (dados.colaborador.cargo && /operador/i.test(dados.colaborador.cargo)) {
+    throw new Error('Operador de áudio não faz doação voluntária; a remuneração dele é lançada na aba Remunerações.');
+  }
+  if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da doação.');
+  if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
+  if (!dados.dataPagamento) throw new Error('Informe a data do pagamento.');
+  const { data: existente } = await sb
+    .from('radio_mensalidades')
+    .select('*')
+    .eq('colaborador_id', dados.colaborador.id)
+    .eq('competencia', dados.competencia)
+    .maybeSingle();
+  let mensalidade = existente as RadioMensalidade | null;
+  if (mensalidade?.situacao === 'pago') {
+    throw new Error(`${competenciaLabel(dados.competencia)} já está pago para ${dados.colaborador.nome}. Para corrigir, exclua o pagamento anterior primeiro.`);
+  }
+  if (!mensalidade) {
+    const dia = Math.min(Math.max(dados.colaborador.dia_vencimento || 10, 1), 28);
+    const { data: criada, error } = await sb
+      .from('radio_mensalidades')
+      .insert({
+        colaborador_id: dados.colaborador.id,
+        competencia: dados.competencia,
+        vencimento: `${dados.competencia}-${String(dia).padStart(2, '0')}`,
+        valor: dados.valor,
+        situacao: 'pendente',
+      })
+      .select()
+      .single();
+    if (error) throw error;
+    mensalidade = criada as RadioMensalidade;
+  }
+  mensalidade = { ...mensalidade, colaborador: dados.colaborador };
+  const pagamento = await registrarPagamentoRadio(
+    mensalidade, dados.forma, dados.registradoPor, dados.dataPagamento,
+    { valor: dados.valor, manual: true, observacao: dados.observacao },
+  );
+  return { pagamento, mensalidade };
 }
 
 export async function listRadioPagamentos(filtros: {
@@ -2342,16 +2697,28 @@ export async function saveRadioLancamento(
     ));
     if (duplicado) throw new Error('Já existe um lançamento igual a este.');
   }
+  const ehNovo = !payload.id;
+  let salvo: RadioLancamento;
   if (!payload.id) {
     const { data, error } = await sb.from('radio_financeiro').insert(payload).select().single();
     if (error) throw error;
-    return data as RadioLancamento;
+    salvo = data as RadioLancamento;
+  } else {
+    const id = payload.id;
+    delete payload.id;
+    const { data, error } = await sb.from('radio_financeiro').update(payload).eq('id', id).select().single();
+    if (error) throw error;
+    salvo = data as RadioLancamento;
   }
-  const id = payload.id;
-  delete payload.id;
-  const { data, error } = await sb.from('radio_financeiro').update(payload).eq('id', id).select().single();
-  if (error) throw error;
-  return data as RadioLancamento;
+  // Todo lançamento financeiro da rádio que não seja do Alex notifica
+  // a central da diretoria da rádio (manual ou via comprovante).
+  if (!ehAlex(salvo.registrado_por)) await registrarNotificacao('radio', {
+    tipo: 'lancamento_financeiro', aba: 'financeiro',
+    titulo: `${ehNovo ? 'Novo lançamento financeiro' : 'Lançamento financeiro alterado'} — ${salvo.descricao}`,
+    detalhe: `${salvo.tipo === 'entrada' ? 'Receita' : 'Despesa'} • ${brl(Number(salvo.valor))} • ${String(salvo.data).slice(0, 10).split('-').reverse().join('/')}${salvo.categoria ? ` • ${salvo.categoria}` : ''} • por ${salvo.registrado_por || 'diretoria'}`,
+    chave_unica: ehNovo ? `lanc-radio-${salvo.id}` : undefined,
+  });
+  return salvo;
 }
 
 export async function deleteRadioLancamento(id: string): Promise<void> {
@@ -2540,6 +2907,12 @@ export async function vincularComprovante(dados: Omit<ComprovanteFinanceiro, 'id
   try { lista = JSON.parse(bruto || '[]') as ComprovanteFinanceiro[]; } catch { lista = []; }
   const novo: ComprovanteFinanceiro = { ...dados, id: `comp-${Date.now()}`, criado_em: new Date().toISOString() };
   await saveConfig(CHAVE_COMPROVANTES, JSON.stringify([novo, ...lista]));
+  if (!ehAlex(dados.registrado_por)) await registrarNotificacao(dados.origem, {
+    tipo: 'comprovante', aba: dados.origem === 'amarbn' ? 'prestacao' : 'financeiro',
+    titulo: `Comprovante lançado — ${dados.destinatario || dados.descricao || 'financeiro'}`,
+    detalhe: `${dados.tipo === 'entrada' ? 'Receita' : 'Despesa'} • ${brl(dados.valor)}${dados.item ? ` • ${dados.item}` : ''}${dados.registrado_por ? ` • por ${dados.registrado_por}` : ''}`,
+    chave_unica: `comprovante-${novo.id}`,
+  });
   return novo;
 }
 
