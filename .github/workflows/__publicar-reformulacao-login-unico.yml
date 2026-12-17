@@ -1,0 +1,98 @@
+name: publicar-reformulacao-login-unico
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/__publicar-reformulacao-login-unico.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Extrair pacote
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f amarbn-reformulacao-login-unico.zip
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          zip_path = Path("amarbn-reformulacao-login-unico.zip")
+          known_roots = {"src", "public", "supabase", "docs", "scripts", "prisma", "tests"}
+          known_root_files = {
+              "index.html", "package.json", "package-lock.json", "vite.config.ts",
+              "tsconfig.json", "tsconfig.node.json", "tsconfig.app.json", "vercel.json",
+              ".gitignore", ".env.example", "README.md",
+          }
+          skip_names = {".DS_Store", "__MACOSX"}
+          with zipfile.ZipFile(zip_path) as zf:
+              names = [n for n in zf.namelist() if n and not n.endswith("/")]
+              parts_list = [PurePosixPath(n).parts for n in names]
+              firsts = {p[0] for p in parts_list if p}
+              strip = 0
+              if len(firsts) == 1:
+                  first = next(iter(firsts))
+                  seconds = {p[1] for p in parts_list if len(p) > 1}
+                  if first not in known_roots and first not in known_root_files and (
+                      seconds & known_roots or seconds & known_root_files
+                  ):
+                      strip = 1
+              print("strip prefixo:", strip)
+              for info in zf.infolist():
+                  if info.is_dir():
+                      continue
+                  parts = PurePosixPath(info.filename).parts
+                  if not parts or any(part in skip_names for part in parts):
+                      continue
+                  if strip:
+                      parts = parts[1:]
+                  if not parts or ".." in parts:
+                      continue
+                  rel = Path(*parts)
+                  if str(rel) in {
+                      "amarbn-reformulacao-login-unico.zip",
+                      ".github/workflows/__publicar-reformulacao-login-unico.yml",
+                  }:
+                      continue
+                  rel.parent.mkdir(parents=True, exist_ok=True)
+                  rel.write_bytes(zf.read(info.filename))
+                  print("extraído:", rel)
+          PY
+          rm -f amarbn-reformulacao-login-unico.zip .github/workflows/__publicar-reformulacao-login-unico.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Validar TypeScript
+        run: |
+          npm ci --ignore-scripts
+          npx tsc --noEmit
+
+      - name: Commitar publicação
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "Sem alterações para commitar."
+            exit 0
+          fi
+          git commit -m "feat: reformulação do portal com login único"
+          git push origin HEAD:main
