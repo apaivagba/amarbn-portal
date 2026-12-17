@@ -1,0 +1,53 @@
+name: Publicar declaração de adimplência (temporário)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/__publicar-declaracao-adimplencia.yml"
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Descompactar pacote na raiz
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/pacote && mkdir -p /tmp/pacote
+          unzip -o amarbn-declaracao-adimplencia-ate-mes-pago.zip -d /tmp/pacote
+          rm -rf /tmp/pacote/__MACOSX
+          find /tmp/pacote -name .DS_Store -delete
+          echo "Conteúdo do pacote:"
+          find /tmp/pacote -type f | sort
+          SRC=/tmp/pacote
+          TOP_FILES=$(find /tmp/pacote -mindepth 1 -maxdepth 1 -type f | wc -l)
+          TOP_DIRS=$(find /tmp/pacote -mindepth 1 -maxdepth 1 -type d | wc -l)
+          if [ "$TOP_FILES" -eq 0 ] && [ "$TOP_DIRS" -eq 1 ]; then
+            SRC=$(find /tmp/pacote -mindepth 1 -maxdepth 1 -type d)
+            echo "Raiz detectada dentro do zip: $SRC"
+          fi
+          cp -a "$SRC"/. .
+          rm -f amarbn-declaracao-adimplencia-ate-mes-pago.zip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Instalar e compilar
+        run: |
+          npm ci
+          npm run build
+      - name: Commit e push na main
+        run: |
+          set -euo pipefail
+          rm -rf node_modules dist
+          rm -f .github/workflows/__publicar-declaracao-adimplencia.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "Sem alterações"; exit 1; fi
+          git commit -m "feat: declaração de adimplência até o mês pago"
+          git push origin HEAD:main || { git pull --rebase origin main; git push origin HEAD:main; }
