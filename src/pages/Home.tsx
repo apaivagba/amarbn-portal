@@ -194,6 +194,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
             <Botao variante="secundario" onClick={() => irPara('login-colaborador')}>
               Acesso do Colaborador
             </Botao>
+            <Botao onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/reporter`, '_blank', 'noopener')}>
+              ✍️ Área do Repórter Nordeste FM
+            </Botao>
             <Botao onClick={() => irPara('criar-cadastro-colaborador')}>
               Criar cadastro
             </Botao>
