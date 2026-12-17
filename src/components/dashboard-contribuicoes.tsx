@@ -97,11 +97,16 @@ function LinhaAssociado({ linha, meta }: { linha: LinhaDashboard; meta: number }
   );
 }
 
-export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisar, aoErro }: {
+export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisar, aoErro, compacto, aoAbrirCompleto }: {
   somenteLeitura: boolean;
   usuarioId: string | null;
   aoAvisar: (t: string) => void;
   aoErro: (t: string) => void;
+  /* compacto = versão resumida na tela inicial (Painel) da diretoria,
+   * bem visível no topo (Alex, 17/12/2026: "cadê o Dashboard na tela
+   * inicial?"). A aba própria continua com filtros e relatórios. */
+  compacto?: boolean;
+  aoAbrirCompleto?: () => void;
 }) {
   const anoAtual = new Date().getFullYear();
   const [associados, setAssociados] = useState<Associado[]>([]);
@@ -444,6 +449,50 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
     a.download = `dashboard-contribuicoes-${ano}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  if (compacto) {
+    const linhaResumo = (l: LinhaDashboard) => (
+      <div key={l.associado.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--borda, #e5e7eb)', fontSize: '0.9rem' }}>
+        <span style={{ flex: '1 1 180px' }}>{l.bateu ? '✅' : '⏳'} <b>{l.associado.matricula}</b> — {l.associado.nome}</span>
+        <span style={{ fontWeight: 700, color: l.bateu ? '#16a34a' : 'inherit' }}>{brl(l.totalAno)} de {brl(metaValor)}</span>
+        <span style={{ color: 'var(--muted)', minWidth: 44, textAlign: 'right' }}>{l.percentual.toFixed(0)}%</span>
+      </div>
+    );
+    return (
+      <Cartao titulo="📊 Dashboard de contribuições — meta por associado">
+        <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.92rem' }}>
+          Meta: <b>{brl(meta.valorMensal)} × {meta.meses} meses = {brl(metaValor)} por associado</b> em {ano}.
+          Quem ainda não contribuiu em <b>dezembro</b> tem vencimento no <b>fim do mês (31/12)</b>.
+        </p>
+        {carregando && <Aviso tipo="info" texto="Carregando contribuições…" />}
+        <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', marginBottom: 12 }}>
+          <div className="cartao indicador destaque"><div className="valor">{brl(metaValor)}</div><div className="rotulo">Meta por associado</div></div>
+          <div className="cartao indicador"><div className="valor">{bateram.length} de {baseResumo.length}</div><div className="rotulo">✅ Bateram a meta em {ano}</div></div>
+          <div className="cartao indicador alerta"><div className="valor">{naoBateram.length}</div><div className="rotulo">⏳ Ainda não bateram</div></div>
+          <div className="cartao indicador"><div className="valor">{brl(totalArrecadado)}</div><div className="rotulo">Contribuído em {ano} ({percentualColetivo.toFixed(0)}% da meta coletiva)</div></div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16 }}>
+          <div>
+            <h4 style={{ margin: '4px 0 6px' }}>✅ Bateram a meta ({bateram.length})</h4>
+            {bateram.length === 0
+              ? <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Ninguém bateu a meta ainda.</p>
+              : [...bateram].sort((a, b) => b.percentual - a.percentual).map(linhaResumo)}
+          </div>
+          <div>
+            <h4 style={{ margin: '4px 0 6px' }}>⏳ Ainda não bateram ({naoBateram.length})</h4>
+            {naoBateram.length === 0
+              ? <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Todo mundo bateu a meta 🎉</p>
+              : [...naoBateram].sort((a, b) => b.percentual - a.percentual).map(linhaResumo)}
+          </div>
+        </div>
+        {aoAbrirCompleto && (
+          <div className="acoes" style={{ marginTop: 12 }}>
+            <Botao onClick={aoAbrirCompleto}>📊 Abrir dashboard completo (filtros, meta e relatórios)</Botao>
+          </div>
+        )}
+      </Cartao>
+    );
   }
 
   return (

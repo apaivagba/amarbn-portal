@@ -3,7 +3,7 @@ import { useAuth, hashSenha } from '../lib/auth';
 import {
   competenciaAtual, criarAdmin, deleteAdmin, deleteAssociado, deleteComunicado,
   deleteDocumento, deleteMensalidade, deleteNoticia, deletePagamento, deleteRecibo, exportarBackup,
-  gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
+  gerarMensalidadesPeriodo, gerarParcelasAnoInteiro, atualizarValorDoacaoMensal, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto, normalizarTexto,
@@ -148,7 +148,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
         <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
       ) : (
         <>
-          {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
+          {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'dashboard' && <DashboardContribuicoesAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'historico' && <HistoricoContribuicoesAdmin aoErro={(t) => setErro(t)} />}
           {aba === 'minha-area' && <MinhaAreaDiretor sessao={sessao} />}
@@ -189,7 +189,11 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
 
 /* ------------------------------- Painel ------------------------------ */
 
-function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: string | null }) {
+function Painel({ irPara, nivel, somenteLeitura, usuarioId, aoAvisar, aoErro }: {
+  irPara: (aba: AbaAdmin) => void; nivel: string | null;
+  somenteLeitura: boolean; usuarioId: string | null;
+  aoAvisar: (t: string) => void; aoErro: (t: string) => void;
+}) {
   const veFinanceiro = podeVerFinanceiro(nivel);
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
@@ -266,6 +270,20 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
   return (
     <div className="grade">
       {erro && <Aviso tipo="erro" texto={erro} />}
+      {/* Dashboard de contribuições na tela inicial da diretoria, bem
+          visível no topo do Painel (Alex, 17/12/2026). Versão resumida
+          com meta, quem bateu e quem não bateu; o completo (filtros,
+          relatórios, editar meta) fica na aba Dashboard contribuições. */}
+      {veFinanceiro && (
+        <DashboardContribuicoesAdmin
+          compacto
+          somenteLeitura={somenteLeitura}
+          usuarioId={usuarioId}
+          aoAvisar={aoAvisar}
+          aoErro={aoErro}
+          aoAbrirCompleto={() => irPara('dashboard')}
+        />
+      )}
       <div className="grade grade-4">
         <div className="cartao indicador"><div className="valor">{ind.total}</div><div className="rotulo">Associados</div></div>
         <div className="cartao indicador destaque"><div className="valor">{ind.ativos}</div><div className="rotulo">Ativos</div></div>
@@ -554,6 +572,9 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
   const [competencia, setCompetencia] = useState(competenciaAtual());
   const [situacao, setSituacao] = useState('');
   const [quantidade, setQuantidade] = useState('12');
+  const [anoInteiro, setAnoInteiro] = useState('2027');
+  const [valorAnoInteiro, setValorAnoInteiro] = useState('5,00');
+  const [gerandoAno, setGerandoAno] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [excluindo, setExcluindo] = useState<Mensalidade | null>(null);
   const [apagando, setApagando] = useState(false);
@@ -606,13 +627,48 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
             >
               {gerando ? 'Gerando…' : 'Gerar mensalidades'}
             </Botao>
+            <hr style={{ margin: '16px 0', border: 'none', borderTop: '1px solid var(--borda)' }} />
+            <p style={{ marginTop: 0 }}>
+              <b>📅 Ano inteiro para todos os cadastrados</b> — gera as <b>12 parcelas
+              (janeiro a dezembro)</b> do ano para <b>todos os associados cadastrados</b>,
+              com o valor predefinido abaixo e vencimento no dia do cadastro (padrão dia 10).
+              Parcela que já existe — paga, pendente ou com valor de doação alterado —
+              <b> não é duplicada nem alterada</b>.
+            </p>
+            <div className="form-linha">
+              <Campo type="number" min="2026" max="2100" rotulo="Ano" value={anoInteiro} onChange={(e) => setAnoInteiro(e.target.value)} />
+              <Campo type="text" inputMode="decimal" rotulo="Valor predefinido de cada parcela (R$)" value={valorAnoInteiro} onChange={(e) => setValorAnoInteiro(e.target.value)} />
+            </div>
+            <Botao
+              disabled={gerandoAno}
+              onClick={async () => {
+                const ano = Number(anoInteiro);
+                const valor = Number(valorAnoInteiro.replace(/\./g, '').replace(',', '.'));
+                if (!ano || !(valor > 0)) { aoErro('Informe o ano e um valor predefinido maior que zero.'); return; }
+                if (!window.confirm(`Gerar as 12 parcelas de ${ano} (${valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} cada) para todos os associados cadastrados? As que já existem não serão duplicadas nem alteradas.`)) return;
+                setGerandoAno(true);
+                try {
+                  const r = await gerarParcelasAnoInteiro(ano, valor);
+                  aoAvisar(`${ano}: ${r.associados} associado(s) cadastrado(s) × 12 meses = ${r.esperadas} parcela(s). Criadas agora: ${r.criadas}; já existiam: ${r.jaExistiam}; total no ano: ${r.total}. Nenhuma duplicada.`);
+                  await carregar();
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o ano inteiro.');
+                } finally {
+                  setGerandoAno(false);
+                }
+              }}
+            >
+              {gerandoAno ? 'Gerando…' : `Gerar 12 parcelas de ${anoInteiro || '2027'} para todos os cadastrados`}
+            </Botao>
           </>
         )}
       </Cartao>
       <Cartao titulo="Mensalidades">
         <p style={{ marginTop: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
           Mostra as parcelas do mês escolhido, incluindo as <b>contribuições avulsas</b> dele
-          (lançadas em Baixa manual / Pagamentos). Editar/Excluir vale para parcela pendente
+          (lançadas em Baixa manual / Pagamentos). Ao lado de cada parcela há o campo
+          <b> Doar outro valor</b>, para colocar um valor diferente da mensalidade naquele mês.
+          Editar/Excluir vale para parcela pendente
           ou atrasada; a paga fica travada (exclua a baixa primeiro).
         </p>
         <SelectCampo rotulo="Filtrar por situação" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
@@ -626,6 +682,11 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
           mostrarAssociado
           onEditar={somenteLeitura ? undefined : (m) => setEditando(m)}
           onExcluir={somenteLeitura ? undefined : (m) => setExcluindo(m)}
+          aoSalvarValor={somenteLeitura ? undefined : async (m, valor) => {
+            await atualizarValorDoacaoMensal(m.id, valor);
+            await carregar();
+            aoAvisar(`Valor de ${competenciaLabel(m.competencia)} de ${m.associado?.nome ?? 'associado'} atualizado para ${brl(valor)} (doação diferente da mensalidade).`);
+          }}
         />
       </Cartao>
 
@@ -2510,7 +2571,14 @@ function DeclaracaoAdimplencia() {
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [config, setConfig] = useState<Record<string, string>>({});
   const [selecionado, setSelecionado] = useState('');
-  const [pendencias, setPendencias] = useState<Mensalidade[] | null>(null);
+  // Regra de Alex (17/12/2026): basta não ter parcela mensal ANTERIOR
+  // pendente. A declaração sai como adimplente até o mês da última
+  // contribuição paga registrada; parcelas de meses posteriores (a
+  // vencer, ex.: as 12 de 2027, ou ainda não pagas) não impedem.
+  const [situacao, setSituacao] = useState<{
+    ultimaPaga: string; // competência "AAAA-MM" da última paga registrada
+    pendentesAnteriores: Mensalidade[];
+  } | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -2522,13 +2590,25 @@ function DeclaracaoAdimplencia() {
 
   async function verificar(id: string) {
     setSelecionado(id);
-    setPendencias(null);
+    setSituacao(null);
     if (!id) return;
     setCarregando(true);
     setErro('');
     try {
       const lista = await listMensalidades({ associadoId: id });
-      setPendencias(lista.filter((m) => m.situacao !== 'pago'));
+      // Só mensalidade normal conta (avulsa é doação extra, não barra).
+      const mensais = lista.filter((m) => !ehCompetenciaAvulsa(m.competencia));
+      const pagas = mensais
+        .filter((m) => m.situacao === 'pago')
+        .map((m) => m.competencia.slice(0, 7))
+        .sort();
+      const ultimaPaga = pagas[pagas.length - 1] ?? '';
+      const pendentesAnteriores = ultimaPaga
+        ? mensais
+            .filter((m) => m.situacao !== 'pago' && m.competencia.slice(0, 7) <= ultimaPaga)
+            .sort((a, b) => a.competencia.localeCompare(b.competencia))
+        : [];
+      setSituacao({ ultimaPaga, pendentesAnteriores });
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível verificar a situação.');
     } finally {
@@ -2537,10 +2617,10 @@ function DeclaracaoAdimplencia() {
   }
 
   const associado = associados.find((a) => a.id === selecionado);
-  const emDia = pendencias !== null && pendencias.length === 0;
+  const emDia = situacao !== null && situacao.ultimaPaga !== '' && situacao.pendentesAnteriores.length === 0;
 
   async function gerar() {
-    if (!associado) return;
+    if (!associado || !situacao?.ultimaPaga) return;
     try {
       await gerarDeclaracaoAdimplenciaPdf(associado, {
         nome: config.nome_associacao || 'AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I',
@@ -2548,6 +2628,7 @@ function DeclaracaoAdimplencia() {
         endereco: config.endereco || 'Rua Celina Pinto, 637 — Bairro Nordeste I, Guarabira/PB — CEP 58203-490',
         telefone: config.telefone || undefined,
         email: config.email || undefined,
+        ateCompetencia: situacao.ultimaPaga,
       }, { pessoaId: associado.id, geradoPor: 'Diretoria da AMARBN' });
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível gerar a declaração.');
@@ -2557,8 +2638,10 @@ function DeclaracaoAdimplencia() {
   return (
     <Cartao titulo="Declaração de adimplência">
       <p>
-        Declara que o associado está em dia com a associação. A declaração só é
-        emitida quando não há mensalidade pendente ou atrasada.
+        Declara o associado adimplente até o mês da última contribuição paga
+        registrada no sistema. Basta não haver parcela mensal anterior
+        pendente até esse mês — parcelas de meses posteriores, a vencer ou
+        ainda não pagas, não impedem a declaração.
       </p>
       {erro && <Aviso tipo="erro" texto={erro} />}
       <SelectCampo rotulo="Associado" value={selecionado} onChange={(e) => verificar(e.target.value)}>
@@ -2568,11 +2651,13 @@ function DeclaracaoAdimplencia() {
         ))}
       </SelectCampo>
       {carregando && <p>Verificando a situação…</p>}
-      {associado && pendencias !== null && (
-        emDia ? (
-          <Aviso tipo="sucesso" texto={`${associado.nome} está em dia com a associação. Nenhuma mensalidade pendente ou atrasada.`} />
+      {associado && situacao !== null && (
+        !situacao.ultimaPaga ? (
+          <Aviso tipo="erro" texto={`${associado.nome} ainda não tem contribuição mensal paga registrada no sistema. A declaração só pode ser emitida depois da primeira baixa registrada.`} />
+        ) : emDia ? (
+          <Aviso tipo="sucesso" texto={`${associado.nome} está adimplente até ${competenciaLabel(situacao.ultimaPaga)}, mês da última contribuição paga registrada. Nenhuma parcela mensal anterior pendente até esse mês.`} />
         ) : (
-          <Aviso tipo="erro" texto={`${associado.nome} possui ${pendencias.length} mensalidade(s) pendente(s) ou atrasada(s): ${pendencias.map((m) => competenciaLabel(m.competencia)).join(', ')}. A declaração só pode ser emitida quando estiver em dia.`} />
+          <Aviso tipo="erro" texto={`${associado.nome} possui ${situacao.pendentesAnteriores.length} parcela(s) mensal(is) anterior(es) pendente(s) até ${competenciaLabel(situacao.ultimaPaga)}: ${situacao.pendentesAnteriores.map((m) => competenciaLabel(m.competencia)).join(', ')}. A declaração só pode ser emitida quando não houver parcela anterior pendente.`} />
         )
       )}
       <div className="acoes" style={{ marginTop: 12 }}>
@@ -2581,7 +2666,6 @@ function DeclaracaoAdimplencia() {
     </Cartao>
   );
 }
-
 
 /* ------------- Lista adimplentes x inadimplentes (assembleia) ------------- */
 

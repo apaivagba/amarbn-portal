@@ -778,11 +778,16 @@ export async function gerarRelatorioFinanceiroFiltradoPdf(dados: {
   return doc.output('blob');
 }
 
-/** Declaração de que o associado está em dia com a associação, em papel
- * timbrado da AMARBN (logomarca e dados da associação). */
+/** Declaração de adimplência da AMARBN (Alex, 17/12/2026): basta não
+ * haver parcela mensal anterior pendente; declara-se adimplente até o
+ * mês da última contribuição paga registrada no sistema
+ * (`ateCompetencia`, "AAAA-MM"). Parcelas de meses posteriores (a vencer
+ * ou ainda não pagas) não impedem a declaração, pois ela vale até esse
+ * mês. Sem `ateCompetencia` (documentos arquivados antigos), mantém o
+ * texto anterior, até a data de emissão. */
 export async function gerarDeclaracaoAdimplenciaPdf(
   associado: Associado,
-  config: { nome: string; cnpj: string; endereco: string; telefone?: string; email?: string; dataEmissao?: string },
+  config: { nome: string; cnpj: string; endereco: string; telefone?: string; email?: string; dataEmissao?: string; ateCompetencia?: string },
   opcoes?: OpcoesPdfArquivo,
 ): Promise<Blob | void> {
   const doc = new jsPDF();
@@ -805,9 +810,12 @@ export async function gerarDeclaracaoAdimplenciaPdf(
       config.endereco + (contato ? ` • ${contato}` : ''),
     ],
   );
+  const ateMes = config.ateCompetencia ? competenciaLabel(config.ateCompetencia) : '';
   y = paragrafo(
     doc,
-    `${config.nome}, inscrita no CNPJ sob o nº ${config.cnpj}, com sede em ${config.endereco}, DECLARA, para os devidos fins, que o(a) associado(a) ${associado.nome}, matrícula nº ${associado.matricula}, CPF ${cpf}, encontra-se ADIMPLENTE com suas obrigações junto a esta associação, estando em dia com o pagamento de suas contribuições mensais até a presente data.`,
+    ateMes
+      ? `${config.nome}, inscrita no CNPJ sob o nº ${config.cnpj}, com sede em ${config.endereco}, DECLARA, para os devidos fins, que o(a) associado(a) ${associado.nome}, matrícula nº ${associado.matricula}, CPF ${cpf}, encontra-se ADIMPLENTE com suas obrigações junto a esta associação até ${ateMes}, mês da última contribuição paga registrada em nosso sistema, não constando parcela mensal anterior pendente até esse mês.`
+      : `${config.nome}, inscrita no CNPJ sob o nº ${config.cnpj}, com sede em ${config.endereco}, DECLARA, para os devidos fins, que o(a) associado(a) ${associado.nome}, matrícula nº ${associado.matricula}, CPF ${cpf}, encontra-se ADIMPLENTE com suas obrigações junto a esta associação, estando em dia com o pagamento de suas contribuições mensais até a presente data.`,
     y,
   );
   y = paragrafo(doc, 'Por ser verdade, firmamos a presente declaração.', y);
@@ -818,7 +826,9 @@ export async function gerarDeclaracaoAdimplenciaPdf(
   doc.text(`Guarabira/PB, ${hoje}.`, 14, y);
   y += 18;
   const assinaturaId = await assinaturaDigital(doc, y, 'Declaração de adimplência — AMARBN',
-    `${associado.nome} (matrícula ${associado.matricula}), adimplente com as contribuições até ${hoje}`,
+    ateMes
+      ? `${associado.nome} (matrícula ${associado.matricula}), adimplente até ${ateMes}, última contribuição paga registrada, sem parcela mensal anterior pendente`
+      : `${associado.nome} (matrícula ${associado.matricula}), adimplente com as contribuições até ${hoje}`,
     ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo, opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'declaracao_adimplencia', origem: 'amarbn',
