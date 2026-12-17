@@ -258,6 +258,24 @@ export async function getTodasConfigs(): Promise<Record<string, string>> {
   return mapa;
 }
 
+/* Nome artístico do colaborador (Alex, 16/12/2026): é o nome que assina
+ * as matérias no Portal de Notícias — nunca o nome civil. Guardado em
+ * configuracoes (sem migração SQL), por código (R004) e id. */
+export const CHAVE_NOMES_ARTISTICOS = 'nomes_artisticos_colaboradores';
+export async function getNomesArtisticos(): Promise<Record<string, string>> {
+  try {
+    const mapa = JSON.parse((await getConfig(CHAVE_NOMES_ARTISTICOS)) || '{}') as Record<string, string>;
+    return { R004: 'Claudiana Antunes', ...mapa };
+  } catch { return { R004: 'Claudiana Antunes' }; }
+}
+export async function saveNomeArtistico(codigo: string, id: string, nomeArtistico: string): Promise<void> {
+  const mapa = await getNomesArtisticos();
+  const nome = nomeArtistico.trim();
+  if (nome) { if (codigo) mapa[codigo] = nome; if (id) mapa[id] = nome; }
+  else { delete mapa[codigo]; delete mapa[id]; }
+  await saveConfig(CHAVE_NOMES_ARTISTICOS, JSON.stringify(mapa));
+}
+
 export async function saveConfig(chave: string, valor: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb

@@ -4,7 +4,7 @@ import {
   deleteRadioColaborador, deleteRadioLancamento, deleteRadioMensalidade, deleteRadioPagamento, deleteRadioPrograma, garantirMensalidadesAnoRadio,
   gerarCarneRadio, getTodasConfigs, listRadioColaboradores, listRadioFinanceiro, listRadioMensalidades,
   listRadioPagamentos, listRadioProgramas, registrarLog, registrarPagamentoRadio,
-  resumoRadioFinanceiro, saveConfig, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
+  resumoRadioFinanceiro, saveConfig, saveNomeArtistico, saveRadioColaborador, saveRadioLancamento, saveRadioPrograma,
   saldoInicialRadio, uploadFotoColaborador, updateRadioMensalidade, listComprovantes, type ComprovanteFinanceiro,
   listSolicitacoesDeclaracao, decidirSolicitacaoDeclaracao, excluirSolicitacaoDeclaracao, editarSolicitacaoDeclaracao,
   listSolicitacoesContrato, decidirSolicitacaoContrato, excluirSolicitacaoContrato, editarSolicitacaoContrato,
@@ -593,6 +593,7 @@ function FormularioColaborador({
   const [salvando, setSalvando] = useState(false);
   const [erroForm, setErroForm] = useState('');
   const [programasMultiplos, setProgramasMultiplos] = useState<string[]>([]);
+  const [nomeArtistico, setNomeArtistico] = useState(colaborador?.codigo === 'R004' ? 'Claudiana Antunes' : '');
   const [valorOperador, setValorOperador] = useState('');
   useEffect(() => {
     getTodasConfigs().then((cfg) => {
@@ -600,6 +601,11 @@ function FormularioColaborador({
         const extras = JSON.parse(cfg.colaborador_programas_valores || '{}') as Record<string, { programas?: string[]; valor_operador?: number }>;
         const meu = colaborador ? extras[colaborador.id] : undefined;
         setProgramasMultiplos(meu?.programas ?? (colaborador?.programa_id ? [colaborador.programa_id] : []));
+        try {
+          const nomes = JSON.parse(cfg.nomes_artisticos_colaboradores || '{}') as Record<string, string>;
+          const atual = (colaborador && (nomes[colaborador.codigo] || nomes[colaborador.id])) || '';
+          if (atual) setNomeArtistico(atual);
+        } catch { /* sem nome artístico ainda */ }
         setValorOperador(meu?.valor_operador ? String(meu.valor_operador) : '');
       } catch { /* sem extras ainda */ }
     }).catch(() => undefined);
@@ -667,6 +673,7 @@ function FormularioColaborador({
         transferirResponsabilidade: Boolean(conflitoPapel && transferir),
       });
       if (salvoColab.aviso_papel_programa) setErroForm(salvoColab.aviso_papel_programa);
+      await saveNomeArtistico(salvoColab.codigo, salvoColab.id, String(fd.get('nome_artistico') || ''));
       {
         const cfg = await getTodasConfigs().catch(() => ({} as Record<string, string>));
         let extras: Record<string, unknown> = {};
@@ -695,6 +702,7 @@ function FormularioColaborador({
       {erroForm && <Aviso tipo="erro" texto={erroForm} />}
       <div className="form-linha">
         <Campo name="nome" required rotulo="Nome completo" defaultValue={c?.nome ?? ''} />
+        <Campo name="nome_artistico" rotulo="Nome artístico (assina as matérias)" value={nomeArtistico} onChange={(e) => setNomeArtistico(e.target.value)} placeholder="Ex.: Claudiana Antunes" />
         <SelectCampo name="cargo" rotulo="Categoria / cargo (aparece no crachá)" defaultValue={c?.cargo ?? 'Apresentador / Repórter / Comentarista'}>
           <option value="Apresentador / Repórter / Comentarista">Apresentador / Repórter / Comentarista</option>
           <option value="Operador de Áudio">Operador de Áudio</option>

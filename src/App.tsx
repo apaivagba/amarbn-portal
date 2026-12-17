@@ -10,6 +10,7 @@ import RadioArea from './pages/Radio';
 import Validate, { ValidateColaborador, ValidateAssinatura, ValidateCertificado } from './pages/Validate';
 import PortalNoticias from './pages/Noticias';
 import { Aviso } from './components/ui';
+import { BotaoMinhaSenha } from './components/alterar-senha';
 
 export type TelaPublica = 'home' | 'noticias' | 'login-admin' | 'login-associado' | 'criar-cadastro' | 'esqueci-senha' | 'login-colaborador' | 'criar-cadastro-colaborador' | 'esqueci-senha-colaborador';
 
@@ -385,6 +386,7 @@ export function Cabecalho({ nome, aoSair, aoClicarLogo, interno, identidade = 'a
         {nome && (
           <nav>
             <span style={{ alignSelf: 'center' }}>Olá, {nome}</span>
+            <BotaoMinhaSenha />
             <button className="btn btn-fantasma" onClick={aoSair}>
               Sair
             </button>

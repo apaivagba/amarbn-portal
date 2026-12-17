@@ -20,6 +20,7 @@ import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
 import { VotacoesArea } from '../components/enquetes';
 import { AbaNotificacoesPessoa, type AvisoDerivado } from '../components/notificacoes';
+import { BotaoMinhaSenha } from '../components/alterar-senha';
 
 export default function RadioArea() {
   const { sessao, sair } = useAuth();
@@ -1320,6 +1321,7 @@ function CabecalhoRadio({ nome, aoSair, aoClicarLogo }: { nome?: string; aoSair:
       {nome && (
         <nav>
           <span style={{ alignSelf: 'center' }}>Olá, {nome}</span>
+          <BotaoMinhaSenha />
           <button className="btn btn-fantasma" onClick={aoSair}>
             Sair
           </button>
