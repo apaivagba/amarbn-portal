@@ -1,0 +1,69 @@
+name: Publicar retroativo histórico
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/publicar-retroativo.yml"
+      - "amarbn-retroativo-historico.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Descompactar pacote retroativo histórico
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f amarbn-retroativo-historico.zip
+          unzip -l amarbn-retroativo-historico.zip
+          if unzip -Z1 amarbn-retroativo-historico.zip | grep -E '(^/|(^|/)\.\.(/|$))'; then
+            echo "::error::O zip contém caminhos inseguros."
+            exit 1
+          fi
+          unzip -o amarbn-retroativo-historico.zip
+          rm amarbn-retroativo-historico.zip
+          rm .github/workflows/publicar-retroativo.yml
+          git diff --check
+          git status --short
+          git diff --stat
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "::error::O zip não produziu alterações publicáveis."
+            exit 1
+          fi
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências e compilar
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          rm -f tsconfig.tsbuildinfo
+
+      - name: Publicar alterações na main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --check
+          git diff --cached --stat
+          git commit -m "feat: retroativo histórico"
+          git push origin HEAD:main
