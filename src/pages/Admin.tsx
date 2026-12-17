@@ -32,6 +32,7 @@ import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
 import { ModalIdentificacaoPendente } from '../components/identificacao-pendente';
 import { BotaoAlterarSenha } from '../components/alterar-senha';
+import { HistoricoAssociadoAdmin, RetroativoAssociadoAdmin } from '../components/retroativo-associado';
 
 type AbaAdmin =
   | 'painel' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'financeiro' | 'recibos' | 'prestacao'
@@ -1217,6 +1218,20 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
       </Cartao>
       </div>
       )}
+      {!somenteLeitura && (
+        <RetroativoAssociadoAdmin
+          associados={associados}
+          idsComAcesso={idsComAcesso}
+          usuarioId={usuarioId}
+          aoAvisar={aoAvisar}
+          aoErro={aoErro}
+          aoMudar={async () => {
+            await carregarUltimos();
+            if (associadoId) await carregarMensalidades(associadoId);
+          }}
+        />
+      )}
+      <HistoricoAssociadoAdmin associados={associados} />
       {!somenteLeitura && (
         <PreCadastroAssociado
           aoAvisar={aoAvisar}
