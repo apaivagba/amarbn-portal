@@ -1,0 +1,27 @@
+name: publicar-parcelas-2027-valor-doacao-amarbn
+on:
+  push:
+    paths:
+      - 'amarbn-parcelas-2027-valor-doacao.zip'
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descompactar e publicar
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pacote-parcelas-2027
+          unzip -o amarbn-parcelas-2027-valor-doacao.zip -d /tmp/pacote-parcelas-2027
+          echo 'Conteudo do pacote:'
+          find /tmp/pacote-parcelas-2027 -type f | sort
+          cp -a /tmp/pacote-parcelas-2027/. .
+          rm -f amarbn-parcelas-2027-valor-doacao.zip .github/workflows/__publicar-parcelas-2027.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git status --short
+          git commit -m 'feat: parcelas 2027 valor doacao'
+          git push
