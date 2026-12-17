@@ -11,7 +11,7 @@ import {
 } from '../lib/db';
 import { requireSupabase } from '../lib/supabase';
 import { hashSenha } from '../lib/auth';
-import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf, numeroWhatsApp } from '../lib/format';
+import { brl, competenciaLabel, formatarData, formatarDataHora, mascararCpf } from '../lib/format';
 import { gerarPayloadPix, gerarTxid } from '../lib/pix';
 import { gerarCarnePdf, gerarCarteirinhaPdf, gerarReciboPdf } from '../lib/pdf';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo, PopupContribuicao } from '../components/ui';
@@ -768,7 +768,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
         vencimento {formatarData(mensalidade.vencimento)}
       </p>
       {!chave ? (
-        <Aviso tipo="info" texto="A chave Pix da associação ainda não foi configurada pela administração. Procure a diretoria ou pague diretamente na sede — depois comunique aqui com o comprovante." />
+        <Aviso tipo="info" texto="A chave Pix da associação ainda não foi configurada pela administração. Procure a diretoria ou pague diretamente na sede — depois notifique o pagamento aqui." />
       ) : (
         <>
           <p style={{ margin: '8px 0 4px' }}><b>Chave Pix:</b> <code style={{ wordBreak: 'break-all' }}>{chave}</code></p>
@@ -887,9 +887,6 @@ function PagarContribuicao({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mensalidade?.id]);
   const valorEfetivo = mensalidade ? parseValorDoacao(textoValor, mensalidade.valor) : 0;
-  const numeroWhatsFinanceiro =
-    numeroWhatsApp(config.whatsapp_financeiro) || numeroWhatsApp(config.telefone);
-  const grupoWhatsAssociacao = (config.whatsapp_grupo_associacao ?? '').trim();
 
   useEffect(() => {
     if (!mensalidade) { setPayload(''); setQr(''); return; }
@@ -989,7 +986,7 @@ function PagarContribuicao({
                     onChange={(e) => setTitularConta(e.target.value)}
                   />
                   <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
-                    Preencha se a contribuição saiu a conta de outra pessoa, para identificarmos o comprovante.
+                    Preencha se a contribuição saiu a conta de outra pessoa, para identificarmos o pagamento.
                   </p>
                   <div className="acoes">
                     <Botao
@@ -1004,7 +1001,7 @@ function PagarContribuicao({
                             competencia: mensalidade.competencia, valor: mensalidade.valor,
                             titular_conta: titularConta.trim(),
                           });
-                          setMsgConf('Titular da conta informado. A diretoria já pode identificar o comprovante.');
+                          setMsgConf('Titular da conta informado. A diretoria já pode identificar o pagamento.');
                           await aoConfirmar();
                         } catch (e) {
                           setErroConf(e instanceof Error ? e.message : 'Não foi possível informar o titular.');
@@ -1033,7 +1030,7 @@ function PagarContribuicao({
                 onChange={(e) => setTitularConta(e.target.value)}
               />
               <p style={{ fontSize: '0.85rem', color: 'var(--muted)', marginTop: -4 }}>
-                Preencha se a contribuição saiu a conta de outra pessoa, para identificarmos o comprovante.
+                Preencha se a contribuição saiu a conta de outra pessoa, para identificarmos o pagamento.
               </p>
               <div className="acoes">
                 <Botao
@@ -1075,21 +1072,7 @@ function PagarContribuicao({
               </div>
             </>
           )}
-          <Aviso tipo="info" texto={grupoWhatsAssociacao ? 'Depois de fazer a contribuição no QR Pix, toque em "Notificar contribuição" logo abaixo — sem anexar comprovante. Fica pendente de baixa até a diretoria conferir e liberar o recibo; acompanhe em 🔔 Notificações.' : 'Depois de fazer a contribuição no QR Pix, toque em "Notificar contribuição" logo abaixo — sem anexar comprovante. Fica pendente de baixa até a diretoria conferir e liberar o recibo; acompanhe em 🔔 Notificações.'} />
-          {(grupoWhatsAssociacao || numeroWhatsFinanceiro) && (
-            <div className="acoes">
-              <a
-                className="btn btn-secundario"
-                href={grupoWhatsAssociacao || `https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
-                  `Olá! Sou ${associado.nome}, matrícula ${associado.matricula}. Fiz a contribuição ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(valorEfetivo)} via Pix. Segue o comprovante para confirmação da baixa.`,
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Enviar comprovante no WhatsApp
-              </a>
-            </div>
-          )}
+          <Aviso tipo="info" texto='Depois de fazer a contribuição no QR Pix, toque em "Notificar contribuição" — basta notificar o pagamento, sem enviar comprovante. Fica pendente de baixa até a diretoria conferir e liberar o recibo; acompanhe em 🔔 Notificações.' />
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
             O recibo só é liberado após a diretoria confirmar que o valor caiu. O Pix é
             processado pelo seu banco, com o valor e a identificação da transação acima.
