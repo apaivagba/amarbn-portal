@@ -5,7 +5,7 @@ import {
   getAssociado, getOuCriarCarteirinha, getTodasConfigs, listComunicados, listDocumentos,
   listMensalidades, listPagamentos, listRecibos, saveAssociado, uploadFoto,
   contribuicoesVencidasEmAberto, situacaoEfetivaAssociado,
-  confirmarPagamentoPeloPagador, listConfirmacoesPagamento,
+  confirmarPagamentoPeloPagador, listConfirmacoesPagamento, atualizarValorDoacaoMensal,
   type Associado, type Carteirinha, type Comunicado, type ConfirmacaoPagamento, type Documento,
   type Mensalidade, type Pagamento, type Recibo,
 } from '../lib/db';
@@ -212,6 +212,11 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
               setComunicarMensalidade(m);
             }}
             aoVerTodas={() => { setModalContribuicoes(false); setAba('mensalidades'); }}
+            aoSalvarValor={async (m, valor) => {
+              await atualizarValorDoacaoMensal(m.id, valor);
+              await carregar();
+              setOk(`Valor de ${competenciaLabel(m.competencia)} atualizado para ${brl(valor)}.`);
+            }}
           />
         </Modal>
       )}
@@ -254,12 +259,19 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
             Todos os meses de contribuição. Toque em <b>Contribuição via Pix</b> no mês pendente:
             abre o QR Code Pix e, logo abaixo, o botão <b>Notificar contribuição</b>.
             Sem anexar comprovante: a diretoria confere, dá baixa e libera o recibo.
+            Quer doar um valor diferente da mensalidade? Coloque o valor no campo
+            <b> ao lado de cada mês</b> e toque em Salvar — vale só para aquele mês.
           </p>
           <TabelaMensalidades
             lista={mensalidades}
             confirmacoes={confirmacaoPorMensalidade(confirmacoes)}
             onPagar={(m) => setComunicarMensalidade(m)}
             rotuloPagar="Contribuição via Pix"
+            aoSalvarValor={async (m, valor) => {
+              await atualizarValorDoacaoMensal(m.id, valor);
+              await carregar();
+              setOk(`Valor de ${competenciaLabel(m.competencia)} atualizado para ${brl(valor)}. O Pix e o carnê já usam esse valor.`);
+            }}
           />
         </Cartao>
       )}
@@ -420,7 +432,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
 /** Janelinha rápida das contribuições (Alex, 16/12/2026): abre do
  * painel e mostra, sem trocar de aba, o que está pago, o que está
  * pendente/vencido, aguardando confirmação e o recibo quando houver. */
-function JanelaContribuicoes({ associado, mensalidades, pagamentos, recibos, confirmacoes, aoPagar, aoVerTodas }: {
+function JanelaContribuicoes({ associado, mensalidades, pagamentos, recibos, confirmacoes, aoPagar, aoVerTodas, aoSalvarValor }: {
   associado: Associado;
   mensalidades: Mensalidade[];
   pagamentos: Pagamento[];
@@ -428,6 +440,7 @@ function JanelaContribuicoes({ associado, mensalidades, pagamentos, recibos, con
   confirmacoes: Record<string, ConfirmacaoPagamento>;
   aoPagar: (m: Mensalidade) => void;
   aoVerTodas: () => void;
+  aoSalvarValor?: (m: Mensalidade, valor: number) => Promise<void>;
 }) {
   const hoje = new Date().toISOString().slice(0, 10);
   const ordenadas = [...mensalidades].sort((a, b) => b.competencia.localeCompare(a.competencia));
@@ -468,6 +481,9 @@ function JanelaContribuicoes({ associado, mensalidades, pagamentos, recibos, con
                       ? 'Você informou o Pix; a diretoria ainda vai confirmar o recebimento e liberar o recibo.'
                       : `Vencimento: ${formatarData(m.vencimento)}`}
                 </p>
+                {aoSalvarValor && m.situacao !== 'pago' && !aguardando && (
+                  <CampoValorDoacao mensalidade={m} aoSalvarValor={aoSalvarValor} />
+                )}
                 <div className="acoes" style={{ marginTop: 8 }}>
                   {m.situacao !== 'pago' && !aguardando && <Botao onClick={() => aoPagar(m)}>Pagar</Botao>}
                   {recibo && (
@@ -558,13 +574,63 @@ export function DadosAssociado({ associado }: { associado: Associado }) {
   );
 }
 
-export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado, confirmacoes, onPagar, rotuloPagar }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean; confirmacoes?: Record<string, ConfirmacaoPagamento>; onPagar?: (m: Mensalidade) => void; rotuloPagar?: string }) {
+/** Lê o valor digitado no campo de doação ("10", "10,50", "1.000,00"). */
+function parseValorDoacao(texto: string, padrao: number): number {
+  const v = Number(texto.replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : padrao;
+}
+
+/** Campo ao lado de cada contribuição mensal (Alex, 17/12/2026) para
+ * doar um valor diferente do da mensalidade naquele mês. Salva na
+ * parcela pendente; paga/aguardando fica travada. */
+export function CampoValorDoacao({ mensalidade, aoSalvarValor }: {
+  mensalidade: Mensalidade;
+  aoSalvarValor: (m: Mensalidade, valor: number) => Promise<void>;
+}) {
+  const [texto, setTexto] = useState(String(mensalidade.valor).replace('.', ','));
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  useEffect(() => { setTexto(String(mensalidade.valor).replace('.', ',')); }, [mensalidade.id, mensalidade.valor]);
+  const valor = parseValorDoacao(texto, 0);
+  const mudou = Number.isFinite(valor) && Math.abs(valor - mensalidade.valor) > 0.004;
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+      <label style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+        Doar outro valor (R$){' '}
+        <input
+          type="text"
+          inputMode="decimal"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          aria-label={`Valor da contribuição de ${competenciaLabel(mensalidade.competencia)}`}
+          style={{ width: 84, padding: '6px 8px', borderRadius: 8, border: '1px solid var(--borda)' }}
+        />
+      </label>
+      <button
+        type="button"
+        className="btn btn-secundario"
+        disabled={!mudou || salvando || !(valor > 0)}
+        onClick={async () => {
+          setSalvando(true); setErro('');
+          try { await aoSalvarValor(mensalidade, valor); }
+          catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar o valor.'); }
+          finally { setSalvando(false); }
+        }}
+      >
+        {salvando ? 'Salvando…' : 'Salvar valor'}
+      </button>
+      {erro && <span style={{ fontSize: '0.82rem', color: 'var(--perigo, #b91c1c)' }}>{erro}</span>}
+    </div>
+  );
+}
+
+export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado, confirmacoes, onPagar, rotuloPagar, aoSalvarValor }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean; confirmacoes?: Record<string, ConfirmacaoPagamento>; onPagar?: (m: Mensalidade) => void; rotuloPagar?: string; aoSalvarValor?: (m: Mensalidade, valor: number) => Promise<void> }) {
   if (lista.length === 0) return <p>Nenhuma contribuição gerada ainda.</p>;
   return (
     <div className="tabela-wrap">
       <table className="tabela">
         <thead>
-          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th><th>Situação</th>{(onExcluir || onEditar || onPagar) && <th></th>}</tr>
+          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th>{aoSalvarValor && <th>Doar outro valor</th>}<th>Situação</th>{(onExcluir || onEditar || onPagar) && <th></th>}</tr>
         </thead>
         <tbody>
           {lista.map((m) => (
@@ -573,6 +639,13 @@ export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociad
               <td>{competenciaLabel(m.competencia)}</td>
               <td>{formatarData(m.vencimento)}</td>
               <td>{brl(m.valor)}</td>
+              {aoSalvarValor && (
+                <td>
+                  {m.situacao !== 'pago' && confirmacoes?.[m.id]?.status !== 'aguardando'
+                    ? <CampoValorDoacao mensalidade={m} aoSalvarValor={aoSalvarValor} />
+                    : <span style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>—</span>}
+                </td>
+              )}
               <td>
                 <span className={`etiqueta etiqueta-${m.situacao}`}>{m.situacao}</span>
                 {confirmacoes && (
@@ -671,23 +744,25 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
   const [msg, setMsg] = useState('');
   const [erroLocal, setErroLocal] = useState('');
   const [titularConta, setTitularConta] = useState('');
+  const [textoValor, setTextoValor] = useState(String(mensalidade.valor).replace('.', ','));
+  const valorEfetivo = parseValorDoacao(textoValor, mensalidade.valor);
   const chave = config.pix_chave ?? '';
   const payload = chave ? gerarPayloadPix({
     chave,
     beneficiario: config.pix_beneficiario || 'AMARBN',
     cidade: config.pix_cidade || 'Guarabira',
-    valor: mensalidade.valor,
+    valor: valorEfetivo,
     txid: gerarTxid(associado.matricula, mensalidade.competencia),
   }) : '';
   useEffect(() => {
     if (payload) QRCode.toDataURL(payload, { width: 260, margin: 1 }).then(setQr).catch(() => setQr(''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mensalidade.id]);
+  }, [payload]);
 
   return (
     <div>
       <p style={{ marginTop: 0 }}>
-        <b>{competenciaLabel(mensalidade.competencia)}</b> — {brl(mensalidade.valor)} •
+        <b>{competenciaLabel(mensalidade.competencia)}</b> — {brl(valorEfetivo)} •
         vencimento {formatarData(mensalidade.vencimento)}
       </p>
       {!chave ? (
@@ -722,6 +797,16 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
       )}
       {!aguardando && (
         <Campo
+          rotulo="Valor que você vai doar neste mês (R$) — pode ser diferente da mensalidade"
+          type="text"
+          inputMode="decimal"
+          value={textoValor}
+          onChange={(e) => setTextoValor(e.target.value)}
+          placeholder="Ex.: 5,00 ou 10,00"
+        />
+      )}
+      {!aguardando && (
+        <Campo
           rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
           value={titularConta}
           onChange={(e) => setTitularConta(e.target.value)}
@@ -735,13 +820,16 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
           style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
           disabled={enviando}
           onClick={async () => {
-            if (!window.confirm(`Você já fez o Pix de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? Vai ficar pendente de baixa até a diretoria conferir.`)) return;
+            if (!window.confirm(`Você já fez o Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? Vai ficar pendente de baixa até a diretoria conferir.`)) return;
             setEnviando(true); setErroLocal(''); setMsg('');
             try {
+              if (Math.abs(valorEfetivo - mensalidade.valor) > 0.004) {
+                await atualizarValorDoacaoMensal(mensalidade.id, valorEfetivo);
+              }
               const { jaExistia } = await confirmarPagamentoPeloPagador('amarbn', {
                 mensalidade_id: mensalidade.id, pessoa_id: associado.id,
                 nome: associado.nome, identificacao: associado.matricula,
-                competencia: mensalidade.competencia, valor: mensalidade.valor,
+                competencia: mensalidade.competencia, valor: valorEfetivo,
                 telefone: associado.whatsapp || associado.telefone || undefined,
                 titular_conta: titularConta.trim() || undefined,
               });
@@ -789,8 +877,14 @@ function PagarContribuicao({
   const [msgConf, setMsgConf] = useState('');
   const [erroConf, setErroConf] = useState('');
   const [titularConta, setTitularConta] = useState('');
+  const [textoValor, setTextoValor] = useState('');
 
   const mensalidade = pendentes.find((m) => m.id === selecionada) ?? pendentes[0];
+  useEffect(() => {
+    if (mensalidade) setTextoValor(String(mensalidade.valor).replace('.', ','));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mensalidade?.id]);
+  const valorEfetivo = mensalidade ? parseValorDoacao(textoValor, mensalidade.valor) : 0;
   const numeroWhatsFinanceiro =
     numeroWhatsApp(config.whatsapp_financeiro) || numeroWhatsApp(config.telefone);
   const grupoWhatsAssociacao = (config.whatsapp_grupo_associacao ?? '').trim();
@@ -810,7 +904,7 @@ function PagarContribuicao({
     setPayload(p);
     QRCode.toDataURL(p, { width: 300, margin: 1 }).then(setQr).catch(() => setQr(''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mensalidade?.id, config.pix_chave]);
+  }, [mensalidade?.id, config.pix_chave, valorEfetivo]);
 
   if (pendentes.length === 0) {
     return (
@@ -845,7 +939,17 @@ function PagarContribuicao({
         <>
           <p><b>Associado:</b> {associado.nome} — matrícula {associado.matricula}</p>
           <p><b>Referência:</b> {competenciaLabel(mensalidade.competencia)}</p>
-          <p><b>Valor da contribuição:</b> {brl(mensalidade.valor)}</p>
+          <p><b>Valor da contribuição:</b> {brl(valorEfetivo)}</p>
+          {confirmacoes[mensalidade.id]?.status !== 'aguardando' && (
+            <Campo
+              rotulo="Valor que você vai doar neste mês (R$) — pode ser diferente da mensalidade"
+              type="text"
+              inputMode="decimal"
+              value={textoValor}
+              onChange={(e) => setTextoValor(e.target.value)}
+              placeholder="Ex.: 5,00 ou 10,00"
+            />
+          )}
           <p><b>Vencimento:</b> {formatarData(mensalidade.vencimento)}</p>
           <p><b>Beneficiário:</b> {config.pix_beneficiario}</p>
           <p><b>Chave Pix:</b> <code style={{ wordBreak: 'break-all' }}>{config.pix_chave}</code></p>
@@ -935,18 +1039,21 @@ function PagarContribuicao({
                   style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
-                    if (!window.confirm(`Você já fez o Pix de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
+                    if (!window.confirm(`Você já fez o Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
                     setConfirmando(true);
                     setErroConf('');
                     setMsgConf('');
                     try {
+                      if (Math.abs(valorEfetivo - mensalidade.valor) > 0.004) {
+                        await atualizarValorDoacaoMensal(mensalidade.id, valorEfetivo);
+                      }
                       const { jaExistia } = await confirmarPagamentoPeloPagador('amarbn', {
                         mensalidade_id: mensalidade.id,
                         pessoa_id: associado.id,
                         nome: associado.nome,
                         identificacao: associado.matricula,
                         competencia: mensalidade.competencia,
-                        valor: mensalidade.valor,
+                        valor: valorEfetivo,
                         titular_conta: titularConta.trim() || undefined,
                         telefone: associado.whatsapp || associado.telefone || undefined,
                       });
@@ -972,7 +1079,7 @@ function PagarContribuicao({
               <a
                 className="btn btn-secundario"
                 href={grupoWhatsAssociacao || `https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
-                  `Olá! Sou ${associado.nome}, matrícula ${associado.matricula}. Fiz a contribuição ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação da baixa.`,
+                  `Olá! Sou ${associado.nome}, matrícula ${associado.matricula}. Fiz a contribuição ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(valorEfetivo)} via Pix. Segue o comprovante para confirmação da baixa.`,
                 )}`}
                 target="_blank"
                 rel="noreferrer"

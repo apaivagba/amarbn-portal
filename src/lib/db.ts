@@ -2090,10 +2090,15 @@ export async function gerarMensalidadesDoCadastro(associadoId: string, valorMens
   const ano = hoje.getFullYear();
   const mesCadastro = hoje.getMonth() + 1;
   const linhas = [];
-  for (let mes = mesCadastro; mes <= 12; mes++) {
-    const competencia = `${ano}-${String(mes).padStart(2, '0')}`;
-    const ultimoDia = new Date(ano, mes, 0).getDate();
-    const dia = mes === mesCadastro ? ultimoDia : Math.min(Math.max(diaVencimento || 10, 1), 28);
+  // Alex (17/12/2026): quem se cadastra antes de 2027 já recebe também
+  // as 12 parcelas de 2027 (ano inteiro), sem duplicar as existentes.
+  const meses: { ano: number; mes: number }[] = [];
+  for (let mes = mesCadastro; mes <= 12; mes++) meses.push({ ano, mes });
+  if (ano < 2027) for (let mes = 1; mes <= 12; mes++) meses.push({ ano: 2027, mes });
+  for (const { ano: anoParcela, mes } of meses) {
+    const competencia = `${anoParcela}-${String(mes).padStart(2, '0')}`;
+    const ultimoDia = new Date(anoParcela, mes, 0).getDate();
+    const dia = anoParcela === ano && mes === mesCadastro ? ultimoDia : Math.min(Math.max(diaVencimento || 10, 1), 28);
     linhas.push({
       associado_id: associadoId,
       competencia,
@@ -2163,6 +2168,68 @@ export async function gerarMensalidadesPeriodo(
 /** Altera valor e/ou vencimento de uma mensalidade. Só é possível editar
  * mensalidades pendentes ou atrasadas; as pagas ficam travadas (para corrigir
  * uma paga, exclua o pagamento primeiro). */
+/** Ano inteiro para TODOS os cadastrados (Alex, 17/12/2026): gera as
+ * 12 parcelas (jan–dez) do ano informado para cada associado cadastrado,
+ * com o valor predefinido (padrão R$ 5,00) e vencimento no dia do
+ * cadastro (padrão dia 10). Sem duplicar: competência já existente —
+ * paga, pendente ou com valor de doação alterado — é mantida como está. */
+export async function gerarParcelasAnoInteiro(
+  ano: number,
+  valorPredefinido?: number,
+): Promise<{ associados: number; esperadas: number; criadas: number; jaExistiam: number; total: number }> {
+  const sb = requireSupabase();
+  const config = await getTodasConfigs();
+  const valor = valorPredefinido && valorPredefinido > 0
+    ? valorPredefinido
+    : Number(config.valor_mensalidade || 5);
+  const competencias = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+  const { data: cadastrados, error } = await sb
+    .from('associados')
+    .select('id, dia_vencimento');
+  if (error) throw error;
+  const lista = (cadastrados ?? []) as { id: string; dia_vencimento: number }[];
+  const contar = async (): Promise<number> => {
+    const { count } = await sb
+      .from('mensalidades')
+      .select('id', { count: 'exact', head: true })
+      .in('competencia', competencias);
+    return count ?? 0;
+  };
+  const antes = await contar();
+  const linhas = lista.flatMap((a) => competencias.map((competencia) => ({
+    associado_id: a.id,
+    competencia,
+    vencimento: `${competencia}-${String(Math.min(Math.max(a.dia_vencimento || Number(config.dia_vencimento || 10), 1), 28)).padStart(2, '0')}`,
+    valor,
+    situacao: 'pendente',
+  })));
+  if (linhas.length > 0) {
+    const { error: erroInsert } = await sb
+      .from('mensalidades')
+      .upsert(linhas, { onConflict: 'associado_id,competencia', ignoreDuplicates: true });
+    if (erroInsert) throw erroInsert;
+  }
+  const total = await contar();
+  return {
+    associados: lista.length,
+    esperadas: linhas.length,
+    criadas: Math.max(0, total - antes),
+    jaExistiam: antes,
+    total,
+  };
+}
+
+/** Valor de doação diferente da mensalidade (Alex, 17/12/2026): o
+ * associado (ou a diretoria) coloca outro valor ao lado da contribuição
+ * do mês; vale para aquela parcela pendente — Pix, carnê, histórico e
+ * meta passam a usar o novo valor. Parcela paga fica travada. */
+export async function atualizarValorDoacaoMensal(mensalidadeId: string, valor: number): Promise<void> {
+  if (!Number.isFinite(valor) || valor <= 0) {
+    throw new Error('Informe um valor de doação maior que zero.');
+  }
+  await updateMensalidade(mensalidadeId, { valor: Math.round(valor * 100) / 100 });
+}
+
 export async function updateMensalidade(
   id: string,
   dados: { valor?: number; vencimento?: string },
@@ -2229,8 +2296,11 @@ export async function registrarPagamento(
     throw new Error('Esta contribuição já está baixada.');
   }
   const { data: pagamentoExistente } = await sb
-    .from('pagamentos').select('id').eq('mensalidade_id', mensalidade.id).maybeSingle();
-  if (pagamentoExistente) throw new Error('Já existe baixa registrada para esta contribuição.');
+    .from('pagamentos').select('id, valor, forma, data_pagamento').eq('mensalidade_id', mensalidade.id).maybeSingle();
+  if (pagamentoExistente) {
+    const pe = pagamentoExistente as { valor: number; forma: string; data_pagamento: string };
+    throw new Error(`⚠️ ${competenciaLabel(mensalidade.competencia)} já está PAGO${mensalidade.associado?.nome ? ` para ${mensalidade.associado.nome}` : ''} (${brl(pe.valor)} via ${pe.forma} em ${pe.data_pagamento.slice(0, 10).split('-').reverse().join('/')}). Baixa NÃO duplicada — para corrigir, exclua/edite o pagamento anterior.`);
+  }
   if (txid && txid.trim()) {
     const { data: txidExistente } = await sb
       .from('pagamentos').select('id').eq('txid', txid.trim()).maybeSingle();
@@ -2333,16 +2403,29 @@ export async function baixarContribuicaoManual(dados: {
   if (!/^\d{4}-\d{2}$/.test(dados.competencia) && !avulsa) throw new Error('Informe o mês da contribuição.');
   if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
   if (!dados.dataPagamento) throw new Error('Informe a data da contribuição.');
-  const { data: existente } = await sb
+  const { data: existentes, error: erroExistentes } = await sb
     .from('mensalidades')
     .select('*')
     .eq('associado_id', dados.associado.id)
-    .eq('competencia', dados.competencia)
-    .maybeSingle();
-  if (avulsa && !existente) throw new Error('Contribuição avulsa não encontrada para este associado.');
-  let mensalidade = existente as Mensalidade | null;
+    .eq('competencia', dados.competencia);
+  if (erroExistentes) throw erroExistentes;
+  const linhas = (existentes as Mensalidade[] | null) ?? [];
+  if (avulsa && linhas.length === 0) throw new Error('Contribuição avulsa não encontrada para este associado.');
+  if (linhas.length > 1) {
+    throw new Error(`⚠️ Há ${linhas.length} parcelas de ${competenciaLabel(dados.competencia)} para ${dados.associado.nome} (cadastro duplicado). Baixa bloqueada para não duplicar pagamento — a diretoria precisa excluir a parcela repetida antes.`);
+  }
+  let mensalidade = linhas[0] ?? null;
   if (mensalidade?.situacao === 'pago') {
-    throw new Error(`${competenciaLabel(dados.competencia)} já está baixado para ${dados.associado.nome}. Para corrigir, exclua a baixa anterior primeiro.`);
+    throw new Error(`⚠️ ${competenciaLabel(dados.competencia)} já está PAGO para ${dados.associado.nome} (${brl(mensalidade.valor)}). Baixa NÃO duplicada — para corrigir, exclua/edite o pagamento anterior.`);
+  }
+  if (mensalidade) {
+    const { data: pagExistente } = await sb
+      .from('pagamentos').select('id, valor, forma, data_pagamento')
+      .eq('mensalidade_id', mensalidade.id).maybeSingle();
+    if (pagExistente) {
+      const pe = pagExistente as { valor: number; forma: string; data_pagamento: string };
+      throw new Error(`⚠️ ${competenciaLabel(dados.competencia)} já tem pagamento registrado para ${dados.associado.nome} (${brl(pe.valor)} via ${pe.forma} em ${pe.data_pagamento.slice(0, 10).split('-').reverse().join('/')}), mesmo com a parcela não marcada como paga. Baixa NÃO duplicada.`);
+    }
   }
   if (!mensalidade) {
     const dia = Math.min(Math.max(dados.associado.dia_vencimento || 10, 1), 28);
@@ -2456,16 +2539,23 @@ export async function adicionarContribuicaoAvulsa(dados: {
     .from('mensalidades')
     .select('*')
     .eq('associado_id', dados.associado.id)
-    .eq('competencia', competencia);
-  const iguais = ((existentes as Mensalidade[] | null) ?? []).filter(
+    .like('competencia', `${competencia}%`);
+  const daMesmaAvulsa = ((existentes as Mensalidade[] | null) ?? []).filter(
+    (m) => m.competencia === competencia
+      || new RegExp(`^${competencia.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-[a-z0-9]{6,}$`).test(m.competencia),
+  );
+  const iguais = daMesmaAvulsa.filter(
     (m) => Number(m.valor).toFixed(2) === Number(dados.valor).toFixed(2)
       && String(m.vencimento).slice(0, 10) === dados.vencimento,
   );
+  if (iguais.some((m) => m.situacao === 'pago')) {
+    throw new Error(`⚠️ Esta contribuição avulsa ("${descricao}", ${brl(dados.valor)}, vencimento ${dados.vencimento.split('-').reverse().join('/')}) já está PAGA para ${dados.associado.nome}. Lançamento NÃO duplicado — se for uma nova contribuição de verdade, use uma descrição diferente.`);
+  }
   if (iguais.some((m) => m.situacao !== 'pago')) {
     throw new Error('Já existe esta contribuição avulsa em aberto para o associado. Não duplique — dê baixa na parcela existente.');
   }
   // Mesma descrição em outro valor/vencimento, ou já baixada: sufixo novo.
-  const competenciaFinal = iguais.length > 0 || ((existentes as Mensalidade[] | null) ?? []).length > 0
+  const competenciaFinal = daMesmaAvulsa.length > 0
     ? `${competencia}-${Date.now().toString(36)}`
     : competencia;
   const { data, error } = await sb
@@ -3575,8 +3665,11 @@ export async function registrarPagamentoRadio(
     throw new Error('Esta contribuição já está baixada.');
   }
   const { data: pagamentoExistente } = await sb
-    .from('radio_pagamentos').select('id').eq('mensalidade_id', mensalidade.id).maybeSingle();
-  if (pagamentoExistente) throw new Error('Já existe baixa registrada para esta contribuição.');
+    .from('radio_pagamentos').select('id, valor, forma, data_pagamento').eq('mensalidade_id', mensalidade.id).maybeSingle();
+  if (pagamentoExistente) {
+    const pe = pagamentoExistente as { valor: number; forma: string; data_pagamento: string };
+    throw new Error(`⚠️ ${competenciaLabel(mensalidade.competencia)} já está PAGO${mensalidade.colaborador?.nome ? ` para ${mensalidade.colaborador.nome}` : ''} (${brl(pe.valor)} via ${pe.forma} em ${pe.data_pagamento.slice(0, 10).split('-').reverse().join('/')}). Baixa NÃO duplicada.`);
+  }
   const agora = dataPagamento ? new Date(`${dataPagamento}T12:00:00`).toISOString() : new Date().toISOString();
   const { data: pagamento, error } = await sb
     .from('radio_pagamentos')
@@ -3649,15 +3742,19 @@ export async function baixarDoacaoManualRadio(dados: {
   if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da contribuição.');
   if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
   if (!dados.dataPagamento) throw new Error('Informe a data da contribuição.');
-  const { data: existente } = await sb
+  const { data: existentes, error: erroExistentes } = await sb
     .from('radio_mensalidades')
     .select('*')
     .eq('colaborador_id', dados.colaborador.id)
-    .eq('competencia', dados.competencia)
-    .maybeSingle();
-  let mensalidade = existente as RadioMensalidade | null;
+    .eq('competencia', dados.competencia);
+  if (erroExistentes) throw erroExistentes;
+  const linhas = (existentes as RadioMensalidade[] | null) ?? [];
+  if (linhas.length > 1) {
+    throw new Error(`⚠️ Há ${linhas.length} parcelas de ${competenciaLabel(dados.competencia)} para ${dados.colaborador.nome} (cadastro duplicado). Baixa bloqueada para não duplicar pagamento.`);
+  }
+  let mensalidade = linhas[0] ?? null;
   if (mensalidade?.situacao === 'pago') {
-    throw new Error(`${competenciaLabel(dados.competencia)} já está baixado para ${dados.colaborador.nome}. Para corrigir, exclua a baixa anterior primeiro.`);
+    throw new Error(`⚠️ ${competenciaLabel(dados.competencia)} já está PAGO para ${dados.colaborador.nome} (${brl(mensalidade.valor)}). Baixa NÃO duplicada — para corrigir, exclua/edite o pagamento anterior.`);
   }
   if (!mensalidade) {
     const dia = Math.min(Math.max(dados.colaborador.dia_vencimento || 10, 1), 28);
