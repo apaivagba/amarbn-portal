@@ -1,0 +1,55 @@
+name: publicar-visitas-amarbn
+on:
+  push:
+    paths: ["amarbn-tracking-visitas.zip"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair zip sobre a raiz
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="amarbn-tracking-visitas.zip"
+          test -f "$ZIP"
+          unzip -l "$ZIP"
+          rm -rf /tmp/pacote-visitas
+          mkdir -p /tmp/pacote-visitas
+          unzip -o "$ZIP" -d /tmp/pacote-visitas
+          rm -rf /tmp/pacote-visitas/__MACOSX
+          SRC="/tmp/pacote-visitas"
+          COUNT=$(find "$SRC" -mindepth 1 -maxdepth 1 | wc -l)
+          if [ "$COUNT" -eq 1 ]; then
+            ONLY=$(find "$SRC" -mindepth 1 -maxdepth 1)
+            NAME=$(basename "$ONLY")
+            case "$NAME" in
+              src|api|public|supabase|docs|scripts|.github) ;;
+              *) if [ -d "$ONLY" ] && { [ -e "$ONLY/package.json" ] || [ -e "$ONLY/src" ] || [ -e "$ONLY/index.html" ] || [ -e "$ONLY/api" ] || [ -e "$ONLY/public" ]; }; then SRC="$ONLY"; fi ;;
+            esac
+          fi
+          echo "Origem da extracao: $SRC"
+          find "$SRC" -mindepth 1 -maxdepth 2 -print | sort
+          rm -rf "$SRC/.git" "$SRC/node_modules" "$SRC/dist" "$SRC/__MACOSX"
+          cp -a "$SRC"/. .
+          rm -f "$ZIP" .github/workflows/__publicar-visitas.yml
+          git status --short
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Commit e push na main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "Nenhuma alteracao."; exit 1; fi
+          git commit -m "feat: rastreamento de visitas"
+          git push origin HEAD:main
