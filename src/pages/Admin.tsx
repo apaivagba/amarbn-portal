@@ -148,7 +148,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
         <Aviso tipo="erro" texto="Você não tem acesso a esta área. Fale com a administração para liberar o acesso." />
       ) : (
         <>
-          {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
+          {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'dashboard' && <DashboardContribuicoesAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'historico' && <HistoricoContribuicoesAdmin aoErro={(t) => setErro(t)} />}
           {aba === 'minha-area' && <MinhaAreaDiretor sessao={sessao} />}
@@ -189,7 +189,11 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
 
 /* ------------------------------- Painel ------------------------------ */
 
-function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: string | null }) {
+function Painel({ irPara, nivel, somenteLeitura, usuarioId, aoAvisar, aoErro }: {
+  irPara: (aba: AbaAdmin) => void; nivel: string | null;
+  somenteLeitura: boolean; usuarioId: string | null;
+  aoAvisar: (t: string) => void; aoErro: (t: string) => void;
+}) {
   const veFinanceiro = podeVerFinanceiro(nivel);
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
@@ -266,6 +270,20 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
   return (
     <div className="grade">
       {erro && <Aviso tipo="erro" texto={erro} />}
+      {/* Dashboard de contribuições na tela inicial da diretoria, bem
+          visível no topo do Painel (Alex, 17/12/2026). Versão resumida
+          com meta, quem bateu e quem não bateu; o completo (filtros,
+          relatórios, editar meta) fica na aba Dashboard contribuições. */}
+      {veFinanceiro && (
+        <DashboardContribuicoesAdmin
+          compacto
+          somenteLeitura={somenteLeitura}
+          usuarioId={usuarioId}
+          aoAvisar={aoAvisar}
+          aoErro={aoErro}
+          aoAbrirCompleto={() => irPara('dashboard')}
+        />
+      )}
       <div className="grade grade-4">
         <div className="cartao indicador"><div className="valor">{ind.total}</div><div className="rotulo">Associados</div></div>
         <div className="cartao indicador destaque"><div className="valor">{ind.ativos}</div><div className="rotulo">Ativos</div></div>
