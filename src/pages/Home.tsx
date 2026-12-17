@@ -165,7 +165,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </button>
         <div className="acesso-secundarios">
           <button type="button" className="btn btn-secundario" onClick={() => irPara('login-admin')}>
-            🏛️ Acesso da Diretoria
+            🏛️ Diretoria — um só login (AMARBN + Rádio)
           </button>
           <button type="button" className="btn btn-fantasma-escuro" onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/reporter`, '_blank', 'noopener')}>
             ✍️ Área do Repórter

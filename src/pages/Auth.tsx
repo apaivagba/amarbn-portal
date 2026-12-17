@@ -95,9 +95,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 }
               >
                 <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-                  Um só login da diretoria: ao entrar, você escolhe <b>AMARBN</b> ou
-                  <b> Rádio Nordeste FM</b> e troca pelas abas, sem sair. Seu cadastro
-                  pessoal de associado/colaborador fica dentro, sem novo login.
+                  Um só botão, um só login da diretoria: logando, você já está dentro
+                  dos dois lados e escolhe lá dentro <b>AMARBN</b> ou
+                  <b> Rádio Nordeste FM</b>. Seu cadastro pessoal fica dentro de cada
+                  lado — quem ainda não tem, cria lá dentro mesmo, sem deslogar.
                 </p>
                 <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
                 <Campo name="senha" type="password" required rotulo="Senha" />

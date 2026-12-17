@@ -229,6 +229,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
   }
 
+  /** Cadastro pessoal criado/ativado lá dentro (Alex, 17/12/2026): quem
+   * está logado na diretoria e ainda não tinha cadastro de associado
+   * ou colaborador cria dentro do próprio login — a sessão da
+   * diretoria é mantida e o cadastro pessoal entra nela, sem deslogar
+   * nem trocar de login. Fora da diretoria, vale a sessão nova. */
+  function guardarCadastroPessoal(nova: Sessao) {
+    if (sessao?.papel === 'admin') {
+      guardar({
+        ...sessao,
+        associadoId: nova.associadoId ?? sessao.associadoId ?? null,
+        matricula: nova.matricula ?? sessao.matricula ?? null,
+        colaboradorId: nova.colaboradorId ?? sessao.colaboradorId ?? null,
+        codigo: nova.codigo ?? sessao.codigo ?? null,
+      });
+    } else {
+      guardar(nova);
+    }
+  }
+
   async function entrarAdmin(emailOuCpf: string, senha: string, origem?: 'amarbn' | 'radio') {
     const valor = emailOuCpf.trim();
     let usuario = ehEmail(valor) ? await buscarUsuario(normalizarEmail(valor), 'admin') : null;
@@ -582,7 +601,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           chave_unica: `pre-cadastro-ativado-${existente.id}`,
         });
       } catch { /* notificação nunca trava a ativação */ }
-      guardar({
+      guardarCadastroPessoal({
         usuarioId: (criado as { id: string }).id,
         nome: existente.nome,
         login: existente.matricula,
@@ -624,7 +643,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select()
       .single();
     if (error) throw error;
-    guardar({
+    guardarCadastroPessoal({
       usuarioId: (criado as { id: string }).id,
       nome: associado.nome,
       login: associado.matricula,
@@ -819,7 +838,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select()
       .single();
     if (error) throw error;
-    guardar({
+    guardarCadastroPessoal({
       usuarioId: (criado as { id: string }).id,
       nome: colaborador.nome,
       login: colaborador.codigo,
@@ -953,7 +972,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select()
       .single();
     if (error) throw error;
-    guardar({
+    guardarCadastroPessoal({
       usuarioId: (criado as { id: string }).id,
       nome: colaborador.nome,
       login: colaborador.codigo,

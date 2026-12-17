@@ -345,13 +345,17 @@ export default function App() {
   );
 }
 
-type AreaId = 'diretoria-amarbn' | 'diretoria-radio' | 'associado' | 'colaborador';
+type AreaId = 'associado' | 'colaborador';
+type LadoDiretoria = 'amarbn' | 'radio';
 
-/** Área logada única (Alex, 17/12/2026): um só login e abas conforme o
- * cadastro da pessoa — associado vê AMARBN, colaborador vê a Rádio,
- * quem tem os dois alterna nas abas. A diretoria também entra uma vez
- * só e escolhe AMARBN ou Nordeste FM (respeitando o nível liberado),
- * com o cadastro pessoal dela dentro, sem deslogar. */
+/** Área logada única (Alex, 17/12/2026): um só login.
+ * - Pessoa comum: associado vê AMARBN, colaborador vê a Rádio, quem
+ *   tem os dois alterna nas abas.
+ * - Diretoria: UM ÚNICO botão "Diretoria" (nada de quatro botões).
+ *   Logando, já está dentro dos dois lados que tem acesso e escolhe
+ *   AMARBN ou Rádio Nordeste FM lá dentro. O cadastro pessoal fica
+ *   dentro de cada lado: quem já tem, abre direto; quem não tem,
+ *   cria/entra lá dentro mesmo, sem deslogar da diretoria. */
 function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinanceiro, aoMudarIdentidadeFinanceiro, avisoRadio, erroRadio, aoAvisarRadio, aoErroRadio }: {
   sessao: Sessao;
   chaveArea: number;
@@ -365,68 +369,128 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
   aoErroRadio: (t: string) => void;
 }) {
   const ehDiretoria = sessao.papel === 'admin';
-  const areas: { id: AreaId; rotulo: string; descricao: string; logo: string }[] = [];
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) areas.push({ id: 'diretoria-amarbn', rotulo: '🏛️ Diretoria AMARBN', descricao: 'Associados AMARBN, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg' });
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) areas.push({ id: 'diretoria-radio', rotulo: '📻 Diretoria Nordeste FM', descricao: 'Programas, Colaboradores Rádio Nordeste e financeiro da rádio', logo: '/logo-nordeste-grande.png' });
-  if (sessao.associadoId) areas.push({ id: 'associado', rotulo: ehDiretoria ? '💚 Meu cadastro — Associado AMARBN' : '💚 Associado AMARBN', descricao: 'Minhas contribuições, recibos, carnê e carteirinha', logo: '/logo-amarbn.jpg' });
-  if (sessao.colaboradorId) areas.push({ id: 'colaborador', rotulo: ehDiretoria ? '🎙️ Meu cadastro — Colaborador Rádio Nordeste' : '📻 Colaborador Rádio Nordeste', descricao: 'Meu programa, contribuição, crachá e documentos', logo: '/logo-nordeste-grande.png' });
+  const lados: { id: LadoDiretoria; rotulo: string; descricao: string; logo: string; cadastro: string }[] = [];
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) lados.push({ id: 'amarbn', rotulo: '🏛️ AMARBN', descricao: 'Associados AMARBN, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg', cadastro: sessao.associadoId ? '💚 Seu cadastro de Associado AMARBN já está dentro.' : '💚 Ainda sem cadastro de Associado: você cria lá dentro, sem deslogar.' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) lados.push({ id: 'radio', rotulo: '📻 Rádio Nordeste FM', descricao: 'Programas, Colaboradores Rádio Nordeste e financeiro da rádio', logo: '/logo-nordeste-grande.png', cadastro: sessao.colaboradorId ? '🎙️ Seu cadastro de Colaborador Rádio Nordeste já está dentro.' : '🎙️ Ainda sem cadastro de Colaborador: você cria lá dentro, sem deslogar.' });
 
-  const padrao: AreaId | null = ehDiretoria
-    ? (sessao.origem === 'radio' && areas.some((a) => a.id === 'diretoria-radio') ? 'diretoria-radio'
-      : sessao.origem === 'amarbn' && areas.some((a) => a.id === 'diretoria-amarbn') ? 'diretoria-amarbn'
-      : areas.filter((a) => a.id.startsWith('diretoria')).length === 1 ? areas.find((a) => a.id.startsWith('diretoria'))!.id
-      : null) // diretoria dos dois lados: escolhe ao entrar
-    : (areas[0]?.id ?? null);
-  const [area, setArea] = useState<AreaId | null>(padrao);
-  const areaAtual = area && areas.some((a) => a.id === area) ? area : padrao;
-  const identidade = identidadeFinanceiro ?? (areaAtual?.includes('radio') || areaAtual === 'colaborador' ? 'radio' : 'amarbn');
+  const areasPessoais: { id: AreaId; rotulo: string }[] = [];
+  if (sessao.associadoId) areasPessoais.push({ id: 'associado', rotulo: '💚 Associado AMARBN' });
+  if (sessao.colaboradorId) areasPessoais.push({ id: 'colaborador', rotulo: '📻 Colaborador Rádio Nordeste' });
+
+  const ladoPadrao: LadoDiretoria | null = !ehDiretoria ? null
+    : sessao.origem && lados.some((l) => l.id === sessao.origem) ? sessao.origem
+    : lados.length === 1 ? lados[0].id
+    : null; // diretoria dos dois lados: escolhe lá dentro
+  const [lado, setLado] = useState<LadoDiretoria | null>(ladoPadrao);
+  const [visao, setVisao] = useState<'diretoria' | 'pessoal' | 'cadastro'>('diretoria');
+  const [areaPessoal, setAreaPessoal] = useState<AreaId | null>(areasPessoais[0]?.id ?? null);
+  const [telaCadastro, setTelaCadastro] = useState<TelaPublica>('criar-cadastro');
+  const ladoAtual = lado && lados.some((l) => l.id === lado) ? lado : ladoPadrao;
+  const areaPessoalAtual = areaPessoal && areasPessoais.some((a) => a.id === areaPessoal) ? areaPessoal : areasPessoais[0]?.id ?? null;
+  const identidade = identidadeFinanceiro ?? ((ehDiretoria ? ladoAtual === 'radio' : areaPessoalAtual === 'colaborador') ? 'radio' : 'amarbn');
+  const temCadastroDoLado = ladoAtual === 'amarbn' ? Boolean(sessao.associadoId) : Boolean(sessao.colaboradorId);
+
+  function abrirLado(novoLado: LadoDiretoria) {
+    setLado(novoLado);
+    setVisao('diretoria');
+    aoMudarIdentidadeFinanceiro(null);
+    window.scrollTo({ top: 0 });
+  }
 
   return (
     <div>
       <Cabecalho interno identidade={identidade} nome={sessao.nome} aoSair={aoSair} aoClicarLogo={aoClicarLogo} />
-      {areas.length > 1 && areaAtual && (
+      {ehDiretoria ? (
+        <nav className="abas-areas" aria-label="Diretoria">
+          <button type="button" className="ativa botao-diretoria-unico" onClick={() => { setLado(null); setVisao('diretoria'); aoMudarIdentidadeFinanceiro(null); window.scrollTo({ top: 0 }); }}>
+            🏛️ Diretoria{ladoAtual ? ` — ${ladoAtual === 'amarbn' ? 'AMARBN' : 'Rádio Nordeste FM'} (trocar de lado)` : ''}
+          </button>
+        </nav>
+      ) : areasPessoais.length > 1 && (
         <nav className="abas-areas" aria-label="Suas áreas">
-          {areas.map((a) => (
-            <button key={a.id} type="button" className={a.id === areaAtual ? 'ativa' : ''} onClick={() => { setArea(a.id); aoMudarIdentidadeFinanceiro(null); window.scrollTo({ top: 0 }); }}>
+          {areasPessoais.map((a) => (
+            <button key={a.id} type="button" className={a.id === areaPessoalAtual ? 'ativa' : ''} onClick={() => { setAreaPessoal(a.id); aoMudarIdentidadeFinanceiro(null); window.scrollTo({ top: 0 }); }}>
               {a.rotulo}
             </button>
           ))}
         </nav>
       )}
-      {!areaAtual ? (
+      {ehDiretoria && !ladoAtual ? (
         <main className="pagina">
           <section className="escolha-areas">
-            <h2>Olá, {sessao.nome.split(' ')[0]}! Para onde você quer ir?</h2>
-            <p>Um só login: escolha a área. Depois você troca pelas abas, sem sair.</p>
+            <h2>Olá, {sessao.nome.split(' ')[0]}! Você já está dentro da diretoria.</h2>
+            <p>Um só login, acesso aos dois lados. Escolha para onde quer entrar — seu cadastro pessoal fica dentro de cada lado.</p>
             <div className="escolha-grade">
-              {areas.map((a) => (
-                <button key={a.id} type="button" className="escolha-cartao" onClick={() => setArea(a.id)}>
-                  <img src={a.logo} alt="" />
-                  <strong>{a.rotulo}</strong>
-                  <span>{a.descricao}</span>
+              {lados.map((l) => (
+                <button key={l.id} type="button" className="escolha-cartao" onClick={() => abrirLado(l.id)}>
+                  <img src={l.logo} alt="" />
+                  <strong>{l.rotulo}</strong>
+                  <span>{l.descricao}</span>
+                  <span className="escolha-status">{l.cadastro}</span>
                 </button>
               ))}
             </div>
           </section>
         </main>
-      ) : areaAtual === 'diretoria-amarbn' ? (
-        <Admin key={chaveArea} aoMudarIdentidadeFinanceiro={aoMudarIdentidadeFinanceiro} />
-      ) : areaAtual === 'diretoria-radio' ? (
+      ) : ehDiretoria && ladoAtual ? (
+        <>
+          <nav className="segmento-dentro" aria-label={ladoAtual === 'amarbn' ? 'Dentro da AMARBN' : 'Dentro da Rádio Nordeste FM'}>
+            <button type="button" className={visao === 'diretoria' ? 'ativa' : ''} onClick={() => setVisao('diretoria')}>
+              {ladoAtual === 'amarbn' ? '🏛️ Diretoria AMARBN' : '📻 Diretoria Nordeste FM'}
+            </button>
+            <button type="button" className={visao !== 'diretoria' ? 'ativa' : ''} onClick={() => { setTelaCadastro(ladoAtual === 'amarbn' ? 'criar-cadastro' : 'criar-cadastro-colaborador'); setVisao(temCadastroDoLado ? 'pessoal' : 'cadastro'); window.scrollTo({ top: 0 }); }}>
+              {ladoAtual === 'amarbn'
+                ? (temCadastroDoLado ? '💚 Meu cadastro — Associado AMARBN' : '➕ Criar meu cadastro — Associado AMARBN')
+                : (temCadastroDoLado ? '🎙️ Meu cadastro — Colaborador Rádio Nordeste' : '➕ Criar meu cadastro — Colaborador Rádio Nordeste')}
+            </button>
+          </nav>
+          {visao === 'diretoria' && ladoAtual === 'amarbn' && (
+            <Admin key={chaveArea} aoMudarIdentidadeFinanceiro={aoMudarIdentidadeFinanceiro} />
+          )}
+          {visao === 'diretoria' && ladoAtual === 'radio' && (
+            <main className="pagina">
+              {avisoRadio && <Aviso tipo="sucesso" texto={avisoRadio} />}
+              {erroRadio && <Aviso tipo="erro" texto={erroRadio} />}
+              <RadioAdmin key={chaveArea} aoMudarIdentidadeFinanceiro={aoMudarIdentidadeFinanceiro} aoAvisar={aoAvisarRadio} aoErro={aoErroRadio} nivel={sessao.nivel} />
+            </main>
+          )}
+          {visao !== 'diretoria' && ladoAtual === 'amarbn' && (
+            sessao.associadoId ? (
+              <main className="pagina">
+                <Aviso tipo="info" texto="💚 Seu cadastro pessoal de Associado AMARBN, dentro do login da diretoria — sem precisar deslogar." />
+                <MemberArea key={chaveArea} associadoIdDireto={sessao.associadoId} embutido />
+              </main>
+            ) : (
+              <>
+                <main className="pagina"><Aviso tipo="info" texto="Você ainda não tem cadastro de Associado AMARBN. Crie aqui dentro mesmo — você continua logado na diretoria." /></main>
+                <AuthPage tela={telaCadastro === 'criar-cadastro-colaborador' ? 'criar-cadastro' : telaCadastro} irPara={setTelaCadastro} />
+              </>
+            )
+          )}
+          {visao !== 'diretoria' && ladoAtual === 'radio' && (
+            sessao.colaboradorId ? (
+              <main className="pagina">
+                <Aviso tipo="info" texto="🎙️ Seu cadastro pessoal de Colaborador Rádio Nordeste, dentro do login da diretoria — sem precisar deslogar." />
+                <RadioArea key={chaveArea} colaboradorIdDireto={sessao.colaboradorId} embutido />
+              </main>
+            ) : (
+              <>
+                <main className="pagina"><Aviso tipo="info" texto="Você ainda não tem cadastro de Colaborador Rádio Nordeste. Crie aqui dentro mesmo — você continua logado na diretoria." /></main>
+                <AuthPage tela={telaCadastro === 'criar-cadastro' ? 'criar-cadastro-colaborador' : telaCadastro} irPara={setTelaCadastro} />
+              </>
+            )
+          )}
+        </>
+      ) : areaPessoalAtual === 'associado' ? (
         <main className="pagina">
-          {avisoRadio && <Aviso tipo="sucesso" texto={avisoRadio} />}
-          {erroRadio && <Aviso tipo="erro" texto={erroRadio} />}
-          <RadioAdmin key={chaveArea} aoMudarIdentidadeFinanceiro={aoMudarIdentidadeFinanceiro} aoAvisar={aoAvisarRadio} aoErro={aoErroRadio} nivel={sessao.nivel} />
-        </main>
-      ) : areaAtual === 'associado' ? (
-        <main className="pagina">
-          {ehDiretoria && <Aviso tipo="info" texto="💚 Seu cadastro pessoal de Associado AMARBN, dentro do login da diretoria — sem precisar deslogar." />}
           <MemberArea key={chaveArea} associadoIdDireto={sessao.associadoId ?? undefined} embutido />
         </main>
-      ) : (
+      ) : areaPessoalAtual === 'colaborador' ? (
         <main className="pagina">
-          {ehDiretoria && <Aviso tipo="info" texto="🎙️ Seu cadastro pessoal de Colaborador Rádio Nordeste, dentro do login da diretoria — sem precisar deslogar." />}
           <RadioArea key={chaveArea} colaboradorIdDireto={sessao.colaboradorId ?? undefined} embutido />
         </main>
+      ) : (
+        <main className="pagina"><Aviso tipo="info" texto="Seu cadastro ainda está sendo vinculado. Saia e entre novamente para ver sua área." /></main>
       )}
       <Rodape />
     </div>

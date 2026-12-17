@@ -1051,3 +1051,15 @@ table.tabela { width: 100%; max-width: 100%; }
   .abas-topo::-webkit-scrollbar { display: none; }
   .abas-topo .btn { flex: 0 0 auto; white-space: nowrap; }
 }
+
+/* Diretoria: botão único (Alex, 17/12/2026) — nada de quatro botões.
+   Logando, escolhe AMARBN/Rádio lá dentro; cadastro pessoal dentro
+   de cada lado, em segmento de duas opções. */
+.botao-diretoria-unico { flex:1 1 100% !important; max-width:640px !important; font-size:1.05rem !important; padding:14px 16px !important; }
+.escolha-status { font-weight:700; color:var(--verde-escuro) !important; }
+.segmento-dentro { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; padding:8px 12px 0; max-width:860px; margin:0 auto; }
+.segmento-dentro button { flex:1 1 240px; max-width:420px; border:2px solid var(--borda); background:#fff; color:var(--azul); font-weight:800; font-size:.92rem; padding:10px 12px; border-radius:12px; cursor:pointer; }
+.segmento-dentro button.ativa { background:var(--verde); border-color:var(--verde); color:#fff; box-shadow:0 6px 16px rgba(31,138,76,.28); }
+@media (max-width:640px) {
+  .segmento-dentro button { flex:1 1 100%; font-size:.88rem; }
+}
