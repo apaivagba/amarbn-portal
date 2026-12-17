@@ -1465,18 +1465,37 @@ function itensFinanceiroAmarbn(
   lancamentos: LancamentoAmarbn[],
   pagamentos: Pagamento[],
   comprovantes: ComprovanteFinanceiro[],
+  associados: Associado[] = [],
 ): ItemFinanceiroFiltrado[] {
+  const nomePorId = new Map(associados.map((a) => [a.id, a.nome]));
+  const nomeCadastradoNoTexto = (texto: string) => {
+    const alvo = ` ${normalizarTexto(texto)} `;
+    return associados
+      .filter((a) => {
+        const nome = normalizarTexto(a.nome);
+        return nome.length >= 5 && alvo.includes(` ${nome} `);
+      })
+      .sort((a, b) => b.nome.length - a.nome.length)[0]?.nome;
+  };
   return [
-    ...lancamentos.map((l): ItemFinanceiroFiltrado => ({
-      id: `caixa-${l.id}`, data: l.data, descricao: l.descricao,
-      categoria: l.categoria || 'Sem categoria', tipo: l.tipo, valor: Number(l.valor),
-      referencia: l.referencia || undefined, editavel: true,
-      comprovanteUrl: comprovantes.find((c) => c.lancamento_id === l.id)?.url,
-    })),
+    ...lancamentos.map((l): ItemFinanceiroFiltrado => {
+      const comprovante = comprovantes.find((c) => c.lancamento_id === l.id);
+      return {
+        id: `caixa-${l.id}`, data: l.data, descricao: l.descricao,
+        pessoa: l.pessoa_nome
+          || (l.associado_id ? nomePorId.get(l.associado_id) : undefined)
+          || nomeCadastradoNoTexto(`${l.descricao} ${l.referencia ?? ''}`)
+          || comprovante?.destinatario
+          || undefined,
+        categoria: l.categoria || 'Sem categoria', tipo: l.tipo, valor: Number(l.valor),
+        referencia: l.referencia || undefined, editavel: true,
+        comprovanteUrl: comprovante?.url,
+      };
+    }),
     ...pagamentos.map((pg): ItemFinanceiroFiltrado => ({
       id: `contribuicao-${pg.id}`, data: String(pg.data_pagamento).slice(0, 10),
       descricao: `Contribuição de associado${pg.mensalidade?.competencia ? ` (${competenciaLabel(pg.mensalidade.competencia)})` : ''} — ${pg.forma}`,
-      pessoa: pg.associado?.nome ?? 'Associado',
+      pessoa: pg.associado?.nome ?? nomePorId.get(pg.associado_id) ?? 'Associado sem cadastro localizado',
       categoria: ehCompetenciaAvulsa(pg.mensalidade?.competencia)
         ? 'Contribuições avulsas de associados'
         : 'Contribuições de associados',
@@ -1517,6 +1536,8 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
   const [lancamentos, setLancamentos] = useState<LancamentoAmarbn[]>([]);
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [comprovantes, setComprovantes] = useState<ComprovanteFinanceiro[]>([]);
+  const [associados, setAssociados] = useState<Associado[]>([]);
+  const [associadoId, setAssociadoId] = useState('');
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
   const [editando, setEditando] = useState<LancamentoAmarbn | null>(null);
   const [tipo, setTipo] = useState<'entrada' | 'saida'>('saida');
@@ -1541,6 +1562,7 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
       setLancamentos(lancs);
       setPagamentos(pags);
       listComprovantes('amarbn').then(setComprovantes).catch(() => undefined);
+      listAssociados().then(setAssociados).catch(() => undefined);
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao listar o financeiro da AMARBN.');
     }
@@ -1548,8 +1570,8 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
   useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const itensTodos = useMemo(
-    () => itensFinanceiroAmarbn(lancamentos, pagamentos, comprovantes),
-    [lancamentos, pagamentos, comprovantes],
+    () => itensFinanceiroAmarbn(lancamentos, pagamentos, comprovantes, associados),
+    [lancamentos, pagamentos, comprovantes, associados],
   );
   const itensMes = useMemo(
     () => itensTodos.filter((i) => i.data.slice(0, 7) === mes),
@@ -1585,13 +1607,13 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
 
   function limparForm() {
     setEditando(null); setTipo('saida'); setDescricao(''); setCategoria('');
-    setValor(''); setReferencia(''); setData(new Date().toISOString().slice(0, 10));
+    setValor(''); setReferencia(''); setAssociadoId(''); setData(new Date().toISOString().slice(0, 10));
   }
 
   function preencherEdicao(l: LancamentoAmarbn) {
     setEditando(l); setTipo(l.tipo); setDescricao(l.descricao);
     setCategoria(l.categoria ?? ''); setValor(String(l.valor).replace('.', ','));
-    setData(l.data.slice(0, 10)); setReferencia(l.referencia ?? '');
+    setData(l.data.slice(0, 10)); setReferencia(l.referencia ?? ''); setAssociadoId(l.associado_id ?? '');
     setMes(l.data.slice(0, 7));
     window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
@@ -1623,6 +1645,8 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
         categoria: categoria.trim() || undefined, valor: v, data,
         referencia: referencia.trim() || undefined,
         registrado_por: nomeRegistrador,
+        associado_id: associadoId || undefined,
+        pessoa_nome: associados.find((a) => a.id === associadoId)?.nome,
       });
       aoAvisar(editando ? 'Lançamento atualizado.' : `${tipo === 'entrada' ? 'Entrada' : 'Saída'} lançada no financeiro da AMARBN.`);
       limparForm();
@@ -1682,30 +1706,7 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
 
   return (
     <div className="grade">
-      {podeFinanceiro && !somenteLeitura && (
-        <SecaoComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
-      )}
-      <div className="grade grade-3">
-        <div className="cartao indicador destaque"><div className="valor">{brl(totais.entradas)}</div><div className="rotulo">Entradas no mês</div></div>
-        <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
-        <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
-      </div>
-      <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
-        Entradas = contribuições dos associados já baixadas (automático, pela data do pagamento)
-        + outras entradas do caixa. Não lance contribuição de associado de novo como entrada:
-        se o lançamento manual for de associado com parcela pendente, o sistema identifica
-        antes de confirmar e oferece a baixa com notificação.
-      </p>
-
-      <FiltrosFinanceiro
-        origem="amarbn"
-        somenteLeitura={somenteLeitura}
-        aoErro={aoErro}
-        itens={itensTodos}
-        aoEditar={aoEditarItem}
-        aoExcluir={aoExcluirItem}
-      />
-
+      {/* Lançamentos em cima, fácil localização (Alex, 17/12/2026). */}
       {!somenteLeitura && (
         <div ref={formRef}>
           <Cartao titulo={editando ? 'Editar lançamento' : 'Novo lançamento — entrada ou saída'}>
@@ -1713,6 +1714,10 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
               <SelectCampo rotulo="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as 'entrada' | 'saida')}>
                 <option value="entrada">Entrada (outra receita/doação)</option>
                 <option value="saida">Saída (despesa)</option>
+              </SelectCampo>
+              <SelectCampo rotulo="Pessoa/destinatário cadastrado" value={associadoId} onChange={(e) => setAssociadoId(e.target.value)}>
+                <option value="">Sem vínculo / outra pessoa</option>
+                {associados.map((a) => <option key={a.id} value={a.id}>{a.nome}{a.matricula ? ` — matrícula ${a.matricula}` : ''}</option>)}
               </SelectCampo>
               <Campo rotulo="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: energia elétrica da sede" />
               <Campo rotulo="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex.: manutenção, contas" />
@@ -1771,6 +1776,30 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
           </div>
         )}
       </Cartao>
+
+      {podeFinanceiro && !somenteLeitura && (
+        <SecaoComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
+      )}
+      <div className="grade grade-3">
+        <div className="cartao indicador destaque"><div className="valor">{brl(totais.entradas)}</div><div className="rotulo">Entradas no mês</div></div>
+        <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
+        <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
+      </div>
+      <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
+        Entradas = contribuições dos associados já baixadas (automático, pela data do pagamento)
+        + outras entradas do caixa. Não lance contribuição de associado de novo como entrada:
+        se o lançamento manual for de associado com parcela pendente, o sistema identifica
+        antes de confirmar e oferece a baixa com notificação.
+      </p>
+
+      <FiltrosFinanceiro
+        origem="amarbn"
+        somenteLeitura={somenteLeitura}
+        aoErro={aoErro}
+        itens={itensTodos}
+        aoEditar={aoEditarItem}
+        aoExcluir={aoExcluirItem}
+      />
 
       <Cartao titulo={`Extrato do mês — ${competenciaLabel(mes)}`}>
         <div className="impressao">

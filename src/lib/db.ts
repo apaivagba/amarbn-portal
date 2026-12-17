@@ -840,6 +840,8 @@ export interface LancamentoAmarbn {
   data: string; // AAAA-MM-DD
   referencia?: string;
   registrado_por?: string;
+  associado_id?: string;
+  pessoa_nome?: string;
   criado_em: string;
 }
 
@@ -868,6 +870,8 @@ export async function saveLancamentoAmarbn(dados: {
   data: string;
   referencia?: string;
   registrado_por?: string;
+  associado_id?: string;
+  pessoa_nome?: string;
 }): Promise<LancamentoAmarbn> {
   const lista = await listLancamentosAmarbn();
   const descricaoNorm = normalizarTexto(dados.descricao);
