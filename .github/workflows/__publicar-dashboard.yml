@@ -1,0 +1,40 @@
+name: publicar-dashboard-contribuicoes-amarbn
+on:
+  push:
+    branches: [main]
+    paths: ['amarbn-dashboard-contribuicoes.zip']
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair pacote e publicar na main
+        run: |
+          set -e
+          unzip -l amarbn-dashboard-contribuicoes.zip
+          mkdir -p /tmp/pacote-dashboard
+          unzip -o amarbn-dashboard-contribuicoes.zip -d /tmp/pacote-dashboard
+          origem=/tmp/pacote-dashboard
+          if [ ! -e "$origem/src" ] && [ ! -e "$origem/package.json" ]; then
+            qtd=$(find "$origem" -mindepth 1 -maxdepth 1 -type d | wc -l)
+            arquivos=$(find "$origem" -mindepth 1 -maxdepth 1 -type f | wc -l)
+            if [ "$qtd" -eq 1 ] && [ "$arquivos" -eq 0 ]; then
+              unico=$(find "$origem" -mindepth 1 -maxdepth 1 -type d)
+              if [ -e "$unico/src" ] || [ -e "$unico/package.json" ]; then origem="$unico"; fi
+            fi
+          fi
+          echo "Origem: $origem"
+          find "$origem" -maxdepth 2 -print | sort
+          rm -rf "$origem/.git" "$origem/.github"
+          cp -a "$origem"/. .
+          rm -f amarbn-dashboard-contribuicoes.zip
+          rm -f .github/workflows/__publicar-dashboard.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git diff --cached --stat
+          git commit -m "feat: dashboard de contribuicoes" || echo "Sem alteracoes para publicar"
+          git push
