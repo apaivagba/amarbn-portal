@@ -27,6 +27,12 @@ interface AuthContexto {
    * associado e/ou colaborador — quem tem os dois cadastros entra uma
    * vez e alterna nas abas AMARBN / Rádio Nordeste FM. */
   entrarUnificado: (login: string, senha: string) => Promise<void>;
+  /** LOGIN ÚNICO PARA TODOS (Alex, 17/12/2026): um só botão/formulário
+   * para diretoria, associado e colaborador. Tenta primeiro a
+   * diretoria (quem é diretoria já entra com tudo dentro: AMARBN,
+   * Rádio e cadastro pessoal); se não for diretoria, entra como
+   * pessoa comum no cadastro que tiver. */
+  entrarTudo: (login: string, senha: string) => Promise<void>;
   entrarAssociado: (emailCpfOuMatricula: string, senha: string) => Promise<void>;
   criarPrimeiroAdmin: (nome: string, email: string, senha: string) => Promise<void>;
   criarCadastro: (dados: {
@@ -369,7 +375,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (associado && !colaborador) colaborador = colaboradores.find((c) => mesmaPessoa(associado!, c)) ?? null;
     if (colaborador && !associado) associado = associados.find((a) => mesmaPessoa(colaborador!, a)) ?? null;
     if (!associado && !colaborador) {
-      throw new Error('Cadastro não encontrado. Confira o e-mail, CPF, matrícula ou código — ou toque em "Criar cadastro". Se você é da diretoria, use o acesso da diretoria.');
+      throw new Error('Cadastro não encontrado. Confira o e-mail, CPF, matrícula ou código — ou toque em "Criar cadastro".');
     }
     const hash = await hashSenha(senha);
     const [uAssoc, uColab] = await Promise.all([
@@ -395,6 +401,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       colaboradorId: colaborador?.id ?? null,
       codigo: colaborador?.codigo ?? null,
     });
+  }
+
+  async function entrarTudo(login: string, senha: string) {
+    const valor = login.trim();
+    if (!valor) throw new Error('Informe seu e-mail, CPF, matrícula ou código.');
+    // Diretoria primeiro: logando, já está tudo lá dentro.
+    try {
+      await entrarAdmin(valor, senha);
+      return;
+    } catch { /* não é diretoria (ou senha de pessoa comum): segue */ }
+    await entrarUnificado(valor, senha);
   }
 
   async function criarPrimeiroAdmin(nome: string, email: string, senha: string) {
@@ -994,6 +1011,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         carregando,
         entrarAdmin,
         entrarUnificado,
+        entrarTudo,
         entrarAssociado,
         criarPrimeiroAdmin,
         criarCadastro,

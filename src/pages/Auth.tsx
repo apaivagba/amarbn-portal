@@ -9,18 +9,22 @@ import type { TelaPublica } from '../App';
 const TITULOS: Record<TelaPublica, string> = {
   home: '',
   noticias: 'Portal de Notícias — Rádio Nordeste FM 104,9',
-  'login': 'Entrar — Associado AMARBN e/ou Colaborador Rádio Nordeste',
-  'login-admin': 'Acesso da Diretoria (login único)',
-  'login-associado': 'Área do Associado AMARBN',
+  'login': 'Entrar',
+  'login-admin': 'Entrar',
+  'login-associado': 'Entrar',
   'criar-cadastro': 'Criar cadastro',
   'esqueci-senha': 'Esqueci Minha Senha',
   'esqueci-senha-colaborador': 'Esqueci Minha Senha — Colaborador Rádio Nordeste',
-  'login-colaborador': 'Área do Colaborador Rádio Nordeste',
+  'login-colaborador': 'Entrar',
   'criar-cadastro-colaborador': 'Criar cadastro — Colaborador Rádio Nordeste',
 };
 
 export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: (t: TelaPublica) => void }) {
   const auth = useAuth();
+  // LOGIN ÚNICO (Alex, 17/12/2026): não existem mais logins separados
+  // de associado, colaborador ou diretoria. Qualquer tela antiga de
+  // login cai neste mesmo formulário; ao entrar, está tudo lá dentro.
+  const telaEfetiva: TelaPublica = (['login-admin', 'login-associado', 'login-colaborador'] as TelaPublica[]).includes(tela) ? 'login' : tela;
   const [erro, setErro] = useState('');
   const [ok, setOk] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -34,7 +38,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
   const [responsavelPrograma, setResponsavelPrograma] = useState(false);
 
   useEffect(() => {
-    if (tela !== 'login-admin') return;
+    if (telaEfetiva !== 'login-admin') return;
     (async () => {
       try {
         const { count } = await requireSupabase()
@@ -46,20 +50,20 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
         setTemAdmin(true);
       }
     })();
-  }, [tela]);
+  }, [telaEfetiva]);
 
   useEffect(() => {
-    if (tela === 'criar-cadastro') setContratoAberto('associado');
+    if (telaEfetiva === 'criar-cadastro') setContratoAberto('associado');
     // Colaborador: primeiro identifica se a direção já cadastrou; o
     // contrato abre na etapa final, junto da senha/cadastro completo.
-  }, [tela]);
+  }, [telaEfetiva]);
 
   useEffect(() => {
-    if (tela !== 'criar-cadastro-colaborador') return;
+    if (telaEfetiva !== 'criar-cadastro-colaborador') return;
     listRadioProgramas(true)
       .then(setProgramas)
       .catch(() => setProgramas([]));
-  }, [tela]);
+  }, [telaEfetiva]);
 
   async function enviar(fn: () => Promise<void>, e: FormEvent) {
     e.preventDefault();
@@ -77,11 +81,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
 
   return (
     <main className="pagina" style={{ maxWidth: 560 }}>
-      <Cartao titulo={TITULOS[tela]}>
+      <Cartao titulo={TITULOS[telaEfetiva]}>
         {erro && <Aviso tipo="erro" texto={erro} />}
         {ok && <Aviso tipo="sucesso" texto={ok} />}
 
-        {tela === 'login-admin' && (
+        {telaEfetiva === 'login-admin' && (
           <>
             {!temAdmin ? (
               <PrimeiroAdmin onOk={() => setOk('Acesso da diretoria criado. Você já está logado.')} />
@@ -112,12 +116,12 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
           </>
         )}
 
-        {tela === 'login' && (
+        {telaEfetiva === 'login' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarUnificado(String(fd.get('login')), String(fd.get('senha')));
+                await auth.entrarTudo(String(fd.get('login')), String(fd.get('senha')));
               }, e)
             }
           >
@@ -126,8 +130,9 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste-grande.png" alt="Rádio Nordeste FM 104,9" />
             </div>
             <p style={{ fontSize: '0.92rem', color: 'var(--muted)' }}>
-              <b>Um só login.</b> Se você é Associado AMARBN, abre a AMARBN. Se é Colaborador Rádio Nordeste,
-              abre a Rádio. Se é os dois, você alterna nas abas — sem sair e entrar de novo.
+              <b>Um só login para todo mundo</b> — diretoria, Associado AMARBN e Colaborador
+              Rádio Nordeste. Ao entrar, já está tudo lá dentro: o sistema abre o que
+              você tem cadastrado, sem sair e entrar de novo.
             </p>
             <Campo name="login" required rotulo="E-mail, CPF, matrícula ou código" placeholder="seu@email.com, CPF, 0001 ou R001" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
@@ -137,12 +142,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de Colaborador Rádio Nordeste</a>
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha'); }}>Esqueci minha senha (Associado AMARBN)</a>
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha-colaborador'); }}>Esqueci minha senha (Colaborador Rádio Nordeste)</a>
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-admin'); }}>Sou da diretoria</a>
             </div>
           </form>
         )}
 
-        {tela === 'login-associado' && (
+        {telaEfetiva === 'login-associado' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -166,7 +170,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
           </form>
         )}
 
-        {tela === 'criar-cadastro' && (
+        {telaEfetiva === 'criar-cadastro' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -217,14 +221,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-associado'); }}>
-                Entrar na Área do Associado AMARBN
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>
+                Entrar
               </a>
             </p>
           </form>
         )}
 
-        {tela === 'login-colaborador' && (
+        {telaEfetiva === 'login-colaborador' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -252,7 +256,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
           </form>
         )}
 
-        {tela === 'criar-cadastro-colaborador' && !verificouColaborador && (
+        {telaEfetiva === 'criar-cadastro-colaborador' && !verificouColaborador && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -285,19 +289,19 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Botao disabled={carregando}>{carregando ? 'Verificando…' : 'Continuar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-colaborador'); }}>
-                Entrar na Área do Colaborador Rádio Nordeste
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>
+                Entrar
               </a>
             </p>
           </form>
         )}
 
-        {tela === 'criar-cadastro-colaborador' && verificouColaborador && cadastroDirecao && (
+        {telaEfetiva === 'criar-cadastro-colaborador' && verificouColaborador && cadastroDirecao && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
                 if (cadastroDirecao.jaTemAcesso) {
-                  irPara('login-colaborador');
+                  irPara('login');
                   return;
                 }
                 const fd = new FormData(e.currentTarget);
@@ -347,7 +351,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </>
             )}
             <Botao disabled={carregando}>
-              {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar na Área do Colaborador Rádio Nordeste' : 'Criar minha senha e entrar'}
+              {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar' : 'Criar minha senha e entrar'}
             </Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Não é você?{' '}
@@ -358,7 +362,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
           </form>
         )}
 
-        {tela === 'criar-cadastro-colaborador' && verificouColaborador && !cadastroDirecao && (
+        {telaEfetiva === 'criar-cadastro-colaborador' && verificouColaborador && !cadastroDirecao && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -466,14 +470,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-colaborador'); }}>
-                Entrar na Área do Colaborador Rádio Nordeste
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>
+                Entrar
               </a>
             </p>
           </form>
         )}
 
-        {tela === 'esqueci-senha' && (
+        {telaEfetiva === 'esqueci-senha' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {
@@ -497,7 +501,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
           </form>
         )}
 
-        {tela === 'esqueci-senha-colaborador' && (
+        {telaEfetiva === 'esqueci-senha-colaborador' && (
           <form
             onSubmit={(e) =>
               enviar(async () => {

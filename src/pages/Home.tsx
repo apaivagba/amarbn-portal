@@ -157,20 +157,13 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <section className="acesso-destaque" aria-label="Área de acesso do usuário">
         <h3>👤 Área de acesso</h3>
         <p className="acesso-explica">
-          <b>Associado AMARBN</b> entra na AMARBN • <b>Colaborador Rádio Nordeste</b> entra na Rádio •
-          Quem é os dois alterna nas abas, sem sair.
+          <b>Um só botão para todo mundo:</b> diretoria, Associado AMARBN e
+          Colaborador Rádio Nordeste entram pelo mesmo login. Ao entrar, já está
+          tudo lá dentro — o sistema abre o que você tem cadastrado.
         </p>
         <button type="button" className="btn btn-primario acesso-entrar" onClick={() => irPara('login')}>
-          Entrar — Associado AMARBN e/ou Colaborador Rádio Nordeste ›
+          Entrar ›
         </button>
-        <div className="acesso-secundarios">
-          <button type="button" className="btn btn-secundario" onClick={() => irPara('login-admin')}>
-            🏛️ Diretoria — um só login (AMARBN + Rádio)
-          </button>
-          <button type="button" className="btn btn-fantasma-escuro" onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/reporter`, '_blank', 'noopener')}>
-            ✍️ Área do Repórter
-          </button>
-        </div>
         <div className="acesso-links">
           <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de Associado AMARBN</a>
           <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de Colaborador Rádio Nordeste</a>

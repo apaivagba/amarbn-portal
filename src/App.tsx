@@ -436,12 +436,10 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
         <>
           <nav className="segmento-dentro" aria-label={ladoAtual === 'amarbn' ? 'Dentro da AMARBN' : 'Dentro da Rádio Nordeste FM'}>
             <button type="button" className={visao === 'diretoria' ? 'ativa' : ''} onClick={() => setVisao('diretoria')}>
-              {ladoAtual === 'amarbn' ? '🏛️ Diretoria AMARBN' : '📻 Diretoria Nordeste FM'}
+              '🏛️ Diretoria'
             </button>
             <button type="button" className={visao !== 'diretoria' ? 'ativa' : ''} onClick={() => { setTelaCadastro(ladoAtual === 'amarbn' ? 'criar-cadastro' : 'criar-cadastro-colaborador'); setVisao(temCadastroDoLado ? 'pessoal' : 'cadastro'); window.scrollTo({ top: 0 }); }}>
-              {ladoAtual === 'amarbn'
-                ? (temCadastroDoLado ? '💚 Meu cadastro — Associado AMARBN' : '➕ Criar meu cadastro — Associado AMARBN')
-                : (temCadastroDoLado ? '🎙️ Meu cadastro — Colaborador Rádio Nordeste' : '➕ Criar meu cadastro — Colaborador Rádio Nordeste')}
+              {temCadastroDoLado ? '👤 Meu cadastro' : '➕ Criar meu cadastro'}
             </button>
           </nav>
           {visao === 'diretoria' && ladoAtual === 'amarbn' && (
