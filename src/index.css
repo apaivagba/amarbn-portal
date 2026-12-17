@@ -1034,3 +1034,20 @@ table.tabela { width: 100%; max-width: 100%; }
   .acesso-entrar { font-size:1rem; padding:14px 10px; }
   .abas-areas button { flex:1 1 44%; font-size:.86rem; padding:10px 6px; }
 }
+
+/* Abas no topo (Alex, 17/12/2026): declaração, contrato, enquete e o
+   resto em aba própria, fixas no topo ao rolar; no celular rolam de
+   lado numa linha só, sem empilhar botões e alongar a página. */
+.abas-topo {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--fundo);
+  padding: 8px 2px; margin: 0 -2px 10px;
+}
+@media (max-width: 640px) {
+  .abas-topo {
+    flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; padding-bottom: 10px;
+  }
+  .abas-topo::-webkit-scrollbar { display: none; }
+  .abas-topo .btn { flex: 0 0 auto; white-space: nowrap; }
+}

@@ -87,7 +87,7 @@ export function podeVerAba(nivel: string | null | undefined, aba: string): boole
     case 'relatorio_simples':
       return ['painel', 'relatorios'].includes(aba);
     case 'relatorio_completo':
-      return ['painel', 'relatorios', 'prestacao', 'arquivo'].includes(aba);
+      return ['painel', 'relatorios', 'declaracao', 'prestacao', 'arquivo'].includes(aba);
     case 'leitura':
       return ['associados'].includes(aba);
     default:

@@ -22,6 +22,8 @@ import { VotacoesArea } from '../components/enquetes';
 import { AbaNotificacoesPessoa, type AvisoDerivado } from '../components/notificacoes';
 import { BotaoMinhaSenha } from '../components/alterar-senha';
 
+type AbaRadio = 'painel' | 'programa' | 'cracha' | 'contribuicoes' | 'remuneracoes' | 'notificacoes' | 'enquetes' | 'noticias' | 'declaracao' | 'contrato' | 'senha';
+
 export default function RadioArea({ colaboradorIdDireto, embutido }: { colaboradorIdDireto?: string; embutido?: boolean } = {}) {
   const { sessao, sair } = useAuth();
   const [colaborador, setColaborador] = useState<RadioColaborador | null>(null);
@@ -35,7 +37,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
   const [confirmacoes, setConfirmacoes] = useState<ConfirmacaoPagamento[]>([]);
   const [remuneracoes, setRemuneracoes] = useState<RemuneracaoOperador[]>([]);
   const [contribuicaoParaPagar, setContribuicaoParaPagar] = useState('');
-  const [aba, setAba] = useState<'painel' | 'contribuicoes' | 'notificacoes'>('painel');
+  const [aba, setAba] = useState<AbaRadio>('painel');
   const [notifNaoLidas, setNotifNaoLidas] = useState(0);
   const [anoContribuicoes, setAnoContribuicoes] = useState(new Date().getFullYear());
   const [souResponsavel, setSouResponsavel] = useState(false);
@@ -229,7 +231,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
         {bloqueado && (
           <Aviso
             tipo="erro"
-            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a diretoria liberar a remuneração. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na seção Remunerações abaixo para liberar tudo.`}
+            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a diretoria liberar a remuneração. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na aba Remunerações, lá em cima, para liberar tudo.`}
           />
         )}
         {ehResponsavel && confirmacoes.some((c) => c.status === 'aguardando') && (
@@ -239,36 +241,32 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
           />
         )}
 
-        <div className="menu-lateral">
-          <button
-            className={`btn ${aba === 'painel' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
-            onClick={() => setAba('painel')}
-          >
-            Painel
-          </button>
-          {(ehResponsavel || pagamentos.length > 0) && (
+        {/* Abas no topo (Alex, 17/12/2026): declaração, contrato, criar
+            enquete e todo o resto em aba própria — página curta, sem
+            empilhar todas as seções no painel. */}
+        <div className="menu-lateral abas-topo">
+          {([
+            { id: 'painel', rotulo: 'Painel' },
+            { id: 'programa', rotulo: 'Meu programa' },
+            { id: 'cracha', rotulo: ehOperador ? 'Carteirinha' : 'Crachá digital' },
+            ...((ehResponsavel || pagamentos.length > 0)
+              ? [{ id: 'contribuicoes' as const, rotulo: 'Minhas contribuições' }] : []),
+            ...(ehOperador ? [{ id: 'remuneracoes' as const, rotulo: 'Remunerações' }] : []),
+            { id: 'notificacoes', rotulo: `🔔 Notificações${notifNaoLidas > 0 ? ` ${notifNaoLidas}` : ''}` },
+            { id: 'enquetes', rotulo: '🗳️ Enquetes' },
+            { id: 'noticias', rotulo: 'Enviar notícia' },
+            { id: 'declaracao', rotulo: 'Declaração' },
+            { id: 'contrato', rotulo: 'Contrato' },
+            { id: 'senha', rotulo: 'Alterar senha' },
+          ] as { id: AbaRadio; rotulo: string }[]).map((a) => (
             <button
-              className={`btn ${aba === 'contribuicoes' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
-              onClick={() => { setAba('contribuicoes'); window.scrollTo({ top: 0 }); }}
+              key={a.id}
+              className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
+              onClick={() => { setAba(a.id); window.scrollTo({ top: 0 }); }}
             >
-              Minhas contribuições
+              {a.rotulo}
             </button>
-          )}
-          <button
-            className={`btn ${aba === 'notificacoes' ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
-            onClick={() => { setAba('notificacoes'); window.scrollTo({ top: 0 }); }}
-          >
-            🔔 Notificações{notifNaoLidas > 0 ? ` ${notifNaoLidas}` : ''}
-          </button>
-          <button
-            className="btn btn-fantasma-escuro"
-            onClick={() => {
-              setAba('painel');
-              setTimeout(() => document.getElementById('votacoes-radio')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
-            }}
-          >
-            🗳️ Votações e resultados
-          </button>
+          ))}
         </div>
 
         {aba === 'painel' && (<>
@@ -344,6 +342,24 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
           </div>
         )}
 
+        <div className="grade grade-4" style={{ marginTop: 14 }}>
+          {([
+            { id: 'programa', rotulo: '📻 Meu programa' },
+            { id: 'cracha', rotulo: ehOperador ? '🪪 Carteirinha' : '🪪 Crachá digital' },
+            { id: 'enquetes', rotulo: '🗳️ Enquetes' },
+            { id: 'declaracao', rotulo: '📄 Declaração' },
+            { id: 'contrato', rotulo: '✍️ Contrato' },
+            { id: 'noticias', rotulo: '📰 Enviar notícia' },
+          ] as { id: AbaRadio; rotulo: string }[]).map((a) => (
+            <button key={a.id} className="btn btn-fantasma-escuro" style={{ padding: '14px 10px' }}
+              onClick={() => { setAba(a.id); window.scrollTo({ top: 0 }); }}>
+              {a.rotulo}
+            </button>
+          ))}
+        </div>
+        </>)}
+
+        {aba === 'programa' && (
         <div style={{ marginTop: 14 }}>
           <Cartao titulo="Escolha o nome do seu programa para finalizar o seu cadastro completo">
             {!ehOperador && (
@@ -609,6 +625,9 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
           </Cartao>
         </div>
 
+        )}
+
+        {aba === 'cracha' && (
         <div style={{ marginTop: 14 }}>
           <Cartao titulo={ehOperador ? "Minha carteirinha de operador" : "Meu crachá digital"}>
             {bloqueado ? (
@@ -623,12 +642,13 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
           </Cartao>
         </div>
 
-        {ehOperador && (
+        )}
+
+        {ehOperador && aba === 'remuneracoes' && (
           <div style={{ marginTop: 14 }}>
             <RemuneracoesOperador colaborador={colaborador} lista={remuneracoes} aoRecarregar={carregar} />
           </div>
         )}
-        </>)}
 
         {aba === 'notificacoes' && (
           <div style={{ marginTop: 14 }}>
@@ -830,7 +850,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
             </Cartao>
           )}
 
-          {aba === 'painel' && (<>
+          {aba === 'enquetes' && (
           <div id="votacoes-radio" style={{ marginTop: 14, scrollMarginTop: 12 }}>
             <VotacoesArea
               origem="radio"
@@ -841,31 +861,35 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
               publico="colaboradores"
             />
           </div>
+          )}
 
+          {aba === 'noticias' && (
           <div style={{ marginTop: 14 }}>
             <EnviarNoticia nome={colaborador.nome} autorRef={`colaborador:${colaborador.codigo}`} />
           </div>
-
-          {bloqueado ? (
-            <>
-              <Cartao titulo="Solicitar declaração">
-                <BloqueioOperador titulo="Requerimentos bloqueados" bloqueantes={bloqueantes} aoConfirmar={carregar} />
-              </Cartao>
-              <Cartao titulo="Meu contrato de trabalho voluntário">
-                <BloqueioOperador titulo="Contrato bloqueado" bloqueantes={bloqueantes} aoConfirmar={carregar} />
-              </Cartao>
-            </>
-          ) : (
-            <>
-              <SolicitarDeclaracao colaborador={colaborador} />
-              <MeuContrato colaborador={colaborador} />
-            </>
           )}
 
+          {aba === 'declaracao' && (bloqueado ? (
+            <Cartao titulo="Solicitar declaração">
+              <BloqueioOperador titulo="Requerimentos bloqueados" bloqueantes={bloqueantes} aoConfirmar={carregar} />
+            </Cartao>
+          ) : (
+            <SolicitarDeclaracao colaborador={colaborador} />
+          ))}
+
+          {aba === 'contrato' && (bloqueado ? (
+            <Cartao titulo="Meu contrato de trabalho voluntário">
+              <BloqueioOperador titulo="Contrato bloqueado" bloqueantes={bloqueantes} aoConfirmar={carregar} />
+            </Cartao>
+          ) : (
+            <MeuContrato colaborador={colaborador} />
+          ))}
+
+          {aba === 'senha' && (
           <Cartao titulo="Alterar senha">
             <AlterarSenhaColaborador />
           </Cartao>
-          </>)}
+          )}
         </div>
       </main>
     </>

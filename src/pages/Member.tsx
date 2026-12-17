@@ -36,8 +36,10 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'pagar', rotulo: 'Contribuição via Pix' },
   { id: 'recibos', rotulo: 'Meus recibos' },
   { id: 'carteirinha', rotulo: 'Carteirinha digital' },
+  { id: 'documentos', rotulo: 'Documentos e declaração' },
+  { id: 'comunicados', rotulo: 'Comunicados' },
   { id: 'noticias', rotulo: 'Enviar notícia' },
-  { id: 'votacoes', rotulo: '🗳️ Votações e resultados' },
+  { id: 'votacoes', rotulo: '🗳️ Enquetes' },
   { id: 'senha', rotulo: 'Alterar senha' },
 ];
 
@@ -134,7 +136,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
           abertas para todos. Obrigado por fazer parte! 💚
         </p>
       </PopupContribuicao>)}
-      <div className="menu-lateral">
+      <div className="menu-lateral abas-topo">
         {ABAS.filter((a) => !embutido || ['painel', 'mensalidades', 'historico', 'notificacoes', 'pagar', 'carne', 'recibos', 'carteirinha'].includes(a.id)).map((a) => (
           <button
             key={a.id}

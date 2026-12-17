@@ -38,7 +38,7 @@ import { DashboardContribuicoesAdmin } from '../components/dashboard-contribuico
 
 type AbaAdmin =
   | 'painel' | 'dashboard' | 'historico' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'financeiro' | 'recibos' | 'prestacao'
-  | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
+  | 'relatorios' | 'declaracao' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
@@ -53,6 +53,9 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'recibos', rotulo: 'Recibos' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'relatorios', rotulo: 'Relatórios' },
+  { id: 'declaracao', rotulo: 'Declaração de adimplência' },
+  { id: 'documentos', rotulo: 'Documentos' },
+  { id: 'comunicados', rotulo: 'Comunicados' },
   { id: 'noticias', rotulo: 'Notícias' },
   { id: 'enquetes', rotulo: '🗳️ Enquetes' },
   { id: 'arquivo', rotulo: '🗂️ Arquivo de documentos' },
@@ -99,7 +102,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
 
   return (
     <main className="pagina">
-      <div className="menu-lateral">
+      <div className="menu-lateral abas-topo">
         {abasVisiveis.map((a) => (
           <button
             key={a.id}
@@ -173,6 +176,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'prestacao' && <PrestacaoSemestralAmarbn podeFinanceiro={podeVerFinanceiro(nivel)} aoIrFinanceiro={() => irParaSeguro('financeiro')} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
+          {aba === 'declaracao' && <DeclaracaoAdimplencia />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'enquetes' && <EnquetesAdmin origem="amarbn" nomeDiretor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -2560,7 +2564,6 @@ function Relatorios({ completo }: { completo: boolean }) {
           <Botao variante="secundario" onClick={gerarPdf}>Gerar PDF</Botao>
         </div>
       </Cartao>
-      {completo && <DeclaracaoAdimplencia />}
     </>
   );
 }

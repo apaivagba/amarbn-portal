@@ -30,7 +30,7 @@ import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
 import { BotaoAlterarSenha } from '../components/alterar-senha';
 
-type SubAba = 'notificacoes' | 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'arquivo' | 'apoiadores' | 'enquetes';
+type SubAba = 'notificacoes' | 'programas' | 'colaboradores' | 'financeiro' | 'pagamentos' | 'remuneracoes' | 'prestacao' | 'declaracoes' | 'contratos' | 'arquivo' | 'apoiadores' | 'enquetes';
 
 const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'notificacoes', rotulo: '🔔 Notificações' },
@@ -41,6 +41,7 @@ const SUBABAS: { id: SubAba; rotulo: string }[] = [
   { id: 'remuneracoes', rotulo: 'Remunerações (operadores)' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'declaracoes', rotulo: 'Declarações' },
+  { id: 'contratos', rotulo: 'Contratos' },
   { id: 'arquivo', rotulo: '🗂️ Arquivo de documentos' },
   { id: 'apoiadores', rotulo: 'Apoiadores culturais' },
   { id: 'enquetes', rotulo: '🗳️ Enquetes' },
@@ -57,7 +58,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel, aoMudarIdentidadeF
     if (s.id === 'notificacoes') return true;
     if (s.id === 'enquetes') return podeGerenciarEnquetes(nivel, 'radio');
     if (s.id === 'arquivo') return podeVerArquivoDocumentos(nivel, 'radio');
-    if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes', 'remuneracoes'].includes(s.id);
+    if (nivel === 'diretoria_radio') return ['programas', 'colaboradores', 'declaracoes', 'contratos', 'remuneracoes'].includes(s.id);
     if (s.id === 'financeiro' || s.id === 'pagamentos' || s.id === 'prestacao' || s.id === 'remuneracoes') return podeVerFinanceiroRadio(nivel);
     return false;
   });
@@ -90,7 +91,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel, aoMudarIdentidadeF
 
   return (
     <div className="grade">
-      <div className="menu-lateral">
+      <div className="menu-lateral abas-topo">
         {subabasVisiveis.map((s) => (
           <button
             key={s.id}
@@ -139,6 +140,7 @@ export default function RadioAdmin({ aoAvisar, aoErro, nivel, aoMudarIdentidadeF
       {subPermitida && sub === 'prestacao' && <PrestacaoContas aoErro={aoErro} />}
 
       {subPermitida && sub === 'declaracoes' && <DeclaracoesRadio aoAvisar={aoAvisar} aoErro={aoErro} />}
+      {subPermitida && sub === 'contratos' && <ContratosVoluntarios aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'arquivo' && <ArquivoDocumentos origem="radio" aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'apoiadores' && <ApoiadoresAdmin aoAvisar={aoAvisar} aoErro={aoErro} />}
       {subPermitida && sub === 'enquetes' && <EnquetesAdmin origem="radio" nomeDiretor={sessao?.nome ?? 'Diretoria da Rádio'} aoAvisar={aoAvisar} aoErro={aoErro} />}
@@ -1903,7 +1905,6 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
   return (
     <div className="grade">
       <SolicitacoesDeclaracao aoAvisar={aoAvisar} aoErro={aoErro} />
-      <ContratosVoluntarios aoAvisar={aoAvisar} aoErro={aoErro} />
       <Cartao titulo="Declaração de trabalho voluntário">
         <p>
           Declara que o colaborador — apresentador ou operador de áudio — presta
