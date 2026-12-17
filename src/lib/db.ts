@@ -2090,15 +2090,10 @@ export async function gerarMensalidadesDoCadastro(associadoId: string, valorMens
   const ano = hoje.getFullYear();
   const mesCadastro = hoje.getMonth() + 1;
   const linhas = [];
-  // Alex (17/12/2026): quem se cadastra antes de 2027 já recebe também
-  // as 12 parcelas de 2027 (ano inteiro), sem duplicar as existentes.
-  const meses: { ano: number; mes: number }[] = [];
-  for (let mes = mesCadastro; mes <= 12; mes++) meses.push({ ano, mes });
-  if (ano < 2027) for (let mes = 1; mes <= 12; mes++) meses.push({ ano: 2027, mes });
-  for (const { ano: anoParcela, mes } of meses) {
-    const competencia = `${anoParcela}-${String(mes).padStart(2, '0')}`;
-    const ultimoDia = new Date(anoParcela, mes, 0).getDate();
-    const dia = anoParcela === ano && mes === mesCadastro ? ultimoDia : Math.min(Math.max(diaVencimento || 10, 1), 28);
+  for (let mes = mesCadastro; mes <= 12; mes++) {
+    const competencia = `${ano}-${String(mes).padStart(2, '0')}`;
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    const dia = mes === mesCadastro ? ultimoDia : Math.min(Math.max(diaVencimento || 10, 1), 28);
     linhas.push({
       associado_id: associadoId,
       competencia,
@@ -2168,68 +2163,6 @@ export async function gerarMensalidadesPeriodo(
 /** Altera valor e/ou vencimento de uma mensalidade. Só é possível editar
  * mensalidades pendentes ou atrasadas; as pagas ficam travadas (para corrigir
  * uma paga, exclua o pagamento primeiro). */
-/** Ano inteiro para TODOS os cadastrados (Alex, 17/12/2026): gera as
- * 12 parcelas (jan–dez) do ano informado para cada associado cadastrado,
- * com o valor predefinido (padrão R$ 5,00) e vencimento no dia do
- * cadastro (padrão dia 10). Sem duplicar: competência já existente —
- * paga, pendente ou com valor de doação alterado — é mantida como está. */
-export async function gerarParcelasAnoInteiro(
-  ano: number,
-  valorPredefinido?: number,
-): Promise<{ associados: number; esperadas: number; criadas: number; jaExistiam: number; total: number }> {
-  const sb = requireSupabase();
-  const config = await getTodasConfigs();
-  const valor = valorPredefinido && valorPredefinido > 0
-    ? valorPredefinido
-    : Number(config.valor_mensalidade || 5);
-  const competencias = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
-  const { data: cadastrados, error } = await sb
-    .from('associados')
-    .select('id, dia_vencimento');
-  if (error) throw error;
-  const lista = (cadastrados ?? []) as { id: string; dia_vencimento: number }[];
-  const contar = async (): Promise<number> => {
-    const { count } = await sb
-      .from('mensalidades')
-      .select('id', { count: 'exact', head: true })
-      .in('competencia', competencias);
-    return count ?? 0;
-  };
-  const antes = await contar();
-  const linhas = lista.flatMap((a) => competencias.map((competencia) => ({
-    associado_id: a.id,
-    competencia,
-    vencimento: `${competencia}-${String(Math.min(Math.max(a.dia_vencimento || Number(config.dia_vencimento || 10), 1), 28)).padStart(2, '0')}`,
-    valor,
-    situacao: 'pendente',
-  })));
-  if (linhas.length > 0) {
-    const { error: erroInsert } = await sb
-      .from('mensalidades')
-      .upsert(linhas, { onConflict: 'associado_id,competencia', ignoreDuplicates: true });
-    if (erroInsert) throw erroInsert;
-  }
-  const total = await contar();
-  return {
-    associados: lista.length,
-    esperadas: linhas.length,
-    criadas: Math.max(0, total - antes),
-    jaExistiam: antes,
-    total,
-  };
-}
-
-/** Valor de doação diferente da mensalidade (Alex, 17/12/2026): o
- * associado (ou a diretoria) coloca outro valor ao lado da contribuição
- * do mês; vale para aquela parcela pendente — Pix, carnê, histórico e
- * meta passam a usar o novo valor. Parcela paga fica travada. */
-export async function atualizarValorDoacaoMensal(mensalidadeId: string, valor: number): Promise<void> {
-  if (!Number.isFinite(valor) || valor <= 0) {
-    throw new Error('Informe um valor de doação maior que zero.');
-  }
-  await updateMensalidade(mensalidadeId, { valor: Math.round(valor * 100) / 100 });
-}
-
 export async function updateMensalidade(
   id: string,
   dados: { valor?: number; vencimento?: string },

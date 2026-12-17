@@ -82,8 +82,21 @@ export function RetroativoAssociadoAdmin({ associados, idsComAcesso, usuarioId, 
     try {
       const config = await getTodasConfigs();
       const responsavel = config.responsavel || 'Administração AMARBN';
-      for (const comp of aLancar) {
-        setProgresso(`Lançando ${competenciaLabel(comp)} (${ok + falhas.length + 1}/${aLancar.length})…`);
+      // Reconferência na hora de lançar (Alex, 17/12/2026): a prévia pode
+      // estar velha — mês que já foi pago (manual/app/retroativo) é pulado,
+      // nunca duplicado. A baixa manual também recusa mês já pago no banco.
+      const frescas = await listMensalidades({ associadoId: associado.id }).catch(() => mensalidades);
+      setMensalidades(frescas);
+      const pagosFrescos = new Set(frescas.filter((m) => m.situacao === 'pago').map((m) => m.competencia));
+      const aLancarFresco = meses.filter((m) => !pagosFrescos.has(m));
+      const puladosFrescos = meses.filter((m) => pagosFrescos.has(m));
+      if (aLancarFresco.length === 0) {
+        setConfirmando(false);
+        aoAvisar(`⚠️ Todos os meses de ${competenciaLabel(inicio)} a ${competenciaLabel(fim)} já estão PAGOS para ${associado.nome}. Nada foi lançado, para não duplicar pagamento.`);
+        return;
+      }
+      for (const comp of aLancarFresco) {
+        setProgresso(`Lançando ${competenciaLabel(comp)} (${ok + falhas.length + 1}/${aLancarFresco.length})…`);
         try {
           await baixarContribuicaoManual({
             associado, competencia: comp, valor: Number(valor),
@@ -97,10 +110,10 @@ export function RetroativoAssociadoAdmin({ associados, idsComAcesso, usuarioId, 
         }
       }
       await registrarLog(usuarioId, 'baixa_manual',
-        `Retroativo em lote de ${associado.nome} (${associado.matricula}): ${ok} mês(es) baixado(s) de ${competenciaLabel(inicio)} a ${competenciaLabel(fim)}, ${brl(Number(valor))}/mês, total ${brl(ok * Number(valor))}${pulados.length ? `; ${pulados.length} já pago(s) pulado(s)` : ''}`);
+        `Retroativo em lote de ${associado.nome} (${associado.matricula}): ${ok} mês(es) baixado(s) de ${competenciaLabel(inicio)} a ${competenciaLabel(fim)}, ${brl(Number(valor))}/mês, total ${brl(ok * Number(valor))}${puladosFrescos.length ? `; ${puladosFrescos.length} já pago(s) pulado(s)` : ''}`);
       setConfirmando(false);
       setProgresso('');
-      aoAvisar(`Retroativo de ${associado.nome}: ${ok} mês(es) lançado(s) e baixado(s), total ${brl(ok * Number(valor))} — já no financeiro e no histórico dele${idsComAcesso.has(associado.id) ? '' : ' (aparece quando ele criar o acesso)'}.${pulados.length ? ` ${pulados.length} mês(es) já pago(s) foram pulados, sem duplicar.` : ''}${falhas.length ? ` Falhas: ${falhas.join(' | ')}` : ''}`);
+      aoAvisar(`Retroativo de ${associado.nome}: ${ok} mês(es) lançado(s) e baixado(s), total ${brl(ok * Number(valor))} — já no financeiro e no histórico dele${idsComAcesso.has(associado.id) ? '' : ' (aparece quando ele criar o acesso)'}.${puladosFrescos.length ? ` ${puladosFrescos.length} mês(es) já pago(s) foram pulados, sem duplicar.` : ''}${falhas.length ? ` Falhas: ${falhas.join(' | ')}` : ''}`);
       setMensalidades(await listMensalidades({ associadoId: associado.id }).catch(() => mensalidades));
       await aoMudar();
     } catch (e) {
@@ -146,7 +159,7 @@ export function RetroativoAssociadoAdmin({ associados, idsComAcesso, usuarioId, 
       {associado && meses.length > 0 && (
         <Aviso
           tipo="info"
-          texto={`${associado.nome}: ${aLancar.length} mês(es) a lançar (${aLancar.map(competenciaLabel).join(', ') || 'nenhum'}), total ${brl(total)}.${pulados.length ? ` Já pagos e pulados: ${pulados.map(competenciaLabel).join(', ')}.` : ''}`}
+          texto={`${associado.nome}: ${aLancar.length} mês(es) a lançar (${aLancar.map(competenciaLabel).join(', ') || 'nenhum'}), total ${brl(total)}.${pulados.length ? ` ⚠️ Já PAGOS e pulados (sem duplicar): ${pulados.map((c) => { const m = mensalidades.find((x) => x.competencia === c); return `${competenciaLabel(c)}${m ? ` (${brl(m.valor)})` : ''}`; }).join(', ')}.` : ''}`}
         />
       )}
       {progresso && <Aviso tipo="info" texto={progresso} />}

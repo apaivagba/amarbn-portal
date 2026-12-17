@@ -3,7 +3,7 @@ import { useAuth, hashSenha } from '../lib/auth';
 import {
   competenciaAtual, criarAdmin, deleteAdmin, deleteAssociado, deleteComunicado,
   deleteDocumento, deleteMensalidade, deleteNoticia, deletePagamento, deleteRecibo, exportarBackup,
-  gerarMensalidadesPeriodo, gerarParcelasAnoInteiro, atualizarValorDoacaoMensal, getTodasConfigs, listAdmins, listAssociados, listComunicados,
+  gerarMensalidadesPeriodo, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto, normalizarTexto,
@@ -554,9 +554,6 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
   const [competencia, setCompetencia] = useState(competenciaAtual());
   const [situacao, setSituacao] = useState('');
   const [quantidade, setQuantidade] = useState('12');
-  const [anoInteiro, setAnoInteiro] = useState('2027');
-  const [valorAnoInteiro, setValorAnoInteiro] = useState('5,00');
-  const [gerandoAno, setGerandoAno] = useState(false);
   const [gerando, setGerando] = useState(false);
   const [excluindo, setExcluindo] = useState<Mensalidade | null>(null);
   const [apagando, setApagando] = useState(false);
@@ -609,48 +606,13 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
             >
               {gerando ? 'Gerando…' : 'Gerar mensalidades'}
             </Botao>
-            <hr style={{ margin: '16px 0', border: 'none', borderTop: '1px solid var(--borda)' }} />
-            <p style={{ marginTop: 0 }}>
-              <b>📅 Ano inteiro para todos os cadastrados</b> — gera as <b>12 parcelas
-              (janeiro a dezembro)</b> do ano para <b>todos os associados cadastrados</b>,
-              com o valor predefinido abaixo e vencimento no dia do cadastro (padrão dia 10).
-              Parcela que já existe — paga, pendente ou com valor de doação alterado —
-              <b> não é duplicada nem alterada</b>.
-            </p>
-            <div className="form-linha">
-              <Campo type="number" min="2026" max="2100" rotulo="Ano" value={anoInteiro} onChange={(e) => setAnoInteiro(e.target.value)} />
-              <Campo type="text" inputMode="decimal" rotulo="Valor predefinido de cada parcela (R$)" value={valorAnoInteiro} onChange={(e) => setValorAnoInteiro(e.target.value)} />
-            </div>
-            <Botao
-              disabled={gerandoAno}
-              onClick={async () => {
-                const ano = Number(anoInteiro);
-                const valor = Number(valorAnoInteiro.replace(/\./g, '').replace(',', '.'));
-                if (!ano || !(valor > 0)) { aoErro('Informe o ano e um valor predefinido maior que zero.'); return; }
-                if (!window.confirm(`Gerar as 12 parcelas de ${ano} (${valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} cada) para todos os associados cadastrados? As que já existem não serão duplicadas nem alteradas.`)) return;
-                setGerandoAno(true);
-                try {
-                  const r = await gerarParcelasAnoInteiro(ano, valor);
-                  aoAvisar(`${ano}: ${r.associados} associado(s) cadastrado(s) × 12 meses = ${r.esperadas} parcela(s). Criadas agora: ${r.criadas}; já existiam: ${r.jaExistiam}; total no ano: ${r.total}. Nenhuma duplicada.`);
-                  await carregar();
-                } catch (e) {
-                  aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o ano inteiro.');
-                } finally {
-                  setGerandoAno(false);
-                }
-              }}
-            >
-              {gerandoAno ? 'Gerando…' : `Gerar 12 parcelas de ${anoInteiro || '2027'} para todos os cadastrados`}
-            </Botao>
           </>
         )}
       </Cartao>
       <Cartao titulo="Mensalidades">
         <p style={{ marginTop: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
           Mostra as parcelas do mês escolhido, incluindo as <b>contribuições avulsas</b> dele
-          (lançadas em Baixa manual / Pagamentos). Ao lado de cada parcela há o campo
-          <b> Doar outro valor</b>, para colocar um valor diferente da mensalidade naquele mês.
-          Editar/Excluir vale para parcela pendente
+          (lançadas em Baixa manual / Pagamentos). Editar/Excluir vale para parcela pendente
           ou atrasada; a paga fica travada (exclua a baixa primeiro).
         </p>
         <SelectCampo rotulo="Filtrar por situação" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
@@ -664,11 +626,6 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
           mostrarAssociado
           onEditar={somenteLeitura ? undefined : (m) => setEditando(m)}
           onExcluir={somenteLeitura ? undefined : (m) => setExcluindo(m)}
-          aoSalvarValor={somenteLeitura ? undefined : async (m, valor) => {
-            await atualizarValorDoacaoMensal(m.id, valor);
-            await carregar();
-            aoAvisar(`Valor de ${competenciaLabel(m.competencia)} de ${m.associado?.nome ?? 'associado'} atualizado para ${brl(valor)} (doação diferente da mensalidade).`);
-          }}
         />
       </Cartao>
 
