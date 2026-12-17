@@ -1,0 +1,23 @@
+name: publicar-historico-contribuicoes-amarbn
+on:
+  push:
+    paths:
+      - amarbn-historico-contribuicoes.zip
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descompactar e publicar
+        run: |
+          mkdir -p /tmp/pacote-historico
+          unzip -o amarbn-historico-contribuicoes.zip -d /tmp/pacote-historico
+          cp -a /tmp/pacote-historico/. ./
+          rm -f amarbn-historico-contribuicoes.zip .github/workflows/__publicar-historico.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: historico de contribuicoes"
+          git push
