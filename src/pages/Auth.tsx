@@ -9,14 +9,14 @@ import type { TelaPublica } from '../App';
 const TITULOS: Record<TelaPublica, string> = {
   home: '',
   noticias: 'Portal de Notícias — Rádio Nordeste FM 104,9',
-  'login': 'Entrar — Associado e/ou Colaborador',
+  'login': 'Entrar — Associado AMARBN e/ou Colaborador Rádio Nordeste',
   'login-admin': 'Acesso da Diretoria (login único)',
-  'login-associado': 'Área do Associado',
+  'login-associado': 'Área do Associado AMARBN',
   'criar-cadastro': 'Criar cadastro',
   'esqueci-senha': 'Esqueci Minha Senha',
-  'esqueci-senha-colaborador': 'Esqueci Minha Senha — Colaborador da Rádio',
-  'login-colaborador': 'Rádio Nordeste FM 104,9 — Área do Colaborador',
-  'criar-cadastro-colaborador': 'Criar cadastro — Colaborador da Rádio',
+  'esqueci-senha-colaborador': 'Esqueci Minha Senha — Colaborador Rádio Nordeste',
+  'login-colaborador': 'Área do Colaborador Rádio Nordeste',
+  'criar-cadastro-colaborador': 'Criar cadastro — Colaborador Rádio Nordeste',
 };
 
 export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: (t: TelaPublica) => void }) {
@@ -125,17 +125,17 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste-grande.png" alt="Rádio Nordeste FM 104,9" />
             </div>
             <p style={{ fontSize: '0.92rem', color: 'var(--muted)' }}>
-              <b>Um só login.</b> Se você é associado, abre a AMARBN. Se é colaborador,
+              <b>Um só login.</b> Se você é Associado AMARBN, abre a AMARBN. Se é Colaborador Rádio Nordeste,
               abre a Rádio. Se é os dois, você alterna nas abas — sem sair e entrar de novo.
             </p>
             <Campo name="login" required rotulo="E-mail, CPF, matrícula ou código" placeholder="seu@email.com, CPF, 0001 ou R001" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <div className="login-links">
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de associado</a>
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de colaborador</a>
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha'); }}>Esqueci minha senha (associado)</a>
-              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha-colaborador'); }}>Esqueci minha senha (colaborador)</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de Associado AMARBN</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de Colaborador Rádio Nordeste</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha'); }}>Esqueci minha senha (Associado AMARBN)</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha-colaborador'); }}>Esqueci minha senha (Colaborador Rádio Nordeste)</a>
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-admin'); }}>Sou da diretoria</a>
             </div>
           </form>
@@ -217,7 +217,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-associado'); }}>
-                Entrar na Área do Associado
+                Entrar na Área do Associado AMARBN
               </a>
             </p>
           </form>
@@ -285,7 +285,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-colaborador'); }}>
-                Entrar na Área do Colaborador
+                Entrar na Área do Colaborador Rádio Nordeste
               </a>
             </p>
           </form>
@@ -346,7 +346,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </>
             )}
             <Botao disabled={carregando}>
-              {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar na Área do Colaborador' : 'Criar minha senha e entrar'}
+              {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar na Área do Colaborador Rádio Nordeste' : 'Criar minha senha e entrar'}
             </Botao>
             <p style={{ fontSize: '0.88rem' }}>
               Não é você?{' '}
@@ -466,7 +466,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <p style={{ fontSize: '0.88rem' }}>
               Já tem cadastro e senha?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-colaborador'); }}>
-                Entrar na Área do Colaborador
+                Entrar na Área do Colaborador Rádio Nordeste
               </a>
             </p>
           </form>

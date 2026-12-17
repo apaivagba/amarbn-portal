@@ -46,7 +46,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'historico', rotulo: '📚 Histórico contribuições' },
   { id: 'minha-area', rotulo: '💚 Minha área' },
   { id: 'notificacoes', rotulo: '🔔 Notificações' },
-  { id: 'associados', rotulo: 'Associados' },
+  { id: 'associados', rotulo: 'Associados AMARBN' },
   { id: 'mensalidades', rotulo: 'Mensalidades' },
   { id: 'pagamentos', rotulo: '⬇️ Baixa manual / Pagamentos' },
   { id: 'financeiro', rotulo: '💰 Financeiro' },
@@ -140,7 +140,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
               window.setTimeout(() => document.getElementById('baixa-manual-associado')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
             }}
           >
-            ⬇️ Baixa manual do associado
+            ⬇️ Baixa manual do Associado AMARBN
           </button>
           <span style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
             Pagou fora do app ou não soube informar? Dê a baixa e libere o recibo.
@@ -289,7 +289,7 @@ function Painel({ irPara, nivel, somenteLeitura, usuarioId, aoAvisar, aoErro }: 
         />
       )}
       <div className="grade grade-4">
-        <div className="cartao indicador"><div className="valor">{ind.total}</div><div className="rotulo">Associados</div></div>
+        <div className="cartao indicador"><div className="valor">{ind.total}</div><div className="rotulo">Associados AMARBN</div></div>
         <div className="cartao indicador destaque"><div className="valor">{ind.ativos}</div><div className="rotulo">Ativos</div></div>
         {veFinanceiro && (<div className="cartao indicador erro"><div className="valor">{ind.inadimplentes}</div><div className="rotulo">Inadimplentes</div></div>)}
         {veFinanceiro && (<div className="cartao indicador"><div className="valor">{brl(ind.arrecMes)}</div><div className="rotulo">Arrecadado no mês</div></div>)}
@@ -313,10 +313,10 @@ function Painel({ irPara, nivel, somenteLeitura, usuarioId, aoAvisar, aoErro }: 
 
       <Cartao titulo="Atalhos">
         <div className="acoes">
-          <Botao onClick={() => irPara('associados')}>Cadastrar associado</Botao>
+          <Botao onClick={() => irPara('associados')}>Cadastrar Associado AMARBN</Botao>
           {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>⬇️ Baixa manual do associado</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('dashboard')}>📊 Dashboard de contribuições — meta</Botao>)}
-          {veFinanceiro && (<Botao variante="secundario" onClick={() => irPara('historico')}>📚 Histórico de contribuições do associado</Botao>)}
+          {veFinanceiro && (<Botao variante="secundario" onClick={() => irPara('historico')}>📚 Histórico de contribuições do Associado AMARBN</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('financeiro')}>💰 Financeiro — entradas e saídas</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('prestacao')}>Prestação de contas</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>)}
@@ -339,6 +339,7 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
   const [ver, setVer] = useState<Associado | null>(null);
   const [excluindo, setExcluindo] = useState<Associado | null>(null);
   const [apagando, setApagando] = useState(false);
+  const [confirmouExcluir, setConfirmouExcluir] = useState(false);
   const [idsComAcesso, setIdsComAcesso] = useState<Set<string>>(new Set());
 
   async function carregar() {
@@ -353,7 +354,7 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
 
   return (
     <div className="grade">
-      <Cartao titulo="Associados" acao={somenteLeitura ? undefined : <Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar associado</Botao>}>
+      <Cartao titulo="Associados AMARBN" acao={somenteLeitura ? undefined : <Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar Associado AMARBN</Botao>}>
         <input
           placeholder="Pesquisar por nome, matrícula ou CPF…"
           value={busca}
@@ -369,7 +370,7 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
               {lista.map((a) => (
                 <tr key={a.id}>
                   <td>{a.matricula}</td>
-                  <td>{a.nome}{!idsComAcesso.has(a.id) && (
+                  <td>{a.nome} <span className="etiqueta etiqueta-ativo">Associado AMARBN</span>{!idsComAcesso.has(a.id) && (
                     <div><span className="etiqueta etiqueta-pendente">⏳ sem acesso ao app — pré-cadastro</span></div>
                   )}</td>
                   <td>{a.cpf || '—'}</td>
@@ -383,7 +384,7 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
                     {!somenteLeitura && (
                       <>
                         <button className="btn btn-fantasma-escuro" onClick={() => { setEditando(a); setNovo(false); }}>Editar</button>{' '}
-                        <button className="btn btn-perigo" onClick={() => setExcluindo(a)}>Excluir</button>
+                        <button className="btn btn-perigo" onClick={() => { setConfirmouExcluir(false); setExcluindo(a); }}>Excluir</button>
                       </>
                     )}
                   </td>
@@ -392,7 +393,7 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
             </tbody>
           </table>
         </div>
-        {lista.length === 0 && <p>Nenhum associado encontrado.</p>}
+        {lista.length === 0 && <p>Nenhum Associado AMARBN encontrado.</p>}
       </Cartao>
 
       {ver && (
@@ -405,17 +406,22 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
       )}
 
       {excluindo && (
-        <Modal titulo={`Excluir ${excluindo.nome}?`} aoFechar={() => setExcluindo(null)}>
+        <Modal titulo={`⚠️ Confirmar exclusão — Associado AMARBN`} aoFechar={() => { setExcluindo(null); setConfirmouExcluir(false); }}>
+          <p><span className="etiqueta etiqueta-ativo">Associado AMARBN</span></p>
           <p>
-            Esta ação apaga o associado <strong>{excluindo.nome}</strong> (matrícula{' '}
+            Você confirma a exclusão deste <strong>Associado AMARBN</strong>? Esta ação apaga <strong>{excluindo.nome}</strong> (matrícula{' '}
             {excluindo.matricula}) e todo o seu histórico: mensalidades, pagamentos, recibos e
             carteirinha. Não é possível desfazer.
           </p>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '12px 0' }}>
+            <input type="checkbox" checked={confirmouExcluir} onChange={(e) => setConfirmouExcluir(e.target.checked)} />
+            <span>Confirmo que quero excluir este Associado AMARBN e todo o seu histórico.</span>
+          </label>
           <div className="botoes">
-            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <Botao variante="secundario" onClick={() => { setExcluindo(null); setConfirmouExcluir(false); }}>Cancelar</Botao>
             <button
               className="btn btn-perigo"
-              disabled={apagando}
+              disabled={apagando || !confirmouExcluir}
               onClick={async () => {
                 const alvo = excluindo;
                 setApagando(true);
@@ -423,16 +429,16 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
                   await deleteAssociado(alvo.id);
                   setExcluindo(null);
                   await carregar();
-                  aoAvisar('Associado excluído com sucesso.');
+                  aoAvisar('Associado AMARBN excluído com sucesso.');
                   await registrarLog(sessao?.usuarioId ?? null, 'exclusao_associado', `Exclusão de ${alvo.nome} (matrícula ${alvo.matricula})`);
                 } catch (e) {
-                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir associado.');
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir Associado AMARBN.');
                 } finally {
                   setApagando(false);
                 }
               }}
             >
-              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+              {apagando ? 'Excluindo…' : 'Sim, excluir Associado AMARBN'}
             </button>
           </div>
         </Modal>

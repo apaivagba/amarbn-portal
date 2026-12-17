@@ -366,10 +366,10 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
 }) {
   const ehDiretoria = sessao.papel === 'admin';
   const areas: { id: AreaId; rotulo: string; descricao: string; logo: string }[] = [];
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) areas.push({ id: 'diretoria-amarbn', rotulo: '🏛️ Diretoria AMARBN', descricao: 'Associados, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg' });
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) areas.push({ id: 'diretoria-radio', rotulo: '📻 Diretoria Nordeste FM', descricao: 'Programas, colaboradores e financeiro da rádio', logo: '/logo-nordeste-grande.png' });
-  if (sessao.associadoId) areas.push({ id: 'associado', rotulo: ehDiretoria ? '💚 Meu cadastro de associado' : '💚 AMARBN — Associado', descricao: 'Minhas contribuições, recibos, carnê e carteirinha', logo: '/logo-amarbn.jpg' });
-  if (sessao.colaboradorId) areas.push({ id: 'colaborador', rotulo: ehDiretoria ? '🎙️ Meu cadastro de colaborador' : '📻 Rádio Nordeste FM — Colaborador', descricao: 'Meu programa, contribuição, crachá e documentos', logo: '/logo-nordeste-grande.png' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) areas.push({ id: 'diretoria-amarbn', rotulo: '🏛️ Diretoria AMARBN', descricao: 'Associados AMARBN, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) areas.push({ id: 'diretoria-radio', rotulo: '📻 Diretoria Nordeste FM', descricao: 'Programas, Colaboradores Rádio Nordeste e financeiro da rádio', logo: '/logo-nordeste-grande.png' });
+  if (sessao.associadoId) areas.push({ id: 'associado', rotulo: ehDiretoria ? '💚 Meu cadastro — Associado AMARBN' : '💚 Associado AMARBN', descricao: 'Minhas contribuições, recibos, carnê e carteirinha', logo: '/logo-amarbn.jpg' });
+  if (sessao.colaboradorId) areas.push({ id: 'colaborador', rotulo: ehDiretoria ? '🎙️ Meu cadastro — Colaborador Rádio Nordeste' : '📻 Colaborador Rádio Nordeste', descricao: 'Meu programa, contribuição, crachá e documentos', logo: '/logo-nordeste-grande.png' });
 
   const padrao: AreaId | null = ehDiretoria
     ? (sessao.origem === 'radio' && areas.some((a) => a.id === 'diretoria-radio') ? 'diretoria-radio'
@@ -419,12 +419,12 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
         </main>
       ) : areaAtual === 'associado' ? (
         <main className="pagina">
-          {ehDiretoria && <Aviso tipo="info" texto="💚 Seu cadastro pessoal de associado, dentro do login da diretoria — sem precisar deslogar." />}
+          {ehDiretoria && <Aviso tipo="info" texto="💚 Seu cadastro pessoal de Associado AMARBN, dentro do login da diretoria — sem precisar deslogar." />}
           <MemberArea key={chaveArea} associadoIdDireto={sessao.associadoId ?? undefined} embutido />
         </main>
       ) : (
         <main className="pagina">
-          {ehDiretoria && <Aviso tipo="info" texto="🎙️ Seu cadastro pessoal de colaborador da rádio, dentro do login da diretoria — sem precisar deslogar." />}
+          {ehDiretoria && <Aviso tipo="info" texto="🎙️ Seu cadastro pessoal de Colaborador Rádio Nordeste, dentro do login da diretoria — sem precisar deslogar." />}
           <RadioArea key={chaveArea} colaboradorIdDireto={sessao.colaboradorId ?? undefined} embutido />
         </main>
       )}

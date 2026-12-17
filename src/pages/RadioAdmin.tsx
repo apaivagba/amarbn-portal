@@ -341,6 +341,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [carneDe, anoCarne]);
   const [apagando, setApagando] = useState(false);
+  const [confirmouExcluir, setConfirmouExcluir] = useState(false);
   const [extrasColab, setExtrasColab] = useState<Record<string, { programas?: string[]; valor_operador?: number }>>({});
 
   async function carregar() {
@@ -358,7 +359,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
 
   return (
     <div className="grade">
-      <Cartao titulo="Colaboradores da rádio" acao={<Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar colaborador</Botao>}>
+      <Cartao titulo="Colaboradores Rádio Nordeste" acao={<Botao onClick={() => { setEditando(null); setNovo(true); }}>+ Cadastrar Colaborador Rádio Nordeste</Botao>}>
         <input
           placeholder="Pesquisar por nome, código ou CPF…"
           value={busca}
@@ -366,11 +367,11 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
           style={{ width: '100%', padding: 9, border: '1px solid var(--borda)', borderRadius: 8, marginBottom: 12 }}
         />
         {lista.length === 0 ? (
-          <p>Nenhum colaborador cadastrado.</p>
+          <p>Nenhum Colaborador Rádio Nordeste cadastrado.</p>
         ) : (
           <div className="colaboradores-grade">
             {lista.map((c)=>(<div key={c.id} style={{border:'1px solid var(--borda)',borderRadius:12,padding:12}}>
-              <b>{c.nome}</b> <span>{c.codigo}</span> <span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span>
+              <b>{c.nome}</b> <span>{c.codigo}</span> <span className="etiqueta etiqueta-ativo">Colaborador Rádio Nordeste</span> <span className={`etiqueta etiqueta-${c.situacao}`}>{c.situacao}</span>
               <div style={{fontSize:'.9rem',margin:'6px 0'}}>{c.programa?.nome??'Sem programa'} • {ROTULOS_PAPEL_PROGRAMA[c.papel_programa??'sem_custo']} • {c.papel_programa==='responsavel'?brl(c.valor_mensalidade):'Sem custo'}</div>
               {(!c.cpf||!c.telefone)&&<div style={{color:'#b45309',fontSize:'.88rem'}}>⚠️ Cadastro pendente: completar CPF/telefone</div>}
               <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
@@ -379,7 +380,7 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                 {sessao?.nivel === 'master' && (
                   <BotaoAlterarSenha alvo={{ nome: c.nome, login: c.codigo, papel: 'colaborador_radio', colaboradorId: c.id }} aoAvisar={aoAvisar} aoErro={aoErro} />
                 )}
-                <button className="btn btn-perigo" onClick={()=>setExcluindo(c)}>Excluir</button>
+                <button className="btn btn-perigo" onClick={()=>{ setConfirmouExcluir(false); setExcluindo(c); }}>Excluir</button>
               </div></div>))}
           </div>
         )}
@@ -422,17 +423,22 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
       )}
 
       {excluindo && (
-        <Modal titulo={`Excluir ${excluindo.nome}?`} aoFechar={() => setExcluindo(null)}>
+        <Modal titulo="⚠️ Confirmar exclusão — Colaborador Rádio Nordeste" aoFechar={() => { setExcluindo(null); setConfirmouExcluir(false); }}>
+          <p><span className="etiqueta etiqueta-ativo">Colaborador Rádio Nordeste</span></p>
           <p>
-            Esta ação apaga o colaborador <strong>{excluindo.nome}</strong> (código{' '}
+            Você confirma a exclusão deste <strong>Colaborador Rádio Nordeste</strong>? Esta ação apaga <strong>{excluindo.nome}</strong> (código{' '}
             {excluindo.codigo}), seu acesso e todo o seu histórico: mensalidades e pagamentos.
             Não é possível desfazer.
           </p>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '12px 0' }}>
+            <input type="checkbox" checked={confirmouExcluir} onChange={(e) => setConfirmouExcluir(e.target.checked)} />
+            <span>Confirmo que quero excluir este Colaborador Rádio Nordeste e todo o seu histórico.</span>
+          </label>
           <div className="botoes">
-            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <Botao variante="secundario" onClick={() => { setExcluindo(null); setConfirmouExcluir(false); }}>Cancelar</Botao>
             <button
               className="btn btn-perigo"
-              disabled={apagando}
+              disabled={apagando || !confirmouExcluir}
               onClick={async () => {
                 const alvo = excluindo;
                 setApagando(true);
@@ -440,16 +446,16 @@ function ColaboradoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => voi
                   await deleteRadioColaborador(alvo.id);
                   setExcluindo(null);
                   await carregar();
-                  aoAvisar('Colaborador excluído com sucesso.');
+                  aoAvisar('Colaborador Rádio Nordeste excluído com sucesso.');
                   await registrarLog(sessao?.usuarioId ?? null, 'exclusao_colaborador_radio', `Exclusão de ${alvo.nome} (${alvo.codigo})`);
                 } catch (e) {
-                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir colaborador.');
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir Colaborador Rádio Nordeste.');
                 } finally {
                   setApagando(false);
                 }
               }}
             >
-              {apagando ? 'Excluindo…' : 'Excluir definitivamente'}
+              {apagando ? 'Excluindo…' : 'Sim, excluir Colaborador Rádio Nordeste'}
             </button>
           </div>
         </Modal>
@@ -1962,11 +1968,13 @@ function DeclaracoesRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void;
 }
 
 
-/** Declarações solicitadas pelos colaboradores: aprovar libera o PDF no
- * painel do colaborador. */
+/** Declarações solicitadas pelos Colaboradores Rádio Nordeste: aprovar libera o PDF no
+ * painel do Colaborador Rádio Nordeste. */
 function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<SolicitacaoDeclaracao[]>([]);
   const [editando, setEditando] = useState<SolicitacaoDeclaracao | null>(null);
+  const [excluindo, setExcluindo] = useState<SolicitacaoDeclaracao | null>(null);
+  const [confirmouExcluir, setConfirmouExcluir] = useState(false);
   async function carregar() {
     try { setLista(await listSolicitacoesDeclaracao()); } catch { setLista([]); }
   }
@@ -1976,12 +1984,13 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
   async function decidir(id: string, status: 'aprovada' | 'recusada') {
     try {
       await decidirSolicitacaoDeclaracao(id, status);
-      aoAvisar(status === 'aprovada' ? 'Declaração aprovada. O PDF já está disponível no painel do colaborador.' : 'Solicitação recusada.');
+      aoAvisar(status === 'aprovada' ? 'Declaração aprovada. O PDF já está disponível no painel do Colaborador Rádio Nordeste.' : 'Solicitação recusada.');
       await carregar();
     } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao decidir a solicitação.'); }
   }
-  async function excluir(id: string) {
-    try { await excluirSolicitacaoDeclaracao(id); await carregar(); }
+  async function excluir() {
+    if (!excluindo || !confirmouExcluir) return;
+    try { await excluirSolicitacaoDeclaracao(excluindo.id); setExcluindo(null); setConfirmouExcluir(false); await carregar(); aoAvisar('Solicitação de declaração do Colaborador Rádio Nordeste excluída.'); }
     catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao excluir.'); }
   }
   async function salvarEdicao(e: FormEvent<HTMLFormElement>, aprovarDepois: boolean) {
@@ -2001,7 +2010,7 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
       });
       if (aprovarDepois) {
         await decidirSolicitacaoDeclaracao(editando.id, 'aprovada');
-        aoAvisar('Declaração editada e aprovada. O PDF já está disponível no painel do colaborador.');
+        aoAvisar('Declaração editada e aprovada. O PDF já está disponível no painel do Colaborador Rádio Nordeste.');
       } else {
         aoAvisar('Declaração editada. Você pode aprovar quando estiver pronta.');
       }
@@ -2033,10 +2042,24 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
                 <Botao variante="perigo" onClick={() => decidir(s.id, 'recusada')}>Recusar</Botao>
               </>
             )}
-            <Botao variante="perigo" onClick={() => excluir(s.id)}>Excluir</Botao>
+            <Botao variante="perigo" onClick={() => { setConfirmouExcluir(false); setExcluindo(s); }}>Excluir</Botao>
           </div>
         </div>
       ))}
+      {excluindo && (
+        <Modal titulo="⚠️ Confirmar exclusão — Colaborador Rádio Nordeste" aoFechar={() => { setExcluindo(null); setConfirmouExcluir(false); }}>
+          <p><span className="etiqueta etiqueta-ativo">Colaborador Rádio Nordeste</span></p>
+          <p>Você confirma a exclusão da solicitação de declaração de <strong>{excluindo.nome}</strong> ({excluindo.codigo})? Não é possível desfazer.</p>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '12px 0' }}>
+            <input type="checkbox" checked={confirmouExcluir} onChange={(e) => setConfirmouExcluir(e.target.checked)} />
+            <span>Confirmo que quero excluir esta solicitação do Colaborador Rádio Nordeste.</span>
+          </label>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => { setExcluindo(null); setConfirmouExcluir(false); }}>Cancelar</Botao>
+            <Botao variante="perigo" disabled={!confirmouExcluir} onClick={excluir}>Sim, excluir</Botao>
+          </div>
+        </Modal>
+      )}
       {editando && (
         <Modal titulo={`Editar declaração — ${editando.nome}`} aoFechar={() => setEditando(null)}>
           <form key={editando.id} onSubmit={(e) => salvarEdicao(e, false)}>
@@ -2084,6 +2107,8 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
 function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [lista, setLista] = useState<SolicitacaoContrato[]>([]);
   const [editando, setEditando] = useState<SolicitacaoContrato | null>(null);
+  const [excluindo, setExcluindo] = useState<SolicitacaoContrato | null>(null);
+  const [confirmouExcluir, setConfirmouExcluir] = useState(false);
   async function carregar() {
     try { setLista(await listSolicitacoesContrato()); } catch { setLista([]); }
   }
@@ -2094,13 +2119,14 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
     try {
       await decidirSolicitacaoContrato(id, status);
       aoAvisar(status === 'validado'
-        ? 'Contrato validado e arquivado. O PDF já está disponível no painel do colaborador e aqui na administração.'
+        ? 'Contrato validado e arquivado. O PDF já está disponível no painel do Colaborador Rádio Nordeste e aqui na administração.'
         : 'Contrato recusado.');
       await carregar();
     } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao decidir o contrato.'); }
   }
-  async function excluir(id: string) {
-    try { await excluirSolicitacaoContrato(id); await carregar(); }
+  async function excluir() {
+    if (!excluindo || !confirmouExcluir) return;
+    try { await excluirSolicitacaoContrato(excluindo.id); setExcluindo(null); setConfirmouExcluir(false); await carregar(); aoAvisar('Contrato do Colaborador Rádio Nordeste excluído.'); }
     catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao excluir.'); }
   }
   async function salvarEdicao(e: FormEvent<HTMLFormElement>, validarDepois: boolean) {
@@ -2182,7 +2208,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
           {c.status === 'validado' && (
             <Botao variante="secundario" onClick={() => baixarPdf(c)}>Baixar PDF do contrato</Botao>
           )}
-          <Botao variante="perigo" onClick={() => excluir(c.id)}>Excluir</Botao>
+          <Botao variante="perigo" onClick={() => { setConfirmouExcluir(false); setExcluindo(c); }}>Excluir</Botao>
         </div>
       </div>
     );
@@ -2203,7 +2229,21 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
           {arquivados.map(item)}
         </>
       )}
-      {editando && (
+            {excluindo && (
+        <Modal titulo="⚠️ Confirmar exclusão — Colaborador Rádio Nordeste" aoFechar={() => { setExcluindo(null); setConfirmouExcluir(false); }}>
+          <p><span className="etiqueta etiqueta-ativo">Colaborador Rádio Nordeste</span></p>
+          <p>Você confirma a exclusão do contrato de <strong>{excluindo.nome}</strong> ({excluindo.codigo})? Não é possível desfazer.</p>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', margin: '12px 0' }}>
+            <input type="checkbox" checked={confirmouExcluir} onChange={(e) => setConfirmouExcluir(e.target.checked)} />
+            <span>Confirmo que quero excluir este contrato do Colaborador Rádio Nordeste.</span>
+          </label>
+          <div className="botoes">
+            <Botao variante="secundario" onClick={() => { setExcluindo(null); setConfirmouExcluir(false); }}>Cancelar</Botao>
+            <Botao variante="perigo" disabled={!confirmouExcluir} onClick={excluir}>Sim, excluir</Botao>
+          </div>
+        </Modal>
+      )}
+{editando && (
         <Modal titulo={`Editar contrato — ${editando.nome}`} aoFechar={() => setEditando(null)}>
           <form key={editando.id} onSubmit={(e) => salvarEdicao(e, false)}>
             <Campo name="nome" required rotulo="Nome do colaborador" defaultValue={editando.nome} />

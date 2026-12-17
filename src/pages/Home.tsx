@@ -157,11 +157,11 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <section className="acesso-destaque" aria-label="Área de acesso do usuário">
         <h3>👤 Área de acesso</h3>
         <p className="acesso-explica">
-          Associado entra na <b>AMARBN</b> • Colaborador entra na <b>Rádio</b> •
+          <b>Associado AMARBN</b> entra na AMARBN • <b>Colaborador Rádio Nordeste</b> entra na Rádio •
           Quem é os dois alterna nas abas, sem sair.
         </p>
         <button type="button" className="btn btn-primario acesso-entrar" onClick={() => irPara('login')}>
-          Entrar — associado e/ou colaborador ›
+          Entrar — Associado AMARBN e/ou Colaborador Rádio Nordeste ›
         </button>
         <div className="acesso-secundarios">
           <button type="button" className="btn btn-secundario" onClick={() => irPara('login-admin')}>
@@ -172,8 +172,8 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
           </button>
         </div>
         <div className="acesso-links">
-          <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de associado</a>
-          <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de colaborador</a>
+          <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de Associado AMARBN</a>
+          <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de Colaborador Rádio Nordeste</a>
           <a href="#" onClick={(e) => { e.preventDefault(); irPara('esqueci-senha'); }}>Esqueci minha senha</a>
         </div>
       </section>
@@ -182,7 +182,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <div className="grade grade-2 paineis-inicio">
         <div className="cartao painel proposta-cartao">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
-          <h3>💚 Sou associado</h3>
+          <h3>💚 Sou Associado AMARBN</h3>
           <ul>
             <li>Contribuições e histórico, com Pix e carnê</li>
             <li>Recibos e declaração de adimplência</li>
@@ -191,7 +191,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         </div>
         <div className="cartao painel proposta-cartao">
           <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
-          <h3>📻 Sou colaborador da rádio</h3>
+          <h3>📻 Sou Colaborador Rádio Nordeste</h3>
           <ul>
             <li>Meu programa e minha contribuição</li>
             <li>Crachá digital, contrato e declarações</li>
