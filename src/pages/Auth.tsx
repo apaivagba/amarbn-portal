@@ -9,7 +9,8 @@ import type { TelaPublica } from '../App';
 const TITULOS: Record<TelaPublica, string> = {
   home: '',
   noticias: 'Portal de Notícias — Rádio Nordeste FM 104,9',
-  'login-admin': 'Acesso da Diretoria',
+  'login': 'Entrar — Associado e/ou Colaborador',
+  'login-admin': 'Acesso da Diretoria (login único)',
   'login-associado': 'Área do Associado',
   'criar-cadastro': 'Criar cadastro',
   'esqueci-senha': 'Esqueci Minha Senha',
@@ -89,19 +90,55 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 onSubmit={(e) =>
                   enviar(async () => {
                     const fd = new FormData(e.currentTarget);
-                    await auth.entrarAdmin(String(fd.get('emailOuCpf')), String(fd.get('senha')), localStorage.getItem('amarbn_origem_login') === 'radio' ? 'radio' : 'amarbn');
+                    await auth.entrarAdmin(String(fd.get('emailOuCpf')), String(fd.get('senha')));
                   }, e)
                 }
               >
                 <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-                  Entre com o seu e-mail ou o seu CPF.
+                  Um só login da diretoria: ao entrar, você escolhe <b>AMARBN</b> ou
+                  <b> Rádio Nordeste FM</b> e troca pelas abas, sem sair. Seu cadastro
+                  pessoal de associado/colaborador fica dentro, sem novo login.
                 </p>
                 <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
                 <Campo name="senha" type="password" required rotulo="Senha" />
                 <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
+                <p style={{ fontSize: '0.88rem' }}>
+                  Quer entrar só como pessoa comum (associado/colaborador)?{' '}
+                  <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>Entrar aqui</a>
+                </p>
               </form>
             )}
           </>
+        )}
+
+        {tela === 'login' && (
+          <form
+            onSubmit={(e) =>
+              enviar(async () => {
+                const fd = new FormData(e.currentTarget);
+                await auth.entrarUnificado(String(fd.get('login')), String(fd.get('senha')));
+              }, e)
+            }
+          >
+            <div className="login-logos">
+              <img src="/logo-amarbn.jpg" alt="AMARBN" />
+              <img src="/logo-nordeste-grande.png" alt="Rádio Nordeste FM 104,9" />
+            </div>
+            <p style={{ fontSize: '0.92rem', color: 'var(--muted)' }}>
+              <b>Um só login.</b> Se você é associado, abre a AMARBN. Se é colaborador,
+              abre a Rádio. Se é os dois, você alterna nas abas — sem sair e entrar de novo.
+            </p>
+            <Campo name="login" required rotulo="E-mail, CPF, matrícula ou código" placeholder="seu@email.com, CPF, 0001 ou R001" autoComplete="username" />
+            <Campo name="senha" type="password" required rotulo="Senha" />
+            <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
+            <div className="login-links">
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de associado</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de colaborador</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha'); }}>Esqueci minha senha (associado)</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('esqueci-senha-colaborador'); }}>Esqueci minha senha (colaborador)</a>
+              <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login-admin'); }}>Sou da diretoria</a>
+            </div>
+          </form>
         )}
 
         {tela === 'login-associado' && (
@@ -109,7 +146,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarAssociado(String(fd.get('emailOuCpf')), String(fd.get('senha')));
+                await auth.entrarUnificado(String(fd.get('emailOuCpf')), String(fd.get('senha')));
               }, e)
             }
           >
@@ -191,7 +228,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             onSubmit={(e) =>
               enviar(async () => {
                 const fd = new FormData(e.currentTarget);
-                await auth.entrarColaborador(String(fd.get('emailOuCpf')), String(fd.get('senha')));
+                await auth.entrarUnificado(String(fd.get('emailOuCpf')), String(fd.get('senha')));
               }, e)
             }
           >

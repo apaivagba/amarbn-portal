@@ -989,3 +989,48 @@ table.tabela { width: 100%; max-width: 100%; }
   .financeiro-item-valor { justify-items: start; text-align: left; width: 100%; }
   .financeiro-item-acoes { justify-content: flex-start; }
 }
+
+/* ===== Reformulação 17/12/2026: proposta clara, acesso em evidência,
+   notícias discretas embaixo, abas AMARBN/Rádio num só login ===== */
+.proposta-logos { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; }
+.proposta-logos .logo-caixa img { max-height:74px; width:auto; max-width:min(240px,38vw); object-fit:contain; }
+.proposta-mais { font-size:1.6rem; font-weight:800; color:var(--laranja); }
+.proposta h2 { font-size:1.45rem; margin:10px 0 4px; }
+.acesso-destaque { margin-top:12px; background:linear-gradient(135deg,var(--azul) 0%,var(--azul-escuro) 100%); color:#fff; border-radius:16px; padding:18px; text-align:center; box-shadow:0 10px 24px rgba(20,70,127,.25); }
+.acesso-destaque h3 { margin:0 0 4px; font-size:1.25rem; }
+.acesso-explica { margin:0 auto 14px; max-width:560px; font-size:.94rem; opacity:.95; }
+.acesso-entrar { width:100%; max-width:520px; padding:15px 18px; font-size:1.08rem; background:var(--verde); border-radius:12px; }
+.acesso-entrar:hover { background:var(--verde-escuro); }
+.acesso-secundarios { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:10px; }
+.acesso-secundarios .btn { flex:1 1 200px; max-width:256px; }
+.acesso-links { display:flex; gap:6px 16px; justify-content:center; flex-wrap:wrap; margin-top:12px; font-size:.88rem; }
+.acesso-links a { color:#fff; font-weight:700; }
+.proposta-cartao { align-items:flex-start; text-align:left; }
+.proposta-cartao .logo-painel { align-self:center; }
+.proposta-cartao h3 { align-self:center; }
+.proposta-cartao ul { margin:6px 0 0; padding-left:20px; color:var(--muted); font-size:.92rem; line-height:1.55; }
+.noticias-discretas { opacity:.97; }
+.noticias-discretas .carrossel-noticias { border-left-width:3px; padding:10px 14px; }
+.noticias-discretas .carrossel-portal-btn { margin-top:8px; }
+.login-logos { display:flex; align-items:center; justify-content:center; gap:14px; margin-bottom:10px; }
+.login-logos img { max-height:56px; max-width:42%; object-fit:contain; }
+.login-links { display:flex; flex-direction:column; gap:8px; margin-top:14px; font-size:.9rem; }
+.abas-areas { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; padding:10px 12px 0; max-width:1080px; margin:0 auto; }
+.abas-areas button { flex:1 1 180px; max-width:340px; border:2px solid var(--borda); background:#fff; color:var(--azul); font-weight:800; font-size:.95rem; padding:11px 12px; border-radius:12px; cursor:pointer; }
+.abas-areas button.ativa { background:var(--azul); border-color:var(--azul); color:#fff; box-shadow:0 6px 16px rgba(30,90,168,.3); }
+.escolha-areas { text-align:center; }
+.escolha-areas h2 { color:var(--azul); margin:8px 0 4px; }
+.escolha-areas p { color:var(--muted); margin:0 0 16px; }
+.escolha-grade { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; max-width:860px; margin:0 auto; }
+.escolha-cartao { display:flex; flex-direction:column; align-items:center; gap:6px; background:#fff; border:2px solid var(--borda); border-radius:16px; padding:20px 16px; cursor:pointer; font-size:1rem; color:var(--texto); }
+.escolha-cartao:hover { border-color:var(--verde); transform:translateY(-2px); }
+.escolha-cartao img { max-height:70px; max-width:200px; object-fit:contain; }
+.escolha-cartao strong { color:var(--azul); font-size:1.05rem; }
+.escolha-cartao span { color:var(--muted); font-size:.9rem; }
+@media (max-width:640px) {
+  .proposta h2 { font-size:1.18rem; }
+  .proposta-logos .logo-caixa img { max-height:52px; }
+  .acesso-destaque { padding:14px 12px; }
+  .acesso-entrar { font-size:1rem; padding:14px 10px; }
+  .abas-areas button { flex:1 1 44%; font-size:.86rem; padding:10px 6px; }
+}

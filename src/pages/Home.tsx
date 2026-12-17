@@ -138,24 +138,67 @@ function AjudeAssociacao() {
 export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }) {
   return (
     <main className="pagina inicio-compacta">
-      {/* Identidade da associação no topo */}
-      <section className="hero">
-        <span className="logo-caixa">
-          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" />
-        </span>
+      {/* Proposta em 5 segundos: AMARBN + Rádio, um só lugar */}
+      <section className="hero proposta">
+        <div className="proposta-logos">
+          <span className="logo-caixa"><img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" /></span>
+          <span className="proposta-mais" aria-hidden="true">+</span>
+          <span className="logo-caixa"><img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" /></span>
+        </div>
+        <h2>AMARBN e Rádio Nordeste FM, num só lugar</h2>
         <p className="sub">
-          Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I — Guarabira/PB
-        </p>
-        <div className="faixa-verde" />
-        <div className="faixa-laranja" />
-        <p className="hero-dados">
-          CNPJ 08.582.678/0001-31 • Fundada em 10/11/1987 • Rua Celina Pinto, 637 — Bairro Nordeste I,
-          Guarabira/PB — CEP 58203-490
+          A associação do Bairro Nordeste I e a nossa rádio comunitária 104,9 —
+          suas contribuições, recibos, carteirinha, programa e documentos aqui,
+          com <b>um só login</b>.
         </p>
       </section>
 
-      {/* Notícias em faixa compacta, em toda a largura da página */}
-      <CarrosselNoticias irPara={irPara} />
+      {/* ÁREA DE ACESSO EM EVIDÊNCIA (Alex, 17/12/2026) */}
+      <section className="acesso-destaque" aria-label="Área de acesso do usuário">
+        <h3>👤 Área de acesso</h3>
+        <p className="acesso-explica">
+          Associado entra na <b>AMARBN</b> • Colaborador entra na <b>Rádio</b> •
+          Quem é os dois alterna nas abas, sem sair.
+        </p>
+        <button type="button" className="btn btn-primario acesso-entrar" onClick={() => irPara('login')}>
+          Entrar — associado e/ou colaborador ›
+        </button>
+        <div className="acesso-secundarios">
+          <button type="button" className="btn btn-secundario" onClick={() => irPara('login-admin')}>
+            🏛️ Acesso da Diretoria
+          </button>
+          <button type="button" className="btn btn-fantasma-escuro" onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/reporter`, '_blank', 'noopener')}>
+            ✍️ Área do Repórter
+          </button>
+        </div>
+        <div className="acesso-links">
+          <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de associado</a>
+          <a href="#" onClick={(e) => { e.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de colaborador</a>
+          <a href="#" onClick={(e) => { e.preventDefault(); irPara('esqueci-senha'); }}>Esqueci minha senha</a>
+        </div>
+      </section>
+
+      {/* O que cada um encontra */}
+      <div className="grade grade-2 paineis-inicio">
+        <div className="cartao painel proposta-cartao">
+          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
+          <h3>💚 Sou associado</h3>
+          <ul>
+            <li>Contribuições e histórico, com Pix e carnê</li>
+            <li>Recibos e declaração de adimplência</li>
+            <li>Carteirinha digital e votações</li>
+          </ul>
+        </div>
+        <div className="cartao painel proposta-cartao">
+          <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
+          <h3>📻 Sou colaborador da rádio</h3>
+          <ul>
+            <li>Meu programa e minha contribuição</li>
+            <li>Crachá digital, contrato e declarações</li>
+            <li>Notificações e envio de notícias</li>
+          </ul>
+        </div>
+      </div>
 
       <CartaoInstalarApp />
 
@@ -166,48 +209,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
         />
       )}
 
-      {/* Áreas de acesso */}
-      <div className="grade grade-2 paineis-inicio">
-        <div className="cartao painel">
-          <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
-          <h3>Área do Associado</h3>
-          <div className="painel-botoes">
-            <Botao variante="secundario" onClick={() => irPara('login-associado')}>
-              Área do Associado
-            </Botao>
-            <Botao onClick={() => irPara('criar-cadastro')}>
-              Criar cadastro
-            </Botao>
-            <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha')}>
-              Esqueci minha senha
-            </button>
-            <button className="btn btn-fantasma-escuro" onClick={() => { localStorage.setItem('amarbn_origem_login', 'amarbn'); irPara('login-admin'); }}>
-              Acesso da Diretoria da AMARBN
-            </button>
-          </div>
-        </div>
-
-        <div className="cartao painel">
-          <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
-          <h3>Rádio Nordeste FM 104,9 — Colaboradores</h3>
-          <div className="painel-botoes">
-            <Botao variante="secundario" onClick={() => irPara('login-colaborador')}>
-              Acesso do Colaborador
-            </Botao>
-            <Botao onClick={() => window.open(`${PORTAL_NOTICIAS_URL}/#/reporter`, '_blank', 'noopener')}>
-              ✍️ Área do Repórter Nordeste FM
-            </Botao>
-            <Botao onClick={() => irPara('criar-cadastro-colaborador')}>
-              Criar cadastro
-            </Botao>
-            <button className="btn btn-fantasma-escuro" onClick={() => irPara('esqueci-senha-colaborador')}>
-              Esqueci minha senha
-            </button>
-            <button className="btn btn-fantasma-escuro" onClick={() => { localStorage.setItem('amarbn_origem_login', 'radio'); irPara('login-admin'); }}>
-              Acesso da Diretoria da Rádio
-            </button>
-          </div>
-        </div>
+      {/* Notícias embaixo, discretas e fáceis de acessar (Alex, 17/12/2026) */}
+      <div className="noticias-discretas">
+        <CarrosselNoticias irPara={irPara} />
       </div>
 
       <AjudeAssociacao />

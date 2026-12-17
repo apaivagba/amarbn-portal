@@ -22,7 +22,7 @@ import { VotacoesArea } from '../components/enquetes';
 import { AbaNotificacoesPessoa, type AvisoDerivado } from '../components/notificacoes';
 import { BotaoMinhaSenha } from '../components/alterar-senha';
 
-export default function RadioArea() {
+export default function RadioArea({ colaboradorIdDireto, embutido }: { colaboradorIdDireto?: string; embutido?: boolean } = {}) {
   const { sessao, sair } = useAuth();
   const [colaborador, setColaborador] = useState<RadioColaborador | null>(null);
   const [mensalidades, setMensalidades] = useState<RadioMensalidade[]>([]);
@@ -47,7 +47,7 @@ export default function RadioArea() {
   const [horaFim, setHoraFim] = useState('');
   const [responsaveis, setResponsaveis] = useState<Record<string, RadioColaborador>>({});
 
-  const colaboradorId = sessao?.colaboradorId ?? '';
+  const colaboradorId = colaboradorIdDireto ?? sessao?.colaboradorId ?? '';
 
   /** A "página inicial" do colaborador: fecha o carnê e volta ao topo. */
   function voltarInicio() {
@@ -186,12 +186,12 @@ export default function RadioArea() {
   }
 
   if (!colaborador) {
+    const carregando = erro ? <Aviso tipo="erro" texto={erro} /> : <p>Carregando seus dados…</p>;
+    if (embutido) return <div>{carregando}</div>;
     return (
       <div>
         <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
-        <main className="pagina">
-          {erro ? <Aviso tipo="erro" texto={erro} /> : <p>Carregando seus dados…</p>}
-        </main>
+        <main className="pagina">{carregando}</main>
       </div>
     );
   }
@@ -207,10 +207,9 @@ export default function RadioArea() {
   const bloqueantes = ehOperador ? remuneracoes.filter((r) => remuneracaoBloqueandoOperador(r)) : [];
   const bloqueado = bloqueantes.length > 0;
 
-  return (
-    <div>
-      <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
-      <main className="pagina">
+  const conteudoRadio = (
+    <>
+      <main className={embutido ? undefined : 'pagina'}>
         {ehResponsavel && (
           <PopupContribuicao chave={`popup-contribuicao-colaborador-${colaborador.id}`} titulo="💚 Por que doar regularmente?">
             <p style={{ marginTop: 0 }}>
@@ -869,6 +868,13 @@ export default function RadioArea() {
           </>)}
         </div>
       </main>
+    </>
+  );
+  if (embutido) return conteudoRadio;
+  return (
+    <div>
+      <CabecalhoRadio nome={sessao?.nome} aoSair={sair} aoClicarLogo={voltarInicio} />
+      {conteudoRadio}
       <footer className="rodape">
         Rádio Nordeste FM 104,9 — Área do Colaborador
         <br />

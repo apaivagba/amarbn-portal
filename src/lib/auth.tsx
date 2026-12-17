@@ -23,6 +23,10 @@ interface AuthContexto {
   sessao: Sessao | null;
   carregando: boolean;
   entrarAdmin: (emailOuCpf: string, senha: string, origem?: 'amarbn' | 'radio') => Promise<void>;
+  /** Login único da pessoa comum (Alex, 17/12/2026): um só login para
+   * associado e/ou colaborador — quem tem os dois cadastros entra uma
+   * vez e alterna nas abas AMARBN / Rádio Nordeste FM. */
+  entrarUnificado: (login: string, senha: string) => Promise<void>;
   entrarAssociado: (emailCpfOuMatricula: string, senha: string) => Promise<void>;
   criarPrimeiroAdmin: (nome: string, email: string, senha: string) => Promise<void>;
   criarCadastro: (dados: {
@@ -93,6 +97,88 @@ async function buscarUsuario(login: string, papel: Papel) {
 }
 
 /** E-mail digitado no login/cadastro (login aceita e-mail ou CPF — Alex, 14/12/2026). */
+type UsuarioRow = {
+  id: string; nome: string; login: string; senha_hash: string; papel: Papel;
+  nivel: string | null; associado_id: string | null; colaborador_id: string | null;
+};
+type PessoaRow = {
+  id: string; nome: string; cpf: string | null; email: string | null;
+  matricula?: string; codigo?: string;
+};
+
+/** Mesma pessoa nos dois cadastros? Compara CPF e e-mail (só quando os
+ * dois lados têm o dado). Nome igual sozinho NÃO liga cadastros. */
+function mesmaPessoa(a: PessoaRow, b: PessoaRow): boolean {
+  const cpfA = somenteDigitos(a.cpf ?? ''); const cpfB = somenteDigitos(b.cpf ?? '');
+  if (cpfA.length === 11 && cpfA === cpfB) return true;
+  const emA = (a.email ?? '').trim().toLowerCase(); const emB = (b.email ?? '').trim().toLowerCase();
+  return Boolean(emA) && emA === emB;
+}
+
+async function listarPessoas(tabela: 'associados' | 'radio_colaboradores'): Promise<PessoaRow[]> {
+  const sb = requireSupabase();
+  const cols = tabela === 'associados' ? 'id, nome, cpf, email, matricula' : 'id, nome, cpf, email, codigo';
+  const { data } = await sb.from(tabela).select(cols);
+  return ((data as PessoaRow[] | null) ?? []);
+}
+
+/** Acha a pessoa pelo identificador digitado (e-mail, CPF, matrícula ou
+ * código R) em cada cadastro. */
+function acharPorLogin(pessoas: PessoaRow[], valor: string, tipo: 'associado' | 'colaborador'): PessoaRow | null {
+  const v = valor.trim();
+  const digitos = somenteDigitos(v);
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+    return pessoas.find((x) => (x.email ?? '').trim().toLowerCase() === v.toLowerCase()) ?? null;
+  }
+  if (digitos.length === 11) return pessoas.find((x) => somenteDigitos(x.cpf ?? '') === digitos) ?? null;
+  if (tipo === 'associado' && digitos.length > 0 && digitos.length <= 4) {
+    return pessoas.find((x) => x.matricula === digitos.padStart(4, '0')) ?? null;
+  }
+  if (tipo === 'colaborador') {
+    const cod = v.toUpperCase();
+    return pessoas.find((x) => x.codigo === cod)
+      ?? (digitos.length > 0 && digitos.length <= 3 ? pessoas.find((x) => x.codigo === `R${digitos.padStart(3, '0')}`) ?? null : null);
+  }
+  return null;
+}
+
+async function usuarioDaPessoa(pessoa: PessoaRow, papel: Papel): Promise<UsuarioRow | null> {
+  const sb = requireSupabase();
+  const coluna = papel === 'associado' ? 'associado_id' : 'colaborador_id';
+  const { data } = await sb.from('usuarios').select('*').eq(coluna, pessoa.id).eq('papel', papel).eq('ativo', true).maybeSingle();
+  return (data as UsuarioRow | null) ?? null;
+}
+
+/** Completa a sessão com o outro cadastro da mesma pessoa (associado +
+ * colaborador) e com o cadastro pessoal de quem é da diretoria, para
+ * ninguém precisar deslogar e logar de novo (Alex, 17/12/2026). */
+async function completarCadastros(base: Sessao): Promise<Sessao> {
+  try {
+    const [associados, colaboradores] = await Promise.all([listarPessoas('associados'), listarPessoas('radio_colaboradores')]);
+    let meuAssociado = associados.find((a) => a.id === base.associadoId) ?? null;
+    let meuColaborador = colaboradores.find((c) => c.id === base.colaboradorId) ?? null;
+    const emailLogin = (base.login ?? '').trim().toLowerCase();
+    if (!meuAssociado && emailLogin.includes('@')) meuAssociado = associados.find((a) => (a.email ?? '').trim().toLowerCase() === emailLogin) ?? null;
+    if (!meuColaborador && emailLogin.includes('@')) meuColaborador = colaboradores.find((c) => (c.email ?? '').trim().toLowerCase() === emailLogin) ?? null;
+    if (base.papel === 'admin') {
+      // Cadastro pessoal do diretor: e-mail primeiro; sem e-mail que
+      // bata, nome completo único (mesma regra da antiga Minha área).
+      const nomeNorm = normalizarTexto(base.nome ?? '');
+      if (!meuAssociado && nomeNorm) { const c = associados.filter((a) => normalizarTexto(a.nome) === nomeNorm); if (c.length === 1) meuAssociado = c[0]; }
+      if (!meuColaborador && nomeNorm) { const c = colaboradores.filter((x) => normalizarTexto(x.nome) === nomeNorm); if (c.length === 1) meuColaborador = c[0]; }
+    }
+    if (meuAssociado && !meuColaborador) meuColaborador = colaboradores.find((c) => mesmaPessoa(meuAssociado!, c)) ?? null;
+    if (meuColaborador && !meuAssociado) meuAssociado = associados.find((a) => mesmaPessoa(meuColaborador!, a)) ?? null;
+    return {
+      ...base,
+      associadoId: meuAssociado?.id ?? base.associadoId ?? null,
+      matricula: meuAssociado?.matricula ?? base.matricula ?? null,
+      colaboradorId: meuColaborador?.id ?? base.colaboradorId ?? null,
+      codigo: meuColaborador?.codigo ?? base.codigo ?? null,
+    };
+  } catch { return base; }
+}
+
 function ehEmail(valor: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valor.trim());
 }
@@ -143,7 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
   }
 
-  async function entrarAdmin(emailOuCpf: string, senha: string, origem: 'amarbn' | 'radio' = 'amarbn') {
+  async function entrarAdmin(emailOuCpf: string, senha: string, origem?: 'amarbn' | 'radio') {
     const valor = emailOuCpf.trim();
     let usuario = ehEmail(valor) ? await buscarUsuario(normalizarEmail(valor), 'admin') : null;
     if (!usuario && somenteDigitos(valor).length === 11) {
@@ -170,13 +256,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     if (!usuario) throw new Error('Acesso da diretoria não encontrado. Confira o e-mail ou CPF digitado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
-    if (!podeEntrarPor(usuario.nivel, origem)) {
+    // Login único da diretoria (Alex, 17/12/2026): entra uma vez e
+    // escolhe AMARBN ou Nordeste FM na tela seguinte — respeitando o
+    // nível: quem só tem um lado liberado cai direto nele.
+    if (origem && !podeEntrarPor(usuario.nivel, origem)) {
       throw new Error(
         origem === 'radio'
           ? 'Este cadastro é da diretoria da AMARBN e não tem acesso à área da rádio.'
           : 'Este cadastro é da diretoria da rádio e não tem acesso à área da AMARBN.',
       );
     }
+    const origemFinal = origem ?? (usuario.nivel === 'master' ? undefined : podeEntrarPor(usuario.nivel, 'radio') ? 'radio' : 'amarbn');
     // Minha área sem novo login: liga o diretor ao cadastro de
     // associado dele pelo e-mail (quando houver).
     let associadoIdDiretor: string | null = null;
@@ -188,15 +278,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       associadoIdDiretor = achado?.id ?? null;
     } catch { /* Minha área resolve pelo nome depois */ }
-    guardar({
+    guardar(await completarCadastros({
       usuarioId: usuario.id,
       nome: usuario.nome,
       login: usuario.login,
       papel: 'admin',
       nivel: usuario.nivel,
       associadoId: associadoIdDiretor,
-      origem,
-    });
+      origem: origemFinal,
+    }));
   }
 
   async function entrarAssociado(emailCpfOuMatricula: string, senha: string) {
@@ -237,13 +327,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('matricula')
       .eq('id', usuario.associado_id)
       .maybeSingle();
-    guardar({
+    guardar(await completarCadastros({
       usuarioId: usuario.id,
       nome: usuario.nome,
       login: usuario.login,
       papel: 'associado',
       associadoId: usuario.associado_id,
       matricula: (data as { matricula?: string } | null)?.matricula ?? usuario.login,
+    }));
+  }
+
+  /** Login único da pessoa comum: acha a pessoa como associado e/ou
+   * colaborador pelo e-mail, CPF, matrícula ou código. Quem tem os
+   * dois cadastros (mesmo CPF/e-mail) entra uma vez só e vê as duas
+   * abas; quem tem um só vê só a aba dele. */
+  async function entrarUnificado(login: string, senha: string) {
+    const valor = login.trim();
+    if (!valor) throw new Error('Informe seu e-mail, CPF, matrícula ou código.');
+    const [associados, colaboradores] = await Promise.all([listarPessoas('associados'), listarPessoas('radio_colaboradores')]);
+    let associado = acharPorLogin(associados, valor, 'associado');
+    let colaborador = acharPorLogin(colaboradores, valor, 'colaborador');
+    if (associado && !colaborador) colaborador = colaboradores.find((c) => mesmaPessoa(associado!, c)) ?? null;
+    if (colaborador && !associado) associado = associados.find((a) => mesmaPessoa(colaborador!, a)) ?? null;
+    if (!associado && !colaborador) {
+      throw new Error('Cadastro não encontrado. Confira o e-mail, CPF, matrícula ou código — ou toque em "Criar cadastro". Se você é da diretoria, use o acesso da diretoria.');
+    }
+    const hash = await hashSenha(senha);
+    const [uAssoc, uColab] = await Promise.all([
+      associado ? usuarioDaPessoa(associado, 'associado') : Promise.resolve(null),
+      colaborador ? usuarioDaPessoa(colaborador, 'colaborador_radio') : Promise.resolve(null),
+    ]);
+    const okAssoc = Boolean(uAssoc && uAssoc.senha_hash === hash);
+    const okColab = Boolean(uColab && uColab.senha_hash === hash);
+    if (!okAssoc && !okColab) {
+      if (!uAssoc && !uColab) throw new Error('Você já é cadastrado, mas ainda não criou sua senha. Toque em "Criar cadastro" para criar o acesso sem duplicar seu cadastro.');
+      throw new Error('Senha incorreta.');
+    }
+    // Senha conferida num dos cadastros da mesma pessoa libera os dois
+    // (login único); o papel guardado é o do cadastro conferido.
+    const principal = okAssoc ? uAssoc! : uColab!;
+    guardar({
+      usuarioId: principal.id,
+      nome: principal.nome,
+      login: principal.login,
+      papel: okAssoc ? 'associado' : 'colaborador_radio',
+      associadoId: associado?.id ?? null,
+      matricula: associado?.matricula ?? null,
+      colaboradorId: colaborador?.id ?? null,
+      codigo: colaborador?.codigo ?? null,
     });
   }
 
@@ -358,6 +489,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return mesmoNascimento || mesmoTelefone || mesmoEmail;
       });
       if (pendente) comCpf = [pendente];
+      if (!pendente) {
+        // Pré-cadastro retroativo só com o nome (Alex, 17/12/2026): os
+        // contribuintes antigos foram lançados sem CPF/telefone para
+        // completarem os dados ao criar o acesso. Vincula pelo nome
+        // exato (ou nome lançado sem o último sobrenome, ex.: "José
+        // Maurício Evaristo") quando houver UM único pré-cadastro da
+        // diretoria sem nenhum dado de contato — sem duplicar pessoa,
+        // histórico nem recibos. Havendo mais de um candidato, não
+        // vincula sozinho: a diretoria confere.
+        const tokensDados = nomeNorm.split(' ').filter(Boolean);
+        const candidatos = ((todos as typeof comCpf | null) ?? []).filter((a) => {
+          if (somenteDigitos(a.cpf ?? '')) return false;
+          if (a.nascimento || somenteDigitos(a.telefone ?? '') || somenteDigitos(a.whatsapp ?? '') || normalizarEmail(a.email)) return false;
+          if (!/Pré-cadastro feito pela diretoria/.test(a.observacoes ?? '')) return false;
+          const tokensCadastro = normalizarTexto(a.nome).split(' ').filter(Boolean);
+          return tokensDados.length >= 3
+            && tokensDados.every((t) => tokensCadastro.includes(t));
+        });
+        if (candidatos.length === 1) comCpf = candidatos;
+      }
     }
 
     if (comCpf.length > 0) {
@@ -584,14 +735,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('codigo')
       .eq('id', usuario.colaborador_id)
       .maybeSingle();
-    guardar({
+    guardar(await completarCadastros({
       usuarioId: usuario.id,
       nome: usuario.nome,
       login: usuario.login,
       papel: 'colaborador_radio',
       colaboradorId: usuario.colaborador_id,
       codigo: (data as { codigo?: string } | null)?.codigo ?? usuario.login,
-    });
+    }));
   }
 
   /** Quem a direção já cadastrou (pendente da grade ou associada como a
@@ -823,6 +974,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sessao,
         carregando,
         entrarAdmin,
+        entrarUnificado,
         entrarAssociado,
         criarPrimeiroAdmin,
         criarCadastro,
