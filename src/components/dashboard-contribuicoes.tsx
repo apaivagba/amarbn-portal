@@ -4,6 +4,7 @@ import {
   type Associado, type Mensalidade, type Pagamento,
 } from '../lib/db';
 import { brl, competenciaLabel, formatarData } from '../lib/format';
+import { gerarRelatorioPdf } from '../lib/pdf';
 import { Aviso, Botao, Campo, Cartao, SelectCampo } from './ui';
 
 /* Dashboard de contribuições da diretoria AMARBN (Alex, 17/12/2026):
@@ -117,6 +118,13 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
   const [situacao, setSituacao] = useState<'ativos' | 'todos' | 'ativo' | 'inativo' | 'suspenso'>('ativos');
   const [statusMeta, setStatusMeta] = useState<'todos' | 'bateram' | 'nao-bateram' | 'perto' | 'zero'>('todos');
   const [ordenacao, setOrdenacao] = useState<'progresso-desc' | 'progresso-asc' | 'falta-desc' | 'nome'>('progresso-desc');
+  // Relatórios de contribuições (Alex, 17/12/2026): detalhado (com nome
+  // dos sócios) ou simples (só valores das entradas), mensal ou anual,
+  // em PDF assinado por José Maurício com QR e em CSV/Excel.
+  const [tipoRelatorio, setTipoRelatorio] = useState<'detalhado' | 'simples'>('detalhado');
+  const [periodoRelatorio, setPeriodoRelatorio] = useState<'anual' | 'mensal'>('anual');
+  const [mesRelatorio, setMesRelatorio] = useState(String(new Date().getMonth() + 1).padStart(2, '0'));
+  const [gerandoPdf, setGerandoPdf] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -248,6 +256,178 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
   const listaBateram = filtradas.filter((l) => l.bateu);
   const listaNaoBateram = filtradas.filter((l) => !l.bateu);
 
+
+  /* ---------------- Relatórios mensal/anual de contribuições ----------------
+   * Base: contribuições baixadas pela COMPETÊNCIA (app, baixa manual e
+   * retroativo), mesma base do dashboard/meta. Detalhado respeita os
+   * filtros da tela (ano, situação, busca e meta); simples soma as
+   * entradas da base do filtro de situação/ano, sem nomes. */
+  const MESES_NOMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const competenciaRelatorio = `${ano}-${mesRelatorio}`;
+  const rotuloPeriodoRelatorio = periodoRelatorio === 'anual'
+    ? `Ano de ${ano}` : competenciaLabel(competenciaRelatorio);
+
+  const relatorio = useMemo(() => {
+    const idsBase = new Set(baseResumo.map((l) => l.associado.id));
+    const pagsDoAno = pagamentos.filter((pg) => {
+      const comp = pg.mensalidade?.competencia ?? pg.data_pagamento.slice(0, 7);
+      return comp.startsWith(ano) && idsBase.has(pg.associado_id);
+    });
+    const entradasPorMes = MESES_NOMES.map((nome, i) => {
+      const comp = `${ano}-${String(i + 1).padStart(2, '0')}`;
+      const doMes = pagsDoAno.filter((pg) =>
+        (pg.mensalidade?.competencia ?? pg.data_pagamento.slice(0, 7)).startsWith(comp));
+      return {
+        mes: nome, competencia: comp,
+        quantidade: doMes.length,
+        socios: new Set(doMes.map((pg) => pg.associado_id)).size,
+        total: doMes.reduce((soma, pg) => soma + Number(pg.valor), 0),
+      };
+    });
+    const totalAno = entradasPorMes.reduce((soma, m) => soma + m.total, 0);
+    const mesSel = entradasPorMes[Number(mesRelatorio) - 1];
+
+    let colunas: { rotulo: string; peso: number }[] = [];
+    let linhasRel: string[][] = [];
+    let rodape: string[] = [];
+
+    if (tipoRelatorio === 'simples' && periodoRelatorio === 'anual') {
+      colunas = [
+        { rotulo: 'Mês', peso: 3 }, { rotulo: 'Contribuições', peso: 2 },
+        { rotulo: 'Sócios', peso: 2 }, { rotulo: 'Entradas', peso: 3 },
+      ];
+      linhasRel = entradasPorMes.map((m) => [
+        `${m.mes}/${ano}`, String(m.quantidade), String(m.socios), brl(m.total),
+      ]);
+      rodape = [
+        `TOTAL DE ENTRADAS EM ${ano}: ${brl(totalAno)}`,
+        `${pagsDoAno.length} contribuição(ões) baixada(s) no ano • Média mensal: ${brl(totalAno / 12)}`,
+      ];
+    } else if (tipoRelatorio === 'simples') {
+      colunas = [
+        { rotulo: 'Mês', peso: 3 }, { rotulo: 'Contribuições', peso: 2 },
+        { rotulo: 'Sócios', peso: 2 }, { rotulo: 'Entradas', peso: 3 },
+      ];
+      linhasRel = [[
+        competenciaLabel(competenciaRelatorio), String(mesSel.quantidade),
+        String(mesSel.socios), brl(mesSel.total),
+      ]];
+      rodape = [
+        `TOTAL DE ENTRADAS EM ${competenciaLabel(competenciaRelatorio).toUpperCase()}: ${brl(mesSel.total)}`,
+        `Total acumulado em ${ano}: ${brl(totalAno)}`,
+      ];
+    } else if (periodoRelatorio === 'anual') {
+      colunas = [
+        { rotulo: 'Matr.', peso: 1.1 }, { rotulo: 'Sócio(a)', peso: 3.4 },
+        { rotulo: 'Meses pagos', peso: 1.4 }, { rotulo: 'Contribuído', peso: 1.8 },
+        { rotulo: `Meta ${brl(metaValor)}`, peso: 1.6 }, { rotulo: 'Falta', peso: 1.4 },
+        { rotulo: 'Abertas', peso: 1.1 },
+      ];
+      linhasRel = filtradas.map((l) => [
+        l.associado.matricula,
+        `${l.associado.nome}${l.associado.situacao !== 'ativo' ? ` (${l.associado.situacao})` : ''}`,
+        `${l.mesesPagos} (${l.mesesDoAno.map((c) => competenciaLabel(c).split('/')[0].slice(0, 3)).join(', ') || '—'})`,
+        brl(l.totalAno),
+        l.bateu ? '✅ Bateu' : `${l.percentual.toFixed(0)}%`,
+        l.bateu ? '—' : brl(l.falta),
+        String(l.abertasAno),
+      ]);
+      const totalFiltrado = filtradas.reduce((soma, l) => soma + l.totalAno, 0);
+      rodape = [
+        `TOTAL CONTRIBUÍDO EM ${ano} (lista acima): ${brl(totalFiltrado)}`,
+        `${filtradas.filter((l) => l.bateu).length} de ${filtradas.length} sócio(s) bateram a meta de ${brl(metaValor)} (${brl(meta.valorMensal)} × ${meta.meses} meses)`,
+        `Total de entradas de contribuições em ${ano}: ${brl(totalAno)}`,
+      ];
+    } else {
+      // Detalhado mensal: uma linha por sócio da lista filtrada, com o
+      // pagamento do mês (valor/data/forma) ou a parcela em aberto.
+      const pagsMes = new Map<string, Pagamento[]>();
+      pagamentos.forEach((pg) => {
+        const comp = pg.mensalidade?.competencia ?? pg.data_pagamento.slice(0, 7);
+        if (!comp.startsWith(competenciaRelatorio)) return;
+        const lista = pagsMes.get(pg.associado_id) ?? [];
+        lista.push(pg);
+        pagsMes.set(pg.associado_id, lista);
+      });
+      const abertaMes = new Map<string, Mensalidade>();
+      mensalidades.forEach((m) => {
+        if (m.situacao !== 'pago' && m.competencia.startsWith(competenciaRelatorio)) {
+          abertaMes.set(m.associado_id, m);
+        }
+      });
+      colunas = [
+        { rotulo: 'Matr.', peso: 1.1 }, { rotulo: 'Sócio(a)', peso: 3.6 },
+        { rotulo: 'Situação no mês', peso: 2 }, { rotulo: 'Valor', peso: 1.6 },
+        { rotulo: 'Data/forma', peso: 2.2 },
+      ];
+      let pagantes = 0;
+      let totalMesFiltrado = 0;
+      linhasRel = filtradas.map((l) => {
+        const pags = pagsMes.get(l.associado.id) ?? [];
+        if (pags.length > 0) {
+          pagantes += 1;
+          const total = pags.reduce((soma, pg) => soma + Number(pg.valor), 0);
+          totalMesFiltrado += total;
+          const ultimo = [...pags].sort((a, b) => b.data_pagamento.localeCompare(a.data_pagamento))[0];
+          return [
+            l.associado.matricula, l.associado.nome, '✅ Pago', brl(total),
+            `${formatarData(ultimo.data_pagamento)} • ${ultimo.forma}${pags.length > 1 ? ` (${pags.length} lançamentos)` : ''}`,
+          ];
+        }
+        const aberta = abertaMes.get(l.associado.id);
+        return [
+          l.associado.matricula, l.associado.nome,
+          aberta ? '⏳ Em aberto' : '— Sem lançamento',
+          aberta ? brl(Number(aberta.valor)) : '—',
+          aberta ? `Venc. ${formatarData(aberta.vencimento)}` : '—',
+        ];
+      });
+      rodape = [
+        `TOTAL DE ENTRADAS EM ${competenciaLabel(competenciaRelatorio).toUpperCase()} (lista acima): ${brl(totalMesFiltrado)}`,
+        `${pagantes} de ${filtradas.length} sócio(s) contribuíram no mês`,
+        `Total de entradas do mês (base do filtro de situação): ${brl(mesSel.total)} • Acumulado em ${ano}: ${brl(totalAno)}`,
+      ];
+    }
+    return { colunas, linhasRel, rodape, totalAno, mesSel };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagamentos, mensalidades, baseResumo, filtradas, ano, mesRelatorio,
+    tipoRelatorio, periodoRelatorio, metaValor, meta]);
+
+  const tituloRelatorio = tipoRelatorio === 'detalhado'
+    ? `RELATÓRIO ${periodoRelatorio === 'anual' ? 'ANUAL' : 'MENSAL'} DETALHADO DE CONTRIBUIÇÕES`
+    : `RELATÓRIO ${periodoRelatorio === 'anual' ? 'ANUAL' : 'MENSAL'} DE ENTRADAS — CONTRIBUIÇÕES`;
+
+  async function baixarRelatorioPdf() {
+    setGerandoPdf(true);
+    try {
+      await gerarRelatorioPdf(
+        tituloRelatorio,
+        `${rotuloPeriodoRelatorio} • AMARBN • Contribuições baixadas por competência` +
+          (tipoRelatorio === 'detalhado' ? ' • Lista conforme filtros do dashboard' : ' • Somente valores das entradas'),
+        relatorio.colunas,
+        relatorio.linhasRel.length ? relatorio.linhasRel : [['—']],
+        relatorio.rodape,
+        `relatorio-contribuicoes-${tipoRelatorio}-${periodoRelatorio}-${periodoRelatorio === 'anual' ? ano : competenciaRelatorio}.pdf`,
+      );
+      aoAvisar('Relatório em PDF gerado, assinado digitalmente por José Maurício Evaristo da Silva, presidente da AMARBN, com QR Code de verificação.');
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível gerar o relatório em PDF.');
+    } finally { setGerandoPdf(false); }
+  }
+
+  function baixarRelatorioCsv() {
+    const cabecalho = relatorio.colunas.map((c) => c.rotulo);
+    const csv = '﻿' + [cabecalho, ...relatorio.linhasRel, [], ...relatorio.rodape.map((r) => [r])]
+      .map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `relatorio-contribuicoes-${tipoRelatorio}-${periodoRelatorio}-${periodoRelatorio === 'anual' ? ano : competenciaRelatorio}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function baixarCsv() {
     const cabecalho = ['Matricula', 'Associado', 'Situacao', `Contribuido ${ano} (R$)`, 'Meta (R$)', 'Progresso %', 'Falta (R$)', 'Meses pagos', 'Bateu a meta'];
     const corpo = filtradas.map((l) => [
@@ -363,6 +543,71 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
           </Botao>
         </div>
         {carregando && <Aviso tipo="info" texto="Carregando contribuições…" />}
+      </Cartao>
+
+
+      <Cartao titulo="🧾 Relatórios de contribuições — mensal e anual">
+        <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.92rem' }}>
+          <b>Detalhado:</b> com nome dos sócios, meses pagos, meta e parcelas em aberto (respeita os filtros acima).{' '}
+          <b>Simples:</b> apenas os valores das entradas de contribuições, mês a mês e total do ano, sem nomes.
+          O PDF sai assinado digitalmente por <b>José Maurício Evaristo da Silva</b>, presidente da AMARBN, com QR Code de verificação.
+        </p>
+        <div className="form-linha">
+          <SelectCampo rotulo="Tipo de relatório" value={tipoRelatorio} onChange={(e) => setTipoRelatorio(e.target.value as typeof tipoRelatorio)}>
+            <option value="detalhado">Detalhado — com nome dos sócios</option>
+            <option value="simples">Simples — só valores das entradas</option>
+          </SelectCampo>
+          <SelectCampo rotulo="Período" value={periodoRelatorio} onChange={(e) => setPeriodoRelatorio(e.target.value as typeof periodoRelatorio)}>
+            <option value="anual">Anual ({ano})</option>
+            <option value="mensal">Mensal</option>
+          </SelectCampo>
+          {periodoRelatorio === 'mensal' && (
+            <SelectCampo rotulo="Mês" value={mesRelatorio} onChange={(e) => setMesRelatorio(e.target.value)}>
+              {MESES_NOMES.map((nome, i) => (
+                <option key={nome} value={String(i + 1).padStart(2, '0')}>{nome}/{ano}</option>
+              ))}
+            </SelectCampo>
+          )}
+        </div>
+        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+          <table style={{ width: '100%', minWidth: 560, borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+            <thead>
+              <tr>
+                {relatorio.colunas.map((c) => (
+                  <th key={c.rotulo} style={{ textAlign: 'left', padding: '6px 8px', background: '#1e5aa8', color: '#fff' }}>{c.rotulo}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {relatorio.linhasRel.slice(0, 15).map((linha, i) => (
+                <tr key={i} style={{ background: i % 2 ? '#f7f7f7' : '#fff' }}>
+                  {linha.map((cel, j) => (
+                    <td key={j} style={{ padding: '5px 8px', borderBottom: '1px solid #e5e7eb' }}>{cel}</td>
+                  ))}
+                </tr>
+              ))}
+              {relatorio.linhasRel.length === 0 && (
+                <tr><td colSpan={relatorio.colunas.length} style={{ padding: '8px', color: 'var(--muted)' }}>Sem dados neste período/filtro.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {relatorio.linhasRel.length > 15 && (
+          <p style={{ color: 'var(--muted)', fontSize: '0.85rem', margin: '6px 0 0' }}>
+            Prévia das 15 primeiras linhas de {relatorio.linhasRel.length} — o PDF/CSV traz a lista completa.
+          </p>
+        )}
+        <div style={{ marginTop: 8, fontWeight: 600, fontSize: '0.92rem' }}>
+          {relatorio.rodape.map((r) => <div key={r}>{r}</div>)}
+        </div>
+        <div className="acoes">
+          <Botao disabled={gerandoPdf || carregando} onClick={baixarRelatorioPdf}>
+            {gerandoPdf ? 'Gerando PDF…' : `📄 Baixar relatório ${tipoRelatorio} ${periodoRelatorio} em PDF (assinado + QR)`}
+          </Botao>
+          <Botao variante="secundario" disabled={carregando || relatorio.linhasRel.length === 0} onClick={baixarRelatorioCsv}>
+            Baixar em CSV/Excel
+          </Botao>
+        </div>
       </Cartao>
 
       {statusMeta !== 'nao-bateram' && statusMeta !== 'perto' && statusMeta !== 'zero' && (
