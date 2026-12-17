@@ -3,10 +3,12 @@ import {
   saveLancamentoAmarbn, saveRadioLancamento, uploadComprovante, vincularComprovante,
   listComprovantes, updateComprovante, deleteComprovante,
   getAcessoComprovantes, saveAcessoComprovantes, listAdmins,
-  type ComprovanteFinanceiro, type AdminRow,
+  identificarAssociadosPendentes, registrarPagamento, getTodasConfigs,
+  type ComprovanteFinanceiro, type AdminRow, type AssociadoPendenteIdentificado,
 } from '../lib/db';
 import { podeEnviarComprovante, rotuloNivel } from '../lib/permissoes';
-import { brl, formatarData, formatarDataHora } from '../lib/format';
+import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
+import { ModalIdentificacaoPendente } from './identificacao-pendente';
 import { useAuth } from '../lib/auth';
 import { Botao, Campo, Modal, SelectCampo } from './ui';
 
@@ -214,6 +216,8 @@ export function EnviarComprovante({
   const [lancando, setLancando] = useState(false);
   const [aberto, setAberto] = useState(false);
   const [arquivoAberto, setArquivoAberto] = useState(false);
+  const [candidatos, setCandidatos] = useState<AssociadoPendenteIdentificado[]>([]);
+  const [processandoIdentificacao, setProcessandoIdentificacao] = useState(false);
   const [recargaArquivo, setRecargaArquivo] = useState(0);
   const nomeLado = origem === 'amarbn' ? 'caixa da AMARBN' : 'financeiro da Rádio Nordeste FM';
 
@@ -248,8 +252,22 @@ export function EnviarComprovante({
   const podeLancar = !!arquivo && !!dados && dataConfirmada && dataValida
     && dados.destinatario.trim().length > 2 && dados.item.trim().length > 2 && valorNum > 0 && !lancando;
 
-  async function confirmarELancar() {
+  async function confirmarELancar(ignorarIdentificacao = false) {
     if (!arquivo || !dados || !podeLancar) return;
+    // Antes de confirmar (Alex, 17/12/2026): comprovante em nome de
+    // associado com parcela pendente é identificado para baixar a
+    // parcela e notificar, sem duplicar a contribuição no caixa.
+    if (origem === 'amarbn' && !ignorarIdentificacao) {
+      try {
+        const identificados = await identificarAssociadosPendentes(
+          `${dados.destinatario} ${dados.item}`, valorNum,
+        );
+        if (identificados.length > 0) {
+          setCandidatos(identificados);
+          return;
+        }
+      } catch { /* identificação nunca trava o lançamento */ }
+    }
     setLancando(true);
     try {
       const data = `${dados.ano}-${dados.mes.padStart(2, '0')}-${dados.dia.padStart(2, '0')}`;
@@ -293,6 +311,51 @@ export function EnviarComprovante({
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Não foi possível lançar. Confira os dados e tente de novo.');
     } finally { setLancando(false); }
+  }
+
+  /** Baixa a parcela do associado identificado no comprovante, arquiva o
+   * anexo vinculado ao pagamento e notifica o associado (recibo liberado
+   * só agora, após a confirmação). Nada entra em duplicidade no caixa. */
+  async function baixarIdentificado(
+    candidato: AssociadoPendenteIdentificado,
+    forma: 'dinheiro' | 'pix' | 'transferencia',
+  ) {
+    if (!arquivo || !dados) return;
+    setProcessandoIdentificacao(true);
+    try {
+      const data = `${dados.ano}-${dados.mes.padStart(2, '0')}-${dados.dia.padStart(2, '0')}`;
+      const descricaoLancamento = `${dados.destinatario.trim()} — ${dados.item.trim()}`;
+      const arquivado = await comprimirComprovante(arquivo);
+      const url = await uploadComprovante(origem, arquivado);
+      const config = await getTodasConfigs();
+      const { pagamento, recibo } = await registrarPagamento(
+        { ...candidato.parcelaSugerida, associado: candidato.associado },
+        forma, null, sessao?.usuarioId ?? 'admin',
+        config.responsavel || 'Administração AMARBN',
+        {
+          valor: valorNum, dataPagamento: data, manual: true,
+          observacao: `Identificado no comprovante: ${descricaoLancamento}`,
+        },
+      );
+      await vincularComprovante({
+        origem, lancamento_id: pagamento.id, url,
+        nome_arquivo: arquivado.name, tipo: 'entrada', valor: valorNum, data,
+        descricao: descricaoLancamento,
+        destinatario: dados.destinatario.trim(),
+        item: dados.item.trim(),
+        registrado_por: sessao?.nome ?? undefined,
+        registrado_por_id: sessao?.usuarioId ?? undefined,
+        tamanho_kb: Math.max(1, Math.round(arquivado.size / 1024)),
+        comprimido: arquivado !== arquivo,
+      });
+      aoAvisar(`Parcela de ${candidato.associado.nome} (${competenciaLabel(candidato.parcelaSugerida.competencia)}) baixada pelo comprovante e associado notificado. Recibo nº ${String(recibo.numero).padStart(4, '0')} liberado; comprovante arquivado. ✅`);
+      setCandidatos([]);
+      setArquivo(null); setDados(null); setPrevia(''); setDataConfirmada(false);
+      setRecargaArquivo((n) => n + 1);
+      aoLancar?.();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível baixar a parcela identificada.');
+    } finally { setProcessandoIdentificacao(false); }
   }
 
   /* Barra compacta e estratégica (Alex, 15/12/2026 22:58): o botão
@@ -461,7 +524,7 @@ export function EnviarComprovante({
           </div>
 
           <div className="acoes" style={{ marginTop: 12 }}>
-            <Botao disabled={!podeLancar} onClick={confirmarELancar}>
+            <Botao disabled={!podeLancar} onClick={() => confirmarELancar()}>
               {lancando ? 'Lançando…' : `Confirmar e lançar no ${nomeLado}`}
             </Botao>
             <Botao variante="secundario" onClick={() => { setArquivo(null); setDados(null); setPrevia(''); setDataConfirmada(false); }}>
@@ -476,6 +539,21 @@ export function EnviarComprovante({
         </>
       )}
       </div>
+      )}
+      {candidatos.length > 0 && dados && (
+        <ModalIdentificacaoPendente
+          candidatos={candidatos}
+          tipoLancamento={dados.tipo}
+          valor={valorNum}
+          data={`${dados.ano}-${dados.mes.padStart(2, '0')}-${dados.dia.padStart(2, '0')}`}
+          processando={processandoIdentificacao}
+          aoBaixar={baixarIdentificado}
+          aoLancarMesmoAssim={async () => {
+            setCandidatos([]);
+            await confirmarELancar(true);
+          }}
+          aoCancelar={() => setCandidatos([])}
+        />
       )}
     </div>
   );

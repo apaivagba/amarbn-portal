@@ -1412,6 +1412,8 @@ interface ItemListaApresentadores {
   nome: string;
   codigo: string;
   vencidas: number;
+  /** Parcelas em aberto no total (vencidas + a vencer) — Alex, 17/12/2026. */
+  abertas: number;
   desdeCompetencia: string;
 }
 
@@ -1449,6 +1451,7 @@ async function montarListaApresentadores(): Promise<DadosListaApresentadores> {
       .sort((x, y) => x.vencimento.localeCompare(y.vencimento))[0];
     const item: ItemListaApresentadores = {
       nome: c.nome, codigo: c.codigo, vencidas,
+      abertas: suas.filter((m) => m.situacao !== 'pago').length,
       desdeCompetencia: maisAntiga?.competencia ?? '',
     };
     (vencidas > 0 ? inadimplentes : adimplentes).push(item);
@@ -1554,10 +1557,10 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
       meses: !detalhado ? mesesPeriodo : undefined,
       listaApresentadores: detalhado && listaApresentadores ? {
         emitidoEm: listaApresentadores.emitidoEm,
-        adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo })),
+        adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo, abertas: a.abertas })),
         inadimplentes: listaApresentadores.inadimplentes.map((a) => ({
           nome: a.nome, identificacao: a.codigo,
-          vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+          vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia, abertas: a.abertas,
         })),
         foraDaLista: listaApresentadores.foraDaLista,
       } : undefined,
@@ -1584,10 +1587,10 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
     if (!listaApresentadores) throw new Error('A lista de apresentadores ainda não foi montada.');
     const blob = await gerarListaApresentadoresRadioPdf({
       emitidoEm: listaApresentadores.emitidoEm,
-      adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo })),
+      adimplentes: listaApresentadores.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.codigo, abertas: a.abertas })),
       inadimplentes: listaApresentadores.inadimplentes.map((a) => ({
         nome: a.nome, identificacao: a.codigo,
-        vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+        vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia, abertas: a.abertas,
       })),
       foraDaLista: listaApresentadores.foraDaLista,
     });
@@ -1646,9 +1649,12 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
           {itens.map((a) => (
             <li key={a.codigo}>
               {a.nome} <span style={{ color: 'var(--muted)' }}>({a.codigo})</span>
-              {inadimplente && (
-                <> — {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
-              )}
+              {inadimplente ? (
+                <> — {a.abertas} parcela{a.abertas > 1 ? 's' : ''} aberta{a.abertas > 1 ? 's' : ''},{' '}
+                {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
+              ) : a.abertas > 0 ? (
+                <> — {a.abertas} parcela{a.abertas > 1 ? 's' : ''} aberta{a.abertas > 1 ? 's' : ''} a vencer</>
+              ) : null}
             </li>
           ))}
         </ol>
@@ -1807,8 +1813,8 @@ function PrestacaoContas({ aoErro }: { aoErro: (t: string) => void }) {
             </>
           )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            O PDF sai assinado digitalmente por Alex da Silva Paiva, com QR Code
-            para verificar a autenticidade.
+            O PDF sai assinado digitalmente por José Maurício Evaristo da Silva,
+            presidente da AMARBN, com QR Code para verificar a autenticidade.
           </p>
           <div className="botoes">
             <Botao disabled={gerando} onClick={() => baixar('prestacao')}>{gerando ? 'Gerando…' : 'Baixar prestação (PDF)'}</Botao>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAuth, hashSenha } from '../lib/auth';
 import {
   competenciaAtual, criarAdmin, deleteAdmin, deleteAssociado, deleteComunicado,
@@ -8,6 +8,9 @@ import {
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto, normalizarTexto,
   baixarContribuicaoManual, listNotificacoes,
+  adicionarContribuicaoAvulsa, gerarParcelasAssociadoIndividual,
+  identificarAssociadosPendentes, listIdsAssociadosComAcesso, updatePagamento,
+  type AssociadoPendenteIdentificado,
   listLancamentosAmarbn, saveLancamentoAmarbn, deleteLancamentoAmarbn, type LancamentoAmarbn,
   listComprovantes, type ComprovanteFinanceiro,
   listEnquetes, statusEfetivoEnquete,
@@ -15,7 +18,7 @@ import {
   type AdminRow, type Associado, type Comunicado, type Documento, type LogAdmin,
   type Mensalidade, type Noticia, type Pagamento, type Recibo,
 } from '../lib/db';
-import { brl, competenciaLabel, formatarData, formatarDataHora } from '../lib/format';
+import { brl, competenciaLabel, ehCompetenciaAvulsa, formatarData, formatarDataHora } from '../lib/format';
 import { gerarDeclaracaoAdimplenciaPdf, gerarListaAdimplenciaAmarbnPdf, gerarPrestacaoSemestralAmarbnPdf, gerarReciboPdf, gerarRelatorioPdf } from '../lib/pdf';
 import { NIVEIS_ACESSO, podeEditarDados, podeGerenciarEnquetes, podeVerAba, podeVerFinanceiro, relatoriosCompletos, rotuloNivel } from '../lib/permissoes';
 import { Botao, Campo, Cartao, Aviso, Modal, SelectCampo } from '../components/ui';
@@ -27,10 +30,11 @@ import { ArquivoDocumentos } from '../components/arquivo';
 import { SecaoComprovante } from '../components/comprovante';
 import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
+import { ModalIdentificacaoPendente } from '../components/identificacao-pendente';
 import { BotaoAlterarSenha } from '../components/alterar-senha';
 
 type AbaAdmin =
-  | 'painel' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'recibos' | 'prestacao'
+  | 'painel' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'financeiro' | 'recibos' | 'prestacao'
   | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
@@ -40,6 +44,7 @@ const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'associados', rotulo: 'Associados' },
   { id: 'mensalidades', rotulo: 'Mensalidades' },
   { id: 'pagamentos', rotulo: '⬇️ Baixa manual / Pagamentos' },
+  { id: 'financeiro', rotulo: '💰 Financeiro' },
   { id: 'recibos', rotulo: 'Recibos' },
   { id: 'prestacao', rotulo: 'Prestação de contas' },
   { id: 'relatorios', rotulo: 'Relatórios' },
@@ -104,9 +109,9 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
       {ok && <Aviso tipo="sucesso" texto={ok} />}
       {/* Barra compacta de comprovante DEPOIS do menu (Alex, 15/12/2026
           22:58): uma linha discreta, sem empurrar menu nem histórico.
-          Na Prestação de contas ela não duplica — lá dentro já tem a
-          mesma barra compacta, com recarga da lista ao lançar. */}
-      {aba !== 'prestacao' && (
+          No Financeiro ela não duplica — lá dentro já tem a mesma barra
+          compacta, com recarga da lista ao lançar (igual à rádio). */}
+      {aba !== 'financeiro' && aba !== 'prestacao' && (
         <div style={{ marginBottom: 10 }}>
           <SecaoComprovante origem="amarbn" aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />
         </div>
@@ -157,8 +162,9 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
           {aba === 'associados' && <Associados veFinanceiro={podeVerFinanceiro(nivel)} somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'mensalidades' && <MensalidadesAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'pagamentos' && <PagamentosAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} nomeDecisor={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'financeiro' && <FinanceiroAmarbn somenteLeitura={somenteLeitura} podeFinanceiro={podeVerFinanceiro(nivel)} usuarioId={sessao?.usuarioId ?? null} nomeRegistrador={sessao?.nome ?? 'Diretoria AMARBN'} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'recibos' && <RecibosAdmin somenteLeitura={somenteLeitura} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
-          {aba === 'prestacao' && <PrestacaoSemestralAmarbn somenteLeitura={somenteLeitura} podeFinanceiro={podeVerFinanceiro(nivel)} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'prestacao' && <PrestacaoSemestralAmarbn podeFinanceiro={podeVerFinanceiro(nivel)} aoIrFinanceiro={() => irParaSeguro('financeiro')} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'relatorios' && <Relatorios completo={relatoriosCompletos(nivel)} />}
           {aba === 'comunicados' && <ComunicadosAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
           {aba === 'noticias' && <NoticiasAdmin aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
@@ -280,6 +286,8 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
         <div className="acoes">
           <Botao onClick={() => irPara('associados')}>Cadastrar associado</Botao>
           {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>⬇️ Baixa manual do associado</Botao>)}
+          {veFinanceiro && (<Botao onClick={() => irPara('financeiro')}>💰 Financeiro — entradas e saídas</Botao>)}
+          {veFinanceiro && (<Botao onClick={() => irPara('prestacao')}>Prestação de contas</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('recibos')}>Emitir recibos</Botao>)}
           <Botao onClick={() => irPara('relatorios')}>Emitir relatórios</Botao>
@@ -300,10 +308,12 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
   const [ver, setVer] = useState<Associado | null>(null);
   const [excluindo, setExcluindo] = useState<Associado | null>(null);
   const [apagando, setApagando] = useState(false);
+  const [idsComAcesso, setIdsComAcesso] = useState<Set<string>>(new Set());
 
   async function carregar() {
     try {
       setLista(await listAssociados(busca));
+      listIdsAssociadosComAcesso().then(setIdsComAcesso).catch(() => undefined);
     } catch (e) {
       aoErro(e instanceof Error ? e.message : 'Erro ao listar associados.');
     }
@@ -328,7 +338,9 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
               {lista.map((a) => (
                 <tr key={a.id}>
                   <td>{a.matricula}</td>
-                  <td>{a.nome}</td>
+                  <td>{a.nome}{!idsComAcesso.has(a.id) && (
+                    <div><span className="etiqueta etiqueta-pendente">⏳ sem acesso ao app — pré-cadastro</span></div>
+                  )}</td>
                   <td>{a.cpf || '—'}</td>
                   <td><span className={`etiqueta etiqueta-${a.situacao}`}>{a.situacao}</span></td>
                   {veFinanceiro && <td>{brl(a.valor_mensalidade)}</td>}
@@ -589,6 +601,11 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
         )}
       </Cartao>
       <Cartao titulo="Mensalidades">
+        <p style={{ marginTop: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
+          Mostra as parcelas do mês escolhido, incluindo as <b>contribuições avulsas</b> dele
+          (lançadas em Baixa manual / Pagamentos). Editar/Excluir vale para parcela pendente
+          ou atrasada; a paga fica travada (exclua a baixa primeiro).
+        </p>
         <SelectCampo rotulo="Filtrar por situação" value={situacao} onChange={(e) => setSituacao(e.target.value)}>
           <option value="">Todas</option>
           <option value="pendente">Pendentes</option>
@@ -677,6 +694,332 @@ function MensalidadesAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitur
 
 /* ---------------------------- Pagamentos ----------------------------- */
 
+/* ---- Editar baixa/pagamento (valor, data, forma, txid) ---- */
+function EditarPagamentoModal({ pagamento, aoFechar, aoSalvar, aoErro }: {
+  pagamento: Pagamento;
+  aoFechar: () => void;
+  aoSalvar: () => void | Promise<void>;
+  aoErro: (t: string) => void;
+}) {
+  const [valor, setValor] = useState(Number(pagamento.valor).toFixed(2));
+  const [data, setData] = useState(String(pagamento.data_pagamento).slice(0, 10));
+  const [forma, setForma] = useState<Pagamento['forma']>(pagamento.forma);
+  const [txid, setTxid] = useState(pagamento.txid ?? '');
+  const [salvando, setSalvando] = useState(false);
+  return (
+    <Modal titulo="Editar pagamento" aoFechar={aoFechar}>
+      <p style={{ marginTop: 0 }}>
+        Baixa de <strong>{pagamento.associado?.nome ?? 'associado'}</strong>
+        {pagamento.mensalidade ? ` (${competenciaLabel(pagamento.mensalidade.competencia)})` : ''}.
+        Corrigir aqui atualiza o pagamento <b>e o recibo</b> do associado, que é notificado.
+        Para trocar o mês/parcela, exclua a baixa e faça a baixa manual de novo.
+      </p>
+      <div className="form-linha">
+        <Campo rotulo="Valor pago (R$)" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+        <Campo rotulo="Data do pagamento" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+        <SelectCampo rotulo="Forma de pagamento" value={forma} onChange={(e) => setForma(e.target.value as Pagamento['forma'])}>
+          <option value="pix">Pix</option>
+          <option value="dinheiro">Dinheiro</option>
+          <option value="transferencia">Transferência</option>
+        </SelectCampo>
+        <Campo rotulo="Identificação da transação (Pix)" value={txid} onChange={(e) => setTxid(e.target.value)} placeholder="Opcional" />
+      </div>
+      <div className="acoes">
+        <Botao
+          disabled={salvando || !(Number(valor) > 0) || !data}
+          onClick={async () => {
+            setSalvando(true);
+            try {
+              await updatePagamento(pagamento.id, {
+                valor: Number(valor), dataPagamento: data, forma, txid: txid || null,
+              });
+              aoFechar();
+              await aoSalvar();
+            } catch (e) {
+              aoErro(e instanceof Error ? e.message : 'Não foi possível editar o pagamento.');
+            } finally { setSalvando(false); }
+          }}
+        >
+          {salvando ? 'Salvando…' : 'Salvar alterações'}
+        </Botao>
+        <Botao variante="secundario" onClick={aoFechar}>Cancelar</Botao>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---- Pré-cadastro: associado sem cadastro/acesso no app (Alex, 17/12/2026) ----
+ * Mesmo padrão do colaborador pendente: a diretoria pré-cadastra, lança
+ * as parcelas mensais e dá baixa mês a mês; quando a pessoa criar o
+ * acesso, o histórico (parcelas abertas, baixas e recibos) já está
+ * vinculado a este cadastro, sem duplicar. */
+function PreCadastroAssociado({ aoCriar, aoAvisar, aoErro }: {
+  aoCriar: (associado: Associado) => void | Promise<void>;
+  aoAvisar: (t: string) => void;
+  aoErro: (t: string) => void;
+}) {
+  const [nome, setNome] = useState('');
+  const [cpf, setCpf] = useState('');
+  const [nascimento, setNascimento] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [email, setEmail] = useState('');
+  const [valorMensal, setValorMensal] = useState('5.00');
+  const [diaVencimento, setDiaVencimento] = useState('10');
+  const [competenciaInicial, setCompetenciaInicial] = useState(competenciaAtual());
+  const [quantidade, setQuantidade] = useState('12');
+  const [salvando, setSalvando] = useState(false);
+
+  async function criar() {
+    if (nome.trim().length < 3) { aoErro('Informe o nome completo do associado.'); return; }
+    const cpfDigitos = cpf.replace(/\D/g, '');
+    if (cpfDigitos && cpfDigitos.length !== 11) { aoErro('CPF incompleto: informe os 11 dígitos ou deixe em branco.'); return; }
+    if (!cpfDigitos && !nascimento && !telefone.trim() && !email.trim()) {
+      aoErro('Informe pelo menos CPF, data de nascimento, telefone/WhatsApp ou e-mail: é por um deles que o acesso da pessoa vai ser vinculado a este pré-cadastro, sem duplicar o histórico.');
+      return;
+    }
+    if (!(Number(valorMensal) > 0)) { aoErro('Informe o valor da contribuição mensal.'); return; }
+    setSalvando(true);
+    try {
+      const hoje = new Date();
+      const criado = await saveAssociado({
+        nome: nome.trim(),
+        cpf: cpf.trim() || null,
+        nascimento: nascimento || null,
+        telefone: telefone.trim(),
+        whatsapp: telefone.trim(),
+        email: email.trim() || null,
+        cidade: 'Guarabira',
+        estado: 'PB',
+        data_filiacao: hoje.toISOString().slice(0, 10),
+        categoria: 'associado',
+        valor_mensalidade: Number(valorMensal),
+        dia_vencimento: Math.min(Math.max(Number(diaVencimento) || 10, 1), 28),
+        situacao: 'ativo',
+        observacoes: `Pré-cadastro feito pela diretoria em ${formatarData(hoje.toISOString().slice(0, 10))} — associado ainda sem acesso ao aplicativo; parcelas e baixas lançadas pela diretoria e vinculadas quando ele criar o acesso.`,
+      }, { gerarParcelasDoCadastro: false });
+      const qtd = await gerarParcelasAssociadoIndividual({
+        associadoId: criado.id,
+        competenciaInicial,
+        quantidade: Number(quantidade) || 12,
+        valor: Number(valorMensal),
+        diaVencimento: Number(diaVencimento) || 10,
+      });
+      aoAvisar(`Pré-cadastro de ${criado.nome} criado (matrícula ${criado.matricula}), com ${qtd} parcela(s) mensal(is) lançada(s) a partir de ${competenciaLabel(competenciaInicial)}. Dê baixa mês a mês na baixa manual acima; quando ele criar o acesso no app, parcelas abertas, baixas e recibos já estarão na área dele, sem duplicar.`);
+      setNome(''); setCpf(''); setNascimento(''); setTelefone(''); setEmail('');
+      await aoCriar(criado);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível criar o pré-cadastro.');
+    } finally { setSalvando(false); }
+  }
+
+  return (
+    <Cartao titulo="👤 Associado sem cadastro no app — pré-cadastro + parcelas mensais">
+      <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+        A pessoa ainda não tem acesso ao aplicativo? Faça o <b>pré-cadastro</b> aqui: as parcelas
+        mensais são lançadas e você dá baixa mês a mês na baixa manual. Quando ela tocar em
+        “Criar cadastro” no app, o acesso é vinculado a <b>este</b> cadastro — parcelas abertas,
+        baixas e recibos já aparecem na área dela, <b>sem duplicar</b> pessoa nem parcela.
+        Informe CPF ou nascimento/telefone/e-mail para o vínculo ser reconhecido.
+      </p>
+      <div className="form-linha">
+        <Campo rotulo="Nome completo *" value={nome} onChange={(e) => setNome(e.target.value)} />
+        <Campo rotulo="CPF (recomendado p/ vincular)" value={cpf} onChange={(e) => setCpf(e.target.value)} placeholder="Só números ou formatado" />
+        <Campo rotulo="Data de nascimento" type="date" value={nascimento} onChange={(e) => setNascimento(e.target.value)} />
+        <Campo rotulo="Telefone / WhatsApp" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="Com DDD" />
+        <Campo rotulo="E-mail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Campo rotulo="Contribuição mensal (R$)" type="number" min="0" step="0.01" value={valorMensal} onChange={(e) => setValorMensal(e.target.value)} />
+        <Campo rotulo="Dia de vencimento" type="number" min="1" max="28" value={diaVencimento} onChange={(e) => setDiaVencimento(e.target.value)} />
+        <Campo rotulo="Parcelas a partir de" type="month" value={competenciaInicial} onChange={(e) => setCompetenciaInicial(e.target.value)} />
+        <Campo rotulo="Quantidade de meses" type="number" min="1" max="24" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
+      </div>
+      <Botao disabled={salvando} onClick={criar}>
+        {salvando ? 'Criando…' : 'Criar pré-cadastro e lançar parcelas'}
+      </Botao>
+    </Cartao>
+  );
+}
+
+/* ---- Contribuição avulsa individual (Alex, 17/12/2026) ---- */
+function ContribuicaoAvulsaAdmin({ associados, idsComAcesso, usuarioId, aoAvisar, aoErro, aoMudar }: {
+  associados: Associado[];
+  idsComAcesso: Set<string>;
+  usuarioId: string | null;
+  aoAvisar: (t: string) => void;
+  aoErro: (t: string) => void;
+  aoMudar: () => void | Promise<void>;
+}) {
+  const [associadoId, setAssociadoId] = useState('');
+  const [descricao, setDescricao] = useState('');
+  const [valor, setValor] = useState('');
+  const [vencimento, setVencimento] = useState(new Date().toISOString().slice(0, 10));
+  const [modo, setModo] = useState<'pendente' | 'baixar'>('pendente');
+  const [forma, setForma] = useState<'dinheiro' | 'pix' | 'transferencia'>('pix');
+  const [dataPagamento, setDataPagamento] = useState(new Date().toISOString().slice(0, 10));
+  const [salvando, setSalvando] = useState(false);
+  const [avulsasPendentes, setAvulsasPendentes] = useState<Mensalidade[]>([]);
+  const [excluindo, setExcluindo] = useState<Mensalidade | null>(null);
+  const [baixandoId, setBaixandoId] = useState('');
+
+  async function carregarAvulsas() {
+    try {
+      const todas = await listMensalidades({});
+      setAvulsasPendentes(todas.filter((m) => ehCompetenciaAvulsa(m.competencia) && m.situacao !== 'pago'));
+    } catch { /* mantém a lista atual */ }
+  }
+  useEffect(() => { carregarAvulsas(); }, []);
+
+  const associado = associados.find((a) => a.id === associadoId) ?? null;
+
+  async function baixarParcela(m: Mensalidade, dono: Associado, valorBaixa: number, dataBaixa: string) {
+    const config = await getTodasConfigs();
+    const { recibo } = await registrarPagamento(
+      { ...m, associado: dono }, forma, null, usuarioId ?? 'admin',
+      config.responsavel || 'Administração AMARBN',
+      { valor: valorBaixa, dataPagamento: dataBaixa, manual: true, observacao: 'Contribuição avulsa baixada pela diretoria' },
+    );
+    return recibo;
+  }
+
+  return (
+    <Cartao titulo="➕ Contribuição avulsa individual (parcela extra de um associado)">
+      <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+        Parcela extra fora da mensalidade do mês, para <b>um associado só</b> (ex.: cesta,
+        campanha, taxa). <b>Adicionar pendente</b>: aparece na área dele para pagar via Pix e
+        informar — o recibo só sai após a diretoria confirmar. <b>Já pagou</b>: cria e dá baixa
+        na hora, liberando o recibo. Vale também para pré-cadastro sem acesso ao app.
+      </p>
+      <div className="form-linha">
+        <SelectCampo rotulo="Associado" value={associadoId} onChange={(e) => setAssociadoId(e.target.value)}>
+          <option value="">Selecione…</option>
+          {associados.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao app)'}
+            </option>
+          ))}
+        </SelectCampo>
+        <Campo rotulo="Descrição da avulsa" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: cesta de Natal" />
+        <Campo rotulo="Valor (R$)" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
+        <Campo rotulo="Vencimento" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
+        <SelectCampo rotulo="O que fazer" value={modo} onChange={(e) => setModo(e.target.value as typeof modo)}>
+          <option value="pendente">Adicionar parcela pendente (ele paga/informa)</option>
+          <option value="baixar">Já pagou — baixar agora e liberar recibo</option>
+        </SelectCampo>
+        {modo === 'baixar' && (
+          <>
+            <Campo rotulo="Data do pagamento" type="date" value={dataPagamento} onChange={(e) => setDataPagamento(e.target.value)} />
+            <SelectCampo rotulo="Forma de pagamento" value={forma} onChange={(e) => setForma(e.target.value as typeof forma)}>
+              <option value="pix">Pix</option>
+              <option value="dinheiro">Dinheiro</option>
+              <option value="transferencia">Transferência</option>
+            </SelectCampo>
+          </>
+        )}
+      </div>
+      <Botao
+        disabled={salvando || !associado || descricao.trim().length < 3 || !(Number(valor) > 0) || !vencimento}
+        onClick={async () => {
+          if (!associado) return;
+          setSalvando(true);
+          try {
+            const criada = await adicionarContribuicaoAvulsa({
+              associado, descricao, valor: Number(valor), vencimento,
+            });
+            if (modo === 'baixar') {
+              const recibo = await baixarParcela(criada, associado, Number(valor), dataPagamento);
+              aoAvisar(`Contribuição avulsa de ${associado.nome} baixada. Recibo nº ${String(recibo.numero).padStart(4, '0')} liberado${idsComAcesso.has(associado.id) ? ' na área dele' : ' (aparece quando ele criar o acesso)'}.`);
+            } else {
+              aoAvisar(`Contribuição avulsa lançada para ${associado.nome}: ${competenciaLabel(criada.competencia)}, ${brl(Number(valor))}, vence ${formatarData(vencimento)}. Parcela pendente na área dele; recibo só após a confirmação do pagamento.`);
+            }
+            setDescricao(''); setValor('');
+            await carregarAvulsas();
+            await aoMudar();
+          } catch (e) {
+            aoErro(e instanceof Error ? e.message : 'Não foi possível lançar a contribuição avulsa.');
+          } finally { setSalvando(false); }
+        }}
+      >
+        {salvando ? 'Lançando…' : modo === 'baixar' ? 'Adicionar avulsa e dar baixa' : 'Adicionar contribuição avulsa pendente'}
+      </Botao>
+
+      {avulsasPendentes.length > 0 && (
+        <>
+          <h4 style={{ margin: '16px 0 6px', color: 'var(--azul)' }}>
+            Avulsas em aberto ({avulsasPendentes.length})
+          </h4>
+          <div className="financeiro-lista">
+            {avulsasPendentes.map((m) => (
+              <article className="financeiro-item" key={m.id}>
+                <div className="financeiro-item-principal">
+                  <strong>{m.associado?.nome ?? 'Associado'}{m.associado?.matricula ? ` (${m.associado.matricula})` : ''}</strong>
+                  <span>{competenciaLabel(m.competencia)}</span>
+                  <small>Vence {formatarData(m.vencimento)} • {m.situacao}</small>
+                </div>
+                <div className="financeiro-item-valor">
+                  <strong>{brl(m.valor)}</strong>
+                  <div className="financeiro-item-acoes">
+                    <Botao
+                      variante="secundario"
+                      disabled={baixandoId === m.id || !m.associado}
+                      onClick={async () => {
+                        if (!m.associado) return;
+                        setBaixandoId(m.id);
+                        try {
+                          const recibo = await baixarParcela(m, m.associado, Number(m.valor), new Date().toISOString().slice(0, 10));
+                          aoAvisar(`Avulsa de ${m.associado.nome} baixada. Recibo nº ${String(recibo.numero).padStart(4, '0')} liberado e associado notificado.`);
+                          await carregarAvulsas();
+                          await aoMudar();
+                        } catch (e) {
+                          aoErro(e instanceof Error ? e.message : 'Não foi possível dar baixa na avulsa.');
+                        } finally { setBaixandoId(''); }
+                      }}
+                    >
+                      {baixandoId === m.id ? 'Baixando…' : 'Dar baixa'}
+                    </Botao>
+                    <Botao variante="perigo" onClick={() => setExcluindo(m)}>Excluir</Botao>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+            Para editar valor/vencimento de uma avulsa pendente, use a aba Mensalidades
+            (mês do vencimento) — lá ela aparece junto das parcelas do mês.
+          </p>
+        </>
+      )}
+
+      {excluindo && (
+        <Modal titulo="Excluir contribuição avulsa?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            A avulsa <strong>{competenciaLabel(excluindo.competencia)}</strong> de{' '}
+            {excluindo.associado?.nome ?? 'associado'} ({brl(excluindo.valor)}) será excluída.
+            Não é possível desfazer.
+          </p>
+          <div className="acoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <Botao
+              variante="perigo"
+              onClick={async () => {
+                try {
+                  await deleteMensalidade(excluindo.id);
+                  setExcluindo(null);
+                  aoAvisar('Contribuição avulsa excluída.');
+                  await carregarAvulsas();
+                  await aoMudar();
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir a avulsa.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </Botao>
+          </div>
+        </Modal>
+      )}
+    </Cartao>
+  );
+}
+
 function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoErro }: { somenteLeitura: boolean; usuarioId: string | null; nomeDecisor: string; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
   const [associados, setAssociados] = useState<Associado[]>([]);
   const [busca, setBusca] = useState('');
@@ -693,10 +1036,14 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
   const [excluindo, setExcluindo] = useState<Pagamento | null>(null);
   const [editando, setEditando] = useState<Pagamento | null>(null);
   const [apagando, setApagando] = useState(false);
+  const [idsComAcesso, setIdsComAcesso] = useState<Set<string>>(new Set());
+  const [parcelaId, setParcelaId] = useState('');
 
   const associado = associados.find((a) => a.id === associadoId) ?? null;
+  const associadoSemAcesso = Boolean(associado && !idsComAcesso.has(associado.id));
   const doMes = mensalidades.find((m) => m.competencia === competencia) ?? null;
   const pendentes = mensalidades.filter((m) => m.situacao !== 'pago');
+  const parcelaSelecionada = pendentes.find((m) => m.id === parcelaId) ?? null;
   const filtrados = associados.filter((a) =>
     !busca.trim() || `${a.nome} ${a.matricula}`.toLowerCase().includes(busca.trim().toLowerCase()));
 
@@ -708,8 +1055,12 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
     setUltimos(await listPagamentos({}).then((p) => p.slice(0, 15)).catch(() => [] as Pagamento[]));
   }
 
-  useEffect(() => { listAssociados().then(setAssociados).catch(() => {}); }, []);
   useEffect(() => {
+    listAssociados().then(setAssociados).catch(() => {});
+    listIdsAssociadosComAcesso().then(setIdsComAcesso).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    setParcelaId('');
     if (!associadoId) { setMensalidades([]); return; }
     carregarMensalidades(associadoId);
     const a = associados.find((x) => x.id === associadoId);
@@ -750,7 +1101,9 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
           <SelectCampo rotulo="Associado" value={associadoId} onChange={(e) => setAssociadoId(e.target.value)}>
             <option value="">Selecione…</option>
             {filtrados.map((a) => (
-              <option key={a.id} value={a.id}>{a.matricula} — {a.nome}</option>
+              <option key={a.id} value={a.id}>
+                {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao app)'}
+              </option>
             ))}
           </SelectCampo>
           <Campo rotulo="Mês da contribuição" type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} />
@@ -763,7 +1116,40 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
           </SelectCampo>
           <Campo rotulo="Identificação da transação (Pix)" value={txid} onChange={(e) => setTxid(e.target.value)} placeholder="Opcional" />
           <Campo rotulo="Observação" value={observacao} onChange={(e) => setObservacao(e.target.value)} placeholder="Ex.: pagou em espécie na associação" />
+          {associado && pendentes.length > 0 && (
+            <SelectCampo
+              rotulo="Parcela pendente específica (opcional — inclui avulsa)"
+              value={parcelaId}
+              onChange={(e) => {
+                setParcelaId(e.target.value);
+                const m = pendentes.find((x) => x.id === e.target.value);
+                if (m) {
+                  setValor(Number(m.valor).toFixed(2));
+                  if (!ehCompetenciaAvulsa(m.competencia)) setCompetencia(m.competencia);
+                }
+              }}
+            >
+              <option value="">Baixar pelo mês escolhido acima</option>
+              {pendentes.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {competenciaLabel(m.competencia)} — {brl(m.valor)} (vence {formatarData(m.vencimento)})
+                </option>
+              ))}
+            </SelectCampo>
+          )}
         </div>
+        {associadoSemAcesso && (
+          <Aviso
+            tipo="info"
+            texto={`⏳ ${associado?.nome} ainda não tem acesso ao aplicativo (pré-cadastro da diretoria). A baixa e o recibo ficam guardados neste cadastro e aparecem na área dele quando ele criar o acesso — sem duplicar.`}
+          />
+        )}
+        {parcelaSelecionada && (
+          <Aviso
+            tipo="info"
+            texto={`Baixa da parcela específica: ${competenciaLabel(parcelaSelecionada.competencia)} (${brl(parcelaSelecionada.valor)}). O mês acima é ignorado.`}
+          />
+        )}
         {associado && (
           <Aviso
             tipo={doMes?.situacao === 'pago' ? 'erro' : 'info'}
@@ -782,7 +1168,11 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
                 key={m.id}
                 className="btn btn-fantasma-escuro"
                 style={{ padding: '3px 10px', margin: '2px 4px 2px 0', fontSize: '0.82rem' }}
-                onClick={() => { setCompetencia(m.competencia); setValor(Number(m.valor).toFixed(2)); }}
+                onClick={() => {
+                  setParcelaId(m.id);
+                  setValor(Number(m.valor).toFixed(2));
+                  if (!ehCompetenciaAvulsa(m.competencia)) setCompetencia(m.competencia);
+                }}
               >
                 {competenciaLabel(m.competencia)} — {brl(m.valor)}
               </button>
@@ -790,23 +1180,33 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
           </p>
         )}
         <Botao
-          disabled={!associado || !competencia || !(Number(valor) > 0) || !dataPagamento || doMes?.situacao === 'pago' || registrando}
+          disabled={!associado || (!parcelaSelecionada && !competencia) || !(Number(valor) > 0) || !dataPagamento || (!parcelaSelecionada && doMes?.situacao === 'pago') || registrando}
           onClick={async () => {
             if (!associado) return;
             setRegistrando(true);
             try {
               const config = await getTodasConfigs();
-              const { recibo } = await baixarContribuicaoManual({
-                associado, competencia, valor: Number(valor), dataPagamento, forma,
-                txid: txid || null, observacao: observacao.trim() || undefined,
-                registradoPor: usuarioId ?? 'admin',
-                responsavel: config.responsavel || 'Administração AMARBN',
-              });
-              aoAvisar(`Baixa manual registrada para ${associado.nome} (${competenciaLabel(competencia)}). Recibo nº ${String(recibo.numero).padStart(4, '0')} já aparece para o associado.`);
-              await registrarLog(usuarioId, 'baixa_manual', `Baixa manual de ${associado.nome} (${associado.matricula}) — ${competenciaLabel(competencia)}, ${brl(Number(valor))} (${forma}), pago em ${formatarData(dataPagamento)}; recibo nº ${String(recibo.numero).padStart(4, '0')}`);
+              const responsavel = config.responsavel || 'Administração AMARBN';
+              const { recibo } = parcelaSelecionada
+                ? await registrarPagamento(
+                  { ...parcelaSelecionada, associado }, forma, txid || null,
+                  usuarioId ?? 'admin', responsavel,
+                  { valor: Number(valor), dataPagamento, manual: true, observacao: observacao.trim() || undefined },
+                )
+                : await baixarContribuicaoManual({
+                  associado, competencia, valor: Number(valor), dataPagamento, forma,
+                  txid: txid || null, observacao: observacao.trim() || undefined,
+                  registradoPor: usuarioId ?? 'admin',
+                  responsavel,
+                });
+              const referenciaBaixa = parcelaSelecionada
+                ? competenciaLabel(parcelaSelecionada.competencia)
+                : competenciaLabel(competencia);
+              aoAvisar(`Baixa manual registrada para ${associado.nome} (${referenciaBaixa}). Recibo nº ${String(recibo.numero).padStart(4, '0')} ${associadoSemAcesso ? 'guardado neste cadastro — aparece quando ele criar o acesso' : 'já aparece para o associado'}.`);
+              await registrarLog(usuarioId, 'baixa_manual', `Baixa manual de ${associado.nome} (${associado.matricula}) — ${referenciaBaixa}, ${brl(Number(valor))} (${forma}), pago em ${formatarData(dataPagamento)}; recibo nº ${String(recibo.numero).padStart(4, '0')}`);
               await carregarUltimos();
               await carregarMensalidades(associado.id);
-              setTxid(''); setObservacao('');
+              setTxid(''); setObservacao(''); setParcelaId('');
             } catch (e) {
               aoErro(e instanceof Error ? e.message : 'Não foi possível registrar a baixa.');
             } finally { setRegistrando(false); }
@@ -816,6 +1216,32 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
         </Botao>
       </Cartao>
       </div>
+      )}
+      {!somenteLeitura && (
+        <PreCadastroAssociado
+          aoAvisar={aoAvisar}
+          aoErro={aoErro}
+          aoCriar={async (criado) => {
+            const lista = await listAssociados().catch(() => [] as Associado[]);
+            setAssociados(lista);
+            listIdsAssociadosComAcesso().then(setIdsComAcesso).catch(() => undefined);
+            setAssociadoId(criado.id);
+            await carregarMensalidades(criado.id);
+          }}
+        />
+      )}
+      {!somenteLeitura && (
+        <ContribuicaoAvulsaAdmin
+          associados={associados}
+          idsComAcesso={idsComAcesso}
+          usuarioId={usuarioId}
+          aoAvisar={aoAvisar}
+          aoErro={aoErro}
+          aoMudar={async () => {
+            await carregarUltimos();
+            if (associadoId) await carregarMensalidades(associadoId);
+          }}
+        />
       )}
       <ConfirmacoesPendentesAdmin
         origem="amarbn"
@@ -858,27 +1284,22 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
           </table>
         </div>
         <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-          Editar um pagamento: exclua a baixa (a mensalidade volta para pendente e o recibo
-          é apagado) e faça a baixa manual de novo com os dados certos.
+          Editar corrige valor, data, forma e txid da baixa e do recibo juntos.
+          Excluir desfaz a baixa: a parcela volta para pendente e o recibo é apagado.
         </p>
       </Cartao>
 
       {editando && (
-        <Modal titulo="Editar pagamento" aoFechar={() => setEditando(null)}>
-          <p>
-            Pagamento de <strong>{brl(editando.valor)}</strong> de {editando.associado?.nome ?? 'associado'}
-            {editando.mensalidade ? ` (${competenciaLabel(editando.mensalidade.competencia)})` : ''},
-            em {formatarData(editando.data_pagamento)} via {editando.forma}.
-          </p>
-          <p>Para corrigir valor, data ou forma: exclua esta baixa e registre a baixa manual
-          novamente com os dados certos — o recibo é regerado para o associado.</p>
-          <div className="botoes">
-            <Botao variante="secundario" onClick={() => setEditando(null)}>Fechar</Botao>
-            <button className="btn btn-perigo" onClick={() => { setExcluindo(editando); setEditando(null); }}>
-              Excluir para refazer
-            </button>
-          </div>
-        </Modal>
+        <EditarPagamentoModal
+          pagamento={editando}
+          aoFechar={() => setEditando(null)}
+          aoErro={aoErro}
+          aoSalvar={async () => {
+            aoAvisar('Pagamento e recibo atualizados. Associado notificado.');
+            await carregarUltimos();
+            if (associadoId) await carregarMensalidades(associadoId);
+          }}
+        />
       )}
 
       {excluindo && (
@@ -1017,24 +1438,506 @@ function RecibosAdmin({ somenteLeitura, aoAvisar, aoErro }: { somenteLeitura: bo
 
 /* ----------------------------- Relatórios ---------------------------- */
 
+/* ------------------------- Financeiro da AMARBN ------------------------ */
+/* Igual ao financeiro da rádio (Alex, 17/12/2026): aba própria com
+ * entradas/saídas do mês, filtros, lançamento manual, lista do mês e
+ * extrato detalhado/simplificado. As contribuições baixadas dos
+ * associados entram automaticamente como entrada (não lançar de novo no
+ * caixa); lançamento manual em nome de associado com parcela pendente é
+ * identificado ANTES de confirmar, para baixar a parcela e notificar. */
+
+function itensFinanceiroAmarbn(
+  lancamentos: LancamentoAmarbn[],
+  pagamentos: Pagamento[],
+  comprovantes: ComprovanteFinanceiro[],
+): ItemFinanceiroFiltrado[] {
+  return [
+    ...lancamentos.map((l): ItemFinanceiroFiltrado => ({
+      id: `caixa-${l.id}`, data: l.data, descricao: l.descricao,
+      categoria: l.categoria || 'Sem categoria', tipo: l.tipo, valor: Number(l.valor),
+      referencia: l.referencia || undefined, editavel: true,
+      comprovanteUrl: comprovantes.find((c) => c.lancamento_id === l.id)?.url,
+    })),
+    ...pagamentos.map((pg): ItemFinanceiroFiltrado => ({
+      id: `contribuicao-${pg.id}`, data: String(pg.data_pagamento).slice(0, 10),
+      descricao: `Contribuição de associado${pg.mensalidade?.competencia ? ` (${competenciaLabel(pg.mensalidade.competencia)})` : ''} — ${pg.forma}`,
+      pessoa: pg.associado?.nome ?? 'Associado',
+      categoria: ehCompetenciaAvulsa(pg.mensalidade?.competencia)
+        ? 'Contribuições avulsas de associados'
+        : 'Contribuições de associados',
+      tipo: 'entrada', valor: Number(pg.valor),
+      referencia: pg.txid ? `Pix ${pg.txid}` : undefined,
+      editavel: true,
+      comprovanteUrl: comprovantes.find((c) => c.lancamento_id === pg.id)?.url,
+    })),
+  ];
+}
+
+/** Saldo acumulado (entradas - saídas) de tudo antes da data inicial. */
+function saldoAmarbnAntesDe(
+  lancamentos: LancamentoAmarbn[],
+  pagamentos: Pagamento[],
+  dataInicio: string,
+): number {
+  const entradasCaixa = lancamentos
+    .filter((l) => l.tipo === 'entrada' && l.data.slice(0, 10) < dataInicio)
+    .reduce((s, l) => s + Number(l.valor), 0);
+  const contribuicoes = pagamentos
+    .filter((pg) => String(pg.data_pagamento).slice(0, 10) < dataInicio)
+    .reduce((s, pg) => s + Number(pg.valor), 0);
+  const saidas = lancamentos
+    .filter((l) => l.tipo === 'saida' && l.data.slice(0, 10) < dataInicio)
+    .reduce((s, l) => s + Number(l.valor), 0);
+  return entradasCaixa + contribuicoes - saidas;
+}
+
+function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegistrador, aoAvisar, aoErro }: {
+  somenteLeitura: boolean;
+  podeFinanceiro: boolean;
+  usuarioId: string | null;
+  nomeRegistrador: string;
+  aoAvisar: (t: string) => void;
+  aoErro: (t: string) => void;
+}) {
+  const [lancamentos, setLancamentos] = useState<LancamentoAmarbn[]>([]);
+  const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
+  const [comprovantes, setComprovantes] = useState<ComprovanteFinanceiro[]>([]);
+  const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
+  const [editando, setEditando] = useState<LancamentoAmarbn | null>(null);
+  const [tipo, setTipo] = useState<'entrada' | 'saida'>('saida');
+  const [descricao, setDescricao] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [valor, setValor] = useState('');
+  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+  const [referencia, setReferencia] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [excluindo, setExcluindo] = useState<LancamentoAmarbn | null>(null);
+  const [editandoPagamento, setEditandoPagamento] = useState<Pagamento | null>(null);
+  const [excluindoPagamento, setExcluindoPagamento] = useState<Pagamento | null>(null);
+  const [modoExtrato, setModoExtrato] = useState<'detalhado' | 'simplificado'>('detalhado');
+  const [filtroTipo, setFiltroTipo] = useState<'todas' | 'entrada' | 'saida'>('todas');
+  const [candidatos, setCandidatos] = useState<AssociadoPendenteIdentificado[]>([]);
+  const [processandoIdentificacao, setProcessandoIdentificacao] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  async function carregar() {
+    try {
+      const [lancs, pags] = await Promise.all([listLancamentosAmarbn(), listPagamentos({})]);
+      setLancamentos(lancs);
+      setPagamentos(pags);
+      listComprovantes('amarbn').then(setComprovantes).catch(() => undefined);
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Erro ao listar o financeiro da AMARBN.');
+    }
+  }
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  const itensTodos = useMemo(
+    () => itensFinanceiroAmarbn(lancamentos, pagamentos, comprovantes),
+    [lancamentos, pagamentos, comprovantes],
+  );
+  const itensMes = useMemo(
+    () => itensTodos.filter((i) => i.data.slice(0, 7) === mes),
+    [itensTodos, mes],
+  );
+  const totais = useMemo(() => {
+    const entradas = itensMes.filter((i) => i.tipo === 'entrada').reduce((s, i) => s + Number(i.valor), 0);
+    const saidas = itensMes.filter((i) => i.tipo === 'saida').reduce((s, i) => s + Number(i.valor), 0);
+    return { entradas, saidas, saldo: entradas - saidas };
+  }, [itensMes]);
+  const saldoInicial = useMemo(
+    () => saldoAmarbnAntesDe(lancamentos, pagamentos, `${mes}-01`),
+    [lancamentos, pagamentos, mes],
+  );
+  const saldoFinal = saldoInicial + totais.saldo;
+  const listaMes = useMemo(() => {
+    const filtrada = filtroTipo === 'todas' ? itensMes : itensMes.filter((i) => i.tipo === filtroTipo);
+    return [...filtrada].sort((a, b) => b.data.localeCompare(a.data));
+  }, [itensMes, filtroTipo]);
+  const extratoOrdenado = useMemo(
+    () => [...itensMes].sort((a, b) => a.data.localeCompare(b.data)),
+    [itensMes],
+  );
+  const saldosCorridos = useMemo(() => {
+    let acumulado = saldoInicial;
+    const mapa = new Map<string, number>();
+    extratoOrdenado.forEach((i) => {
+      acumulado += i.tipo === 'entrada' ? Number(i.valor) : -Number(i.valor);
+      mapa.set(i.id, acumulado);
+    });
+    return mapa;
+  }, [extratoOrdenado, saldoInicial]);
+
+  function limparForm() {
+    setEditando(null); setTipo('saida'); setDescricao(''); setCategoria('');
+    setValor(''); setReferencia(''); setData(new Date().toISOString().slice(0, 10));
+  }
+
+  function preencherEdicao(l: LancamentoAmarbn) {
+    setEditando(l); setTipo(l.tipo); setDescricao(l.descricao);
+    setCategoria(l.categoria ?? ''); setValor(String(l.valor).replace('.', ','));
+    setData(l.data.slice(0, 10)); setReferencia(l.referencia ?? '');
+    setMes(l.data.slice(0, 7));
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
+
+  async function salvarLancamento(ignorarIdentificacao = false) {
+    const v = Number(valor.replace(/\./g, '').replace(',', '.'));
+    if (!descricao.trim() || !data || !(v > 0)) {
+      aoErro('Preencha descrição, data e um valor maior que zero.');
+      return;
+    }
+    // Antes de confirmar: lançamento em nome de associado com parcela
+    // pendente é identificado (entrada ou saída) para baixar a parcela
+    // e notificar, sem duplicar a contribuição no caixa.
+    if (!editando && !ignorarIdentificacao) {
+      try {
+        const identificados = await identificarAssociadosPendentes(
+          `${descricao} ${categoria} ${referencia}`, v,
+        );
+        if (identificados.length > 0) {
+          setCandidatos(identificados);
+          return;
+        }
+      } catch { /* identificação nunca trava o lançamento */ }
+    }
+    setSalvando(true);
+    try {
+      const salvo = await saveLancamentoAmarbn({
+        id: editando?.id, tipo, descricao: descricao.trim(),
+        categoria: categoria.trim() || undefined, valor: v, data,
+        referencia: referencia.trim() || undefined,
+        registrado_por: nomeRegistrador,
+      });
+      aoAvisar(editando ? 'Lançamento atualizado.' : `${tipo === 'entrada' ? 'Entrada' : 'Saída'} lançada no financeiro da AMARBN.`);
+      limparForm();
+      setMes(salvo.data.slice(0, 7));
+      await carregar();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível salvar o lançamento.');
+    } finally { setSalvando(false); }
+  }
+
+  async function baixarIdentificado(
+    candidato: AssociadoPendenteIdentificado,
+    forma: 'dinheiro' | 'pix' | 'transferencia',
+  ) {
+    const v = Number(valor.replace(/\./g, '').replace(',', '.'));
+    setProcessandoIdentificacao(true);
+    try {
+      const config = await getTodasConfigs();
+      const { recibo } = await registrarPagamento(
+        { ...candidato.parcelaSugerida, associado: candidato.associado },
+        forma, null, usuarioId ?? 'admin',
+        config.responsavel || 'Administração AMARBN',
+        {
+          valor: v, dataPagamento: data, manual: true,
+          observacao: `Identificado no lançamento manual: ${descricao.trim()}`,
+        },
+      );
+      await registrarLog(usuarioId, 'baixa_manual',
+        `Baixa identificada no lançamento manual — ${candidato.associado.nome} (${candidato.associado.matricula}), ${competenciaLabel(candidato.parcelaSugerida.competencia)}, ${brl(v)} (${forma}); recibo nº ${String(recibo.numero).padStart(4, '0')}`);
+      aoAvisar(`Parcela de ${candidato.associado.nome} (${competenciaLabel(candidato.parcelaSugerida.competencia)}) baixada e associado notificado. Recibo nº ${String(recibo.numero).padStart(4, '0')} liberado. Nada foi lançado em duplicidade no caixa.`);
+      setCandidatos([]);
+      limparForm();
+      await carregar();
+    } catch (e) {
+      aoErro(e instanceof Error ? e.message : 'Não foi possível baixar a parcela identificada.');
+    } finally { setProcessandoIdentificacao(false); }
+  }
+
+  function aoEditarItem(id: string) {
+    if (id.startsWith('caixa-')) {
+      const l = lancamentos.find((x) => `caixa-${x.id}` === id);
+      if (l) preencherEdicao(l);
+    } else {
+      const pg = pagamentos.find((x) => `contribuicao-${x.id}` === id);
+      if (pg) setEditandoPagamento(pg);
+    }
+  }
+  function aoExcluirItem(id: string) {
+    if (id.startsWith('caixa-')) {
+      const l = lancamentos.find((x) => `caixa-${x.id}` === id);
+      if (l) setExcluindo(l);
+    } else {
+      const pg = pagamentos.find((x) => `contribuicao-${x.id}` === id);
+      if (pg) setExcluindoPagamento(pg);
+    }
+  }
+
+  return (
+    <div className="grade">
+      {podeFinanceiro && !somenteLeitura && (
+        <SecaoComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
+      )}
+      <div className="grade grade-3">
+        <div className="cartao indicador destaque"><div className="valor">{brl(totais.entradas)}</div><div className="rotulo">Entradas no mês</div></div>
+        <div className="cartao indicador erro"><div className="valor">{brl(totais.saidas)}</div><div className="rotulo">Saídas no mês</div></div>
+        <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
+      </div>
+      <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
+        Entradas = contribuições dos associados já baixadas (automático, pela data do pagamento)
+        + outras entradas do caixa. Não lance contribuição de associado de novo como entrada:
+        se o lançamento manual for de associado com parcela pendente, o sistema identifica
+        antes de confirmar e oferece a baixa com notificação.
+      </p>
+
+      <FiltrosFinanceiro
+        origem="amarbn"
+        somenteLeitura={somenteLeitura}
+        aoErro={aoErro}
+        itens={itensTodos}
+        aoEditar={aoEditarItem}
+        aoExcluir={aoExcluirItem}
+      />
+
+      {!somenteLeitura && (
+        <div ref={formRef}>
+          <Cartao titulo={editando ? 'Editar lançamento' : 'Novo lançamento — entrada ou saída'}>
+            <div className="form-linha">
+              <SelectCampo rotulo="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as 'entrada' | 'saida')}>
+                <option value="entrada">Entrada (outra receita/doação)</option>
+                <option value="saida">Saída (despesa)</option>
+              </SelectCampo>
+              <Campo rotulo="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: energia elétrica da sede" />
+              <Campo rotulo="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Ex.: manutenção, contas" />
+              <Campo rotulo="Valor (R$)" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Ex.: 150,00" />
+              <Campo rotulo="Data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+              <Campo rotulo="Referência" value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Ex.: nota fiscal, comprovante" />
+            </div>
+            <div className="acoes">
+              <Botao disabled={salvando} onClick={() => salvarLancamento()}>
+                {salvando ? 'Salvando…' : editando ? 'Salvar alteração' : 'Registrar lançamento'}
+              </Botao>
+              {editando && <Botao variante="secundario" onClick={limparForm}>Cancelar edição</Botao>}
+            </div>
+          </Cartao>
+        </div>
+      )}
+
+      <Cartao titulo="Lançamentos do mês">
+        <div className="form-linha">
+          <Campo type="month" rotulo="Mês" value={mes} onChange={(e) => setMes(e.target.value)} />
+          <SelectCampo rotulo="Tipo" value={filtroTipo} onChange={(e) => setFiltroTipo(e.target.value as typeof filtroTipo)}>
+            <option value="todas">Todas</option>
+            <option value="entrada">Entradas</option>
+            <option value="saida">Saídas</option>
+          </SelectCampo>
+        </div>
+        {listaMes.length === 0 ? (
+          <p>{filtroTipo === 'todas' ? 'Nenhum lançamento neste mês.' : filtroTipo === 'entrada' ? 'Nenhuma entrada neste mês.' : 'Nenhuma saída neste mês.'}</p>
+        ) : (
+          <div className="financeiro-lista">
+            {listaMes.map((item) => (
+              <article className="financeiro-item" key={item.id}>
+                <div className="financeiro-item-principal">
+                  <strong>{item.pessoa ?? item.descricao}</strong>
+                  {item.pessoa && <span>{item.descricao}</span>}
+                  <small>
+                    {formatarData(item.data)} • {item.categoria || 'Sem categoria'}
+                    {item.referencia ? ` • ${item.referencia}` : ''}
+                    {item.comprovanteUrl ? <> • <a href={item.comprovanteUrl} target="_blank" rel="noreferrer">🧾 comprovante</a></> : null}
+                  </small>
+                </div>
+                <div className="financeiro-item-valor">
+                  <span className={`etiqueta ${item.tipo === 'entrada' ? 'etiqueta-ativo' : 'etiqueta-atrasado'}`}>
+                    {item.tipo === 'entrada' ? 'Entrada' : 'Saída'}
+                  </span>
+                  <strong>{brl(item.valor)}</strong>
+                  {!somenteLeitura && (
+                    <div className="financeiro-item-acoes">
+                      <Botao variante="secundario" onClick={() => aoEditarItem(item.id)}>Editar</Botao>
+                      <Botao variante="perigo" onClick={() => aoExcluirItem(item.id)}>Excluir</Botao>
+                    </div>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </Cartao>
+
+      <Cartao titulo={`Extrato do mês — ${competenciaLabel(mes)}`}>
+        <div className="impressao">
+          <div style={{ textAlign: 'center' }}>
+            <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" style={{ maxWidth: 220, width: '100%' }} />
+            <h2 style={{ margin: '8px 0 2px' }}>
+              {modoExtrato === 'simplificado' ? 'Relatório simplificado — AMARBN' : 'Extrato — AMARBN'}
+            </h2>
+            <p style={{ margin: 0 }}>{competenciaLabel(mes)}</p>
+          </div>
+          {modoExtrato === 'simplificado' ? (
+            <div className="tabela-wrap">
+              <table className="tabela">
+                <tbody>
+                  <tr><td>Saldo inicial</td><td>{brl(saldoInicial)}</td></tr>
+                  <tr><td>Total de entradas</td><td>{brl(totais.entradas)}</td></tr>
+                  <tr><td>Total de saídas</td><td>{brl(totais.saidas)}</td></tr>
+                  <tr><td><b>Saldo final</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <>
+              <p><b>Saldo inicial:</b> {brl(saldoInicial)}</p>
+              {extratoOrdenado.length === 0 ? (
+                <p>Sem lançamentos neste mês.</p>
+              ) : (
+                <div className="tabela-wrap">
+                  <table className="tabela">
+                    <thead>
+                      <tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th>Saldo</th></tr>
+                    </thead>
+                    <tbody>
+                      {extratoOrdenado.map((i) => (
+                        <tr key={i.id}>
+                          <td>{formatarData(i.data)}</td>
+                          <td>{i.pessoa ? `${i.pessoa} — ${i.descricao}` : i.descricao}</td>
+                          <td>{i.categoria || '—'}</td>
+                          <td>{i.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                          <td>{brl(i.valor)}</td>
+                          <td>{brl(saldosCorridos.get(i.id) ?? 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p><b>Entradas no mês:</b> {brl(totais.entradas)} • <b>Saídas no mês:</b> {brl(totais.saidas)}</p>
+              <p><b>Saldo final:</b> {brl(saldoFinal)}</p>
+            </>
+          )}
+          <p style={{ fontSize: '0.85rem' }}>
+            Emitido em {formatarData(new Date().toISOString().slice(0, 10))}. Relatório financeiro
+            assinado digitalmente por José Maurício Evaristo da Silva, presidente da AMARBN — baixe
+            o PDF assinado com QR Code nos filtros acima ou na prestação de contas.
+          </p>
+        </div>
+        <div className="acoes" style={{ marginTop: 12 }}>
+          <Botao onClick={() => { setModoExtrato('detalhado'); setTimeout(() => window.print(), 120); }}>
+            Imprimir extrato detalhado
+          </Botao>
+          <Botao variante="secundario" onClick={() => { setModoExtrato('simplificado'); setTimeout(() => window.print(), 120); }}>
+            Imprimir relatório simplificado
+          </Botao>
+        </div>
+      </Cartao>
+
+      {candidatos.length > 0 && (
+        <ModalIdentificacaoPendente
+          candidatos={candidatos}
+          tipoLancamento={tipo}
+          valor={Number(valor.replace(/\./g, '').replace(',', '.')) || 0}
+          data={data}
+          processando={processandoIdentificacao}
+          aoBaixar={baixarIdentificado}
+          aoLancarMesmoAssim={async () => {
+            setCandidatos([]);
+            await salvarLancamento(true);
+          }}
+          aoCancelar={() => setCandidatos([])}
+        />
+      )}
+
+      {editandoPagamento && (
+        <EditarPagamentoModal
+          pagamento={editandoPagamento}
+          aoFechar={() => setEditandoPagamento(null)}
+          aoErro={aoErro}
+          aoSalvar={async () => {
+            aoAvisar('Pagamento e recibo atualizados. Associado notificado.');
+            await carregar();
+          }}
+        />
+      )}
+
+      {excluindo && (
+        <Modal titulo="Excluir lançamento?" aoFechar={() => setExcluindo(null)}>
+          <p>
+            O lançamento <strong>{excluindo.descricao}</strong> ({brl(excluindo.valor)},{' '}
+            {formatarData(excluindo.data)}) será excluído do financeiro da AMARBN.
+            Não é possível desfazer.
+          </p>
+          <div className="acoes">
+            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
+            <Botao
+              variante="perigo"
+              onClick={async () => {
+                try {
+                  await deleteLancamentoAmarbn(excluindo.id);
+                  setExcluindo(null);
+                  aoAvisar('Lançamento excluído.');
+                  await carregar();
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Não foi possível excluir.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </Botao>
+          </div>
+        </Modal>
+      )}
+
+      {excluindoPagamento && (
+        <Modal titulo="Excluir baixa de contribuição?" aoFechar={() => setExcluindoPagamento(null)}>
+          <p>
+            A baixa de <strong>{brl(excluindoPagamento.valor)}</strong> de{' '}
+            {excluindoPagamento.associado?.nome ?? 'associado'}
+            {excluindoPagamento.mensalidade
+              ? ` (${competenciaLabel(excluindoPagamento.mensalidade.competencia)})`
+              : ''} será excluída. O recibo vinculado também será apagado e a parcela
+            voltará para pendente. Não é possível desfazer.
+          </p>
+          <div className="acoes">
+            <Botao variante="secundario" onClick={() => setExcluindoPagamento(null)}>Cancelar</Botao>
+            <Botao
+              variante="perigo"
+              onClick={async () => {
+                try {
+                  await deletePagamento(excluindoPagamento.id);
+                  setExcluindoPagamento(null);
+                  aoAvisar('Baixa excluída. A parcela voltou para pendente e o associado foi notificado.');
+                  await carregar();
+                } catch (e) {
+                  aoErro(e instanceof Error ? e.message : 'Erro ao excluir a baixa.');
+                }
+              }}
+            >
+              Excluir definitivamente
+            </Botao>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
 /* -------- Prestação de contas semestral/anual da AMARBN -------- */
-/* Pedidos de Alex (14/12/2026): a prestação da AMARBN é de 6 em 6 meses
- * (ou anual, ano todo), global (só valores cheios): mês a mês com
- * entradas, saídas e saldo, e o total do período. Junto vai a lista de
- * associados adimplentes x inadimplentes, na prévia e em folha A4 anexa
- * ao PDF. Entradas = contribuições dos associados pagas no mês (data do
- * pagamento) + outras entradas lançadas no caixa da AMARBN; saídas =
- * lançamentos de saída do caixa. */
+/* Pedidos de Alex (14 e 17/12/2026): prestação SIMPLES (valores globais
+ * mês a mês) ou ANALÍTICA (lançamento por lançamento, saldo inicial e
+ * final), por mês, semestre ou ano — igual à da rádio. Junto vai a lista
+ * de associados adimplentes x inadimplentes (com parcelas abertas), na
+ * prévia e em folha A4 anexa ao PDF. Entradas = contribuições baixadas
+ * (data do pagamento) + outras entradas do caixa; saídas = caixa. O
+ * lançamento de entrada/saída fica na aba Financeiro, sem duplicar aqui. */
 
 const MESES_PRESTACAO = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
 
-function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, aoErro }: { somenteLeitura: boolean; podeFinanceiro: boolean; aoAvisar: (t: string) => void; aoErro: (t: string) => void }) {
+function PrestacaoSemestralAmarbn({ podeFinanceiro, aoIrFinanceiro, aoAvisar, aoErro }: {
+  podeFinanceiro: boolean;
+  aoIrFinanceiro: () => void;
+  aoAvisar: (t: string) => void;
+  aoErro: (t: string) => void;
+}) {
   const hoje = new Date();
+  const [tipoRelatorio, setTipoRelatorio] = useState<'simples' | 'analitica'>('simples');
+  const [periodo, setPeriodo] = useState<'mes' | 'sem1' | 'sem2' | 'ano'>(hoje.getMonth() < 6 ? 'sem1' : 'sem2');
   const [ano, setAno] = useState(hoje.getFullYear());
-  const [periodo, setPeriodo] = useState<'sem1' | 'sem2' | 'ano'>(hoje.getMonth() < 6 ? 'sem1' : 'sem2');
+  const [mes, setMes] = useState(hoje.toISOString().slice(0, 7));
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([]);
   const [lancamentos, setLancamentos] = useState<LancamentoAmarbn[]>([]);
   const [listaAdimplencia, setListaAdimplencia] = useState<DadosListaAdimplencia | null>(null);
@@ -1042,26 +1945,13 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
   const [carregando, setCarregando] = useState(true);
   const [previa, setPrevia] = useState(false);
   const [gerando, setGerando] = useState(false);
-  // Formulário do caixa da AMARBN
-  const [editando, setEditando] = useState<LancamentoAmarbn | null>(null);
-  const [tipo, setTipo] = useState<'entrada' | 'saida'>('saida');
-  const [descricao, setDescricao] = useState('');
-  const [categoria, setCategoria] = useState('');
-  const [valor, setValor] = useState('');
-  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
-  const [salvando, setSalvando] = useState(false);
-  const [excluindo, setExcluindo] = useState<LancamentoAmarbn | null>(null);
-  const [comprovantes, setComprovantes] = useState<ComprovanteFinanceiro[]>([]);
 
   async function carregar() {
     setCarregando(true);
     try {
       const [pags, lancs] = await Promise.all([listPagamentos({}), listLancamentosAmarbn()]);
-      listComprovantes('amarbn').then(setComprovantes).catch(() => undefined);
       setPagamentos(pags);
       setLancamentos(lancs);
-      // Lista de adimplentes x inadimplentes que acompanha a prestação;
-      // se ela falhar, a prestação continua e o erro aparece na prévia.
       try {
         setListaAdimplencia(await montarListaAdimplenciaAssociados());
         setErroLista('');
@@ -1073,60 +1963,78 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
       aoErro(e instanceof Error ? e.message : 'Erro ao carregar a prestação de contas.');
     } finally { setCarregando(false); }
   }
-  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
+  const analitica = tipoRelatorio === 'analitica';
   const anual = periodo === 'ano';
-  const meses = useMemo(() => {
+  const mensal = periodo === 'mes';
+  const chavesMeses = useMemo(() => {
+    if (mensal) return [mes];
     const primeiro = periodo === 'sem2' ? 7 : 1;
-    return Array.from({ length: anual ? 12 : 6 }, (_, i) => {
-      const mesNum = primeiro + i;
-      const chave = `${ano}-${String(mesNum).padStart(2, '0')}`;
-      const contribuicoes = pagamentos
-        .filter((p) => String(p.data_pagamento).slice(0, 7) === chave)
-        .reduce((s, p) => s + Number(p.valor), 0);
-      const doMes = lancamentos.filter((l) => l.data.slice(0, 7) === chave);
-      const outrasEntradas = doMes.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
-      const saidas = doMes.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
-      const entradas = contribuicoes + outrasEntradas;
-      return {
-        chave,
-        rotulo: `${MESES_PRESTACAO[mesNum - 1]}/${ano}`,
-        entradas, saidas, saldo: entradas - saidas,
-      };
-    });
-  }, [ano, periodo, anual, pagamentos, lancamentos]);
+    return Array.from({ length: anual ? 12 : 6 }, (_, i) =>
+      `${ano}-${String(primeiro + i).padStart(2, '0')}`);
+  }, [mensal, mes, periodo, anual, ano]);
+
+  const meses = useMemo(() => chavesMeses.map((chave) => {
+    const [anoChave, mesNum] = chave.split('-').map(Number);
+    const contribuicoes = pagamentos
+      .filter((p) => String(p.data_pagamento).slice(0, 7) === chave)
+      .reduce((s, p) => s + Number(p.valor), 0);
+    const doMes = lancamentos.filter((l) => l.data.slice(0, 7) === chave);
+    const outrasEntradas = doMes.filter((l) => l.tipo === 'entrada').reduce((s, l) => s + Number(l.valor), 0);
+    const saidas = doMes.filter((l) => l.tipo === 'saida').reduce((s, l) => s + Number(l.valor), 0);
+    const entradas = contribuicoes + outrasEntradas;
+    return {
+      chave,
+      rotulo: `${MESES_PRESTACAO[mesNum - 1]}/${anoChave}`,
+      entradas, saidas, saldo: entradas - saidas,
+    };
+  }), [chavesMeses, pagamentos, lancamentos]);
 
   const totalEntradas = meses.reduce((s, m) => s + m.entradas, 0);
   const totalSaidas = meses.reduce((s, m) => s + m.saidas, 0);
   const saldoPeriodo = totalEntradas - totalSaidas;
-  const periodoRotulo = anual
-    ? `ano de ${ano} (janeiro a dezembro)`
-    : `${periodo === 'sem1' ? 1 : 2}º semestre de ${ano} (${MESES_PRESTACAO[periodo === 'sem1' ? 0 : 6]} a ${MESES_PRESTACAO[periodo === 'sem1' ? 5 : 11]})`;
-  const lancamentosPeriodo = lancamentos
-    .filter((l) => meses.some((m) => m.chave === l.data.slice(0, 7)))
-    .sort((a, b) => b.data.localeCompare(a.data));
+  const periodoRotulo = mensal
+    ? competenciaLabel(mes)
+    : anual
+      ? `ano de ${ano} (janeiro a dezembro)`
+      : `${periodo === 'sem1' ? 1 : 2}º semestre de ${ano} (${MESES_PRESTACAO[periodo === 'sem1' ? 0 : 6]} a ${MESES_PRESTACAO[periodo === 'sem1' ? 5 : 11]})`;
+  const itensPeriodo = useMemo(
+    () => itensFinanceiroAmarbn(lancamentos, pagamentos, [])
+      .filter((i) => chavesMeses.includes(i.data.slice(0, 7)))
+      .sort((a, b) => a.data.localeCompare(b.data)),
+    [lancamentos, pagamentos, chavesMeses],
+  );
+  const saldoInicial = saldoAmarbnAntesDe(lancamentos, pagamentos, `${chavesMeses[0]}-01`);
+  const saldoFinal = saldoInicial + saldoPeriodo;
 
   async function gerarPdf(): Promise<{ blob: Blob; nome: string }> {
     const blob = await gerarPrestacaoSemestralAmarbnPdf({
       periodoRotulo,
-      tipoPeriodo: anual ? 'anual' : 'semestral',
+      tipoPeriodo: mensal ? 'mensal' : anual ? 'anual' : 'semestral',
+      analitica,
       meses, totalEntradas, totalSaidas, saldo: saldoPeriodo,
+      itens: analitica ? itensPeriodo.map((i) => ({
+        data: i.data,
+        descricao: i.pessoa ? `${i.pessoa} — ${i.descricao}` : i.descricao,
+        categoria: i.categoria, tipo: i.tipo, valor: Number(i.valor),
+      })) : undefined,
+      saldoInicial: analitica ? saldoInicial : undefined,
+      saldoFinal: analitica ? saldoFinal : undefined,
       listaAssociados: listaAdimplencia ? {
         emitidoEm: listaAdimplencia.emitidoEm,
-        adimplentes: listaAdimplencia.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.matricula })),
+        adimplentes: listaAdimplencia.adimplentes.map((a) => ({
+          nome: a.nome, identificacao: a.matricula, abertas: a.abertas,
+        })),
         inadimplentes: listaAdimplencia.inadimplentes.map((a) => ({
           nome: a.nome, identificacao: a.matricula,
-          vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+          vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia, abertas: a.abertas,
         })),
         foraDaLista: listaAdimplencia.foraDaLista,
       } : undefined,
     });
-    return {
-      blob,
-      nome: anual
-        ? `prestacao-anual-amarbn-${ano}.pdf`
-        : `prestacao-semestral-amarbn-${ano}-${periodo === 'sem1' ? 1 : 2}semestre.pdf`,
-    };
+    const sufixo = mensal ? mes : anual ? `anual-${ano}` : `${ano}-${periodo === 'sem1' ? '1' : '2'}semestre`;
+    return { blob, nome: `prestacao-${analitica ? 'analitica' : 'simples'}-amarbn-${sufixo}.pdf` };
   }
 
   function baixarBlob(blob: Blob, nome: string) {
@@ -1136,16 +2044,11 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  /** Segundo documento (Alex, 14/12/2026 01:08): PDF separado só com a
-   * lista de associados adimplentes e inadimplentes, além do anexo que
-   * já vai na prestação. */
   async function gerarPdfLista(): Promise<{ blob: Blob; nome: string }> {
     if (!listaAdimplencia) throw new Error('A lista de associados ainda não foi montada.');
     const blob = await gerarListaAdimplenciaAmarbnPdf(listaAdimplencia);
-    return {
-      blob,
-      nome: `lista-adimplentes-inadimplentes-amarbn-${anual ? `anual-${ano}` : `${ano}-${periodo === 'sem1' ? '1' : '2'}semestre`}.pdf`,
-    };
+    const sufixo = mensal ? mes : anual ? `anual-${ano}` : `${ano}-${periodo === 'sem1' ? '1' : '2'}semestre`;
+    return { blob, nome: `lista-adimplentes-inadimplentes-amarbn-${sufixo}.pdf` };
   }
 
   async function baixar(qual: 'prestacao' | 'lista' = 'prestacao') {
@@ -1170,11 +2073,10 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
         const { blob, nome } = await gerarPdfLista();
         arquivos.push(new File([blob], nome, { type: 'application/pdf' }));
       }
-      const texto = `Prestação de contas ${anual ? 'anual' : 'semestral'} (valores globais) da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(saldoPeriodo)}.${listaAdimplencia ? ` Acompanha a lista de associados: ${listaAdimplencia.adimplentes.length} adimplentes e ${listaAdimplencia.inadimplentes.length} inadimplentes.` : ''}`;
+      const texto = `Prestação de contas ${analitica ? 'analítica' : 'simples (valores globais)'} da AMARBN — ${periodoRotulo}: entradas ${brl(totalEntradas)}, saídas ${brl(totalSaidas)}, saldo ${brl(analitica ? saldoFinal : saldoPeriodo)}.${listaAdimplencia ? ` Acompanha a lista de associados: ${listaAdimplencia.adimplentes.length} adimplentes e ${listaAdimplencia.inadimplentes.length} inadimplentes.` : ''}`;
       if (arquivos.length > 0 && navigator.canShare?.({ files: arquivos })) {
-        await navigator.share({ files: arquivos, title: `Prestação de contas ${anual ? 'anual' : 'semestral'} — AMARBN`, text: texto });
+        await navigator.share({ files: arquivos, title: 'Prestação de contas — AMARBN', text: texto });
       } else {
-        // Sem compartilhamento de arquivos: baixa os PDFs e abre o WhatsApp.
         for (const arquivo of arquivos) baixarBlob(arquivo, arquivo.name);
         window.open(`https://wa.me/?text=${encodeURIComponent(texto + ' (PDFs baixados neste aparelho, anexe na conversa.)')}`, '_blank');
       }
@@ -1183,32 +2085,7 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
     } finally { setGerando(false); }
   }
 
-  function limparForm() {
-    setEditando(null); setTipo('saida'); setDescricao(''); setCategoria(''); setValor('');
-    setData(new Date().toISOString().slice(0, 10));
-  }
-
-  async function salvarLancamento() {
-    const v = Number(valor.replace(/\./g, '').replace(',', '.'));
-    if (!descricao.trim() || !data || !(v > 0)) {
-      aoErro('Preencha descrição, data e um valor maior que zero.');
-      return;
-    }
-    setSalvando(true);
-    try {
-      await saveLancamentoAmarbn({
-        id: editando?.id, tipo, descricao: descricao.trim(),
-        categoria: categoria.trim() || undefined, valor: v, data,
-      });
-      aoAvisar(editando ? 'Lançamento do caixa atualizado.' : 'Lançamento registrado no caixa da AMARBN.');
-      limparForm();
-      await carregar();
-    } catch (e) {
-      aoErro(e instanceof Error ? e.message : 'Não foi possível salvar o lançamento.');
-    } finally { setSalvando(false); }
-  }
-
-  const tabela = (
+  const tabelaMeses = (
     <div className="tabela-wrap" style={{ marginTop: 12 }}>
       <table className="tabela">
         <thead><tr><th>Mês</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead>
@@ -1219,7 +2096,7 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
             </tr>
           ))}
           <tr>
-            <td><b>{anual ? 'TOTAL DO ANO' : 'TOTAL DO SEMESTRE'}</b></td>
+            <td><b>{anual ? 'TOTAL DO ANO' : mensal ? 'TOTAL DO MÊS' : 'TOTAL DO SEMESTRE'}</b></td>
             <td><b>{brl(totalEntradas)}</b></td>
             <td><b>{brl(totalSaidas)}</b></td>
             <td><b>{brl(saldoPeriodo)}</b></td>
@@ -1229,167 +2106,106 @@ function PrestacaoSemestralAmarbn({ somenteLeitura, podeFinanceiro, aoAvisar, ao
     </div>
   );
 
+  const tabelaAnalitica = (
+    <>
+      {itensPeriodo.length === 0 ? (
+        <p>Sem lançamentos neste período.</p>
+      ) : (
+        <div className="tabela-wrap" style={{ marginTop: 12 }}>
+          <table className="tabela">
+            <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead>
+            <tbody>
+              {itensPeriodo.map((i) => (
+                <tr key={i.id}>
+                  <td>{formatarData(i.data)}</td>
+                  <td>{i.pessoa ? `${i.pessoa} — ${i.descricao}` : i.descricao}{i.categoria ? ` (${i.categoria})` : ''}</td>
+                  <td>{i.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
+                  <td>{brl(i.valor)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="tabela-wrap" style={{ marginTop: 12 }}>
+        <table className="tabela">
+          <tbody>
+            <tr><td>Saldo inicial do período</td><td>{brl(saldoInicial)}</td></tr>
+            <tr><td>Total de entradas</td><td>{brl(totalEntradas)}</td></tr>
+            <tr><td>Total de saídas</td><td>{brl(totalSaidas)}</td></tr>
+            <tr><td><b>Saldo final do período</b></td><td><b>{brl(saldoFinal)}</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+
   return (
     <div className="grade">
       <Cartao titulo="Prestação de contas — AMARBN">
         <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
-          Prestação global semestral ou anual, só valores cheios: entradas, saídas e saldo de
-          cada mês e o total do período, com a lista de associados adimplentes e
-          inadimplentes na prévia e em folha anexa ao PDF. As contribuições dos associados entram
-          automaticamente pela data do pagamento; outras entradas e as saídas são lançadas
-          no caixa da AMARBN abaixo (não lance contribuição de associado de novo, para não duplicar).
+          <b>Simples</b>: valores globais, mês a mês (entradas, saídas e saldo) e o total do
+          período. <b>Analítica</b>: lançamento por lançamento do período, com saldo inicial e
+          final. Nas duas, a lista de associados adimplentes e inadimplentes (com a quantidade
+          de parcelas abertas) vai na prévia e em folha anexa ao PDF. As contribuições baixadas
+          entram automaticamente; outras entradas e as saídas são lançadas na aba{' '}
+          <b>💰 Financeiro</b> (não lance contribuição de associado de novo, para não duplicar).
         </p>
         <div className="form-linha">
-          <Campo rotulo="Ano" type="number" min={2020} max={2100} value={ano}
-            onChange={(e) => setAno(Number(e.target.value) || hoje.getFullYear())} />
-          <SelectCampo rotulo="Período" value={periodo} onChange={(e) => setPeriodo(e.target.value as 'sem1' | 'sem2' | 'ano')}>
+          <SelectCampo rotulo="Tipo de prestação" value={tipoRelatorio} onChange={(e) => setTipoRelatorio(e.target.value as typeof tipoRelatorio)}>
+            <option value="simples">Simples — valores globais mês a mês</option>
+            <option value="analitica">Analítica — lançamento por lançamento</option>
+          </SelectCampo>
+          <SelectCampo rotulo="Período" value={periodo} onChange={(e) => setPeriodo(e.target.value as typeof periodo)}>
+            <option value="mes">Mês</option>
             <option value="sem1">1º semestre (janeiro a junho)</option>
             <option value="sem2">2º semestre (julho a dezembro)</option>
             <option value="ano">Ano todo (janeiro a dezembro)</option>
           </SelectCampo>
+          {mensal ? (
+            <Campo rotulo="Mês de referência" type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
+          ) : (
+            <Campo rotulo="Ano" type="number" min={2020} max={2100} value={ano}
+              onChange={(e) => setAno(Number(e.target.value) || hoje.getFullYear())} />
+          )}
         </div>
         {carregando ? <p>Carregando…</p> : (
           <>
-            {tabela}
+            <div className="grade grade-3" style={{ marginTop: 8 }}>
+              <div className="cartao indicador destaque"><div className="valor">{brl(totalEntradas)}</div><div className="rotulo">Entradas no período</div></div>
+              <div className="cartao indicador erro"><div className="valor">{brl(totalSaidas)}</div><div className="rotulo">Saídas no período</div></div>
+              <div className="cartao indicador"><div className="valor">{brl(analitica ? saldoFinal : saldoPeriodo)}</div><div className="rotulo">{analitica ? 'Saldo final' : 'Saldo (entradas - saídas)'}</div></div>
+            </div>
+            {analitica ? tabelaAnalitica : tabelaMeses}
             {listaAdimplencia && (
               <p style={{ fontSize: '0.9rem', margin: '10px 0 0' }}>
                 Associados: ✅ <b>{listaAdimplencia.adimplentes.length} adimplentes</b> • ⚠️{' '}
-                <b>{listaAdimplencia.inadimplentes.length} inadimplentes</b> (lista completa na
-                prévia e no PDF).
+                <b>{listaAdimplencia.inadimplentes.length} inadimplentes</b> (lista completa, com
+                parcelas abertas, na prévia e no PDF).
               </p>
             )}
             <div className="acoes" style={{ marginTop: 12 }}>
               <Botao onClick={() => setPrevia(true)}>Emitir prestação (ver prévia)</Botao>
+              {podeFinanceiro && (
+                <Botao variante="secundario" onClick={aoIrFinanceiro}>
+                  💰 Lançar entrada/saída no Financeiro
+                </Botao>
+              )}
             </div>
           </>
         )}
       </Cartao>
-
-      {podeFinanceiro && !somenteLeitura && (
-        <SecaoComprovante origem="amarbn" aoAvisar={aoAvisar} aoErro={aoErro} aoLancar={carregar} mostrarAcesso={false} />
-      )}
-
-      <FiltrosFinanceiro
-        origem="amarbn"
-        somenteLeitura={somenteLeitura}
-        aoErro={aoErro}
-        itens={[
-          ...lancamentos.map((l): ItemFinanceiroFiltrado => ({
-            id: `caixa-${l.id}`, data: l.data, descricao: l.descricao,
-            categoria: l.categoria || 'Sem categoria', tipo: l.tipo, valor: Number(l.valor),
-            editavel: true,
-            comprovanteUrl: comprovantes.find((c) => c.lancamento_id === l.id)?.url,
-          })),
-          ...pagamentos.map((pg): ItemFinanceiroFiltrado => ({
-            id: `contribuicao-${pg.id}`, data: String(pg.data_pagamento).slice(0, 10),
-            descricao: `Contribuição de associado${pg.mensalidade?.competencia ? ` (${competenciaLabel(pg.mensalidade.competencia)})` : ''} — ${pg.forma}`,
-            pessoa: pg.associado?.nome ?? 'Associado',
-            categoria: 'Contribuições de associados', tipo: 'entrada', valor: Number(pg.valor),
-            referencia: pg.txid ? `Pix ${pg.txid}` : undefined,
-          })),
-        ]}
-        aoEditar={(id) => {
-          const l = lancamentos.find((x) => `caixa-${x.id}` === id);
-          if (!l) return;
-          setEditando(l); setTipo(l.tipo); setDescricao(l.descricao);
-          setCategoria(l.categoria ?? ''); setValor(String(l.valor).replace('.', ','));
-          setData(l.data.slice(0, 10));
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        aoExcluir={(id) => {
-          const l = lancamentos.find((x) => `caixa-${x.id}` === id);
-          if (l) setExcluindo(l);
-        }}
-      />
-
-      <Cartao titulo="Caixa da AMARBN — outras entradas e saídas">
-        {!somenteLeitura && (
-          <>
-            <div className="form-linha">
-              <SelectCampo rotulo="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as 'entrada' | 'saida')}>
-                <option value="entrada">Entrada (outra receita/doação)</option>
-                <option value="saida">Saída (despesa)</option>
-              </SelectCampo>
-              <Campo rotulo="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)}
-                placeholder="Ex.: energia elétrica da sede" />
-              <Campo rotulo="Categoria (opcional)" value={categoria} onChange={(e) => setCategoria(e.target.value)}
-                placeholder="Ex.: manutenção" />
-              <Campo rotulo="Valor (R$)" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)}
-                placeholder="Ex.: 150,00" />
-              <Campo rotulo="Data" type="date" value={data} onChange={(e) => setData(e.target.value)} />
-            </div>
-            <div className="acoes">
-              <Botao disabled={salvando} onClick={salvarLancamento}>
-                {salvando ? 'Salvando…' : editando ? 'Salvar alteração' : 'Lançar no caixa'}
-              </Botao>
-              {editando && <Botao variante="secundario" onClick={limparForm}>Cancelar edição</Botao>}
-            </div>
-          </>
-        )}
-        {lancamentosPeriodo.length === 0 ? (
-          <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-            Nenhum lançamento do caixa neste período. Sem lançamentos, as saídas saem R$ 0,00
-            e as entradas são só as contribuições dos associados.
-          </p>
-        ) : (
-          <div className="tabela-wrap" style={{ marginTop: 12 }}>
-            <table className="tabela">
-              <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th>Valor</th>{!somenteLeitura && <th></th>}</tr></thead>
-              <tbody>
-                {lancamentosPeriodo.map((l) => (
-                  <tr key={l.id}>
-                    <td>{formatarData(l.data)}</td>
-                    <td>{l.descricao}{l.categoria ? ` (${l.categoria})` : ''}{comprovantes.filter((c) => c.lancamento_id === l.id).map((c) => (<> <a key={c.id} href={c.url} target="_blank" rel="noreferrer">🧾 comprovante</a></>))}</td>
-                    <td>{l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</td>
-                    <td>{brl(l.valor)}</td>
-                    {!somenteLeitura && (
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <Botao variante="secundario" onClick={() => {
-                            setEditando(l); setTipo(l.tipo); setDescricao(l.descricao);
-                            setCategoria(l.categoria ?? ''); setValor(String(l.valor).replace('.', ','));
-                            setData(l.data.slice(0, 10));
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}>Editar</Botao>
-                          <Botao variante="perigo" onClick={() => setExcluindo(l)}>Excluir</Botao>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Cartao>
-
-      {excluindo && (
-        <Modal titulo="Excluir lançamento" aoFechar={() => setExcluindo(null)}>
-          <p>Excluir “{excluindo.descricao}” ({brl(excluindo.valor)}, {formatarData(excluindo.data)}) do caixa da AMARBN?</p>
-          <div className="acoes">
-            <Botao variante="perigo" onClick={async () => {
-              try {
-                await deleteLancamentoAmarbn(excluindo.id);
-                setExcluindo(null);
-                aoAvisar('Lançamento excluído.');
-                await carregar();
-              } catch (e) {
-                aoErro(e instanceof Error ? e.message : 'Não foi possível excluir.');
-              }
-            }}>Excluir</Botao>
-            <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
-          </div>
-        </Modal>
-      )}
 
       {previa && (
-        <Modal titulo={`Prévia da prestação ${anual ? 'anual' : 'semestral'}`} aoFechar={() => setPrevia(false)}>
+        <Modal titulo={`Prévia da prestação ${analitica ? 'analítica' : 'simples'}`} aoFechar={() => setPrevia(false)}>
           <div style={{ textAlign: 'center' }}>
             <img src="/logo-amarbn.jpg" alt="Logomarca da AMARBN" style={{ maxWidth: 220, width: '100%' }} />
-            <h3 style={{ margin: '8px 0 2px' }}>Prestação de Contas {anual ? 'Anual' : 'Semestral'} — Valores Globais</h3>
+            <h3 style={{ margin: '8px 0 2px' }}>
+              Prestação de Contas {analitica ? 'Analítica' : 'Simples — Valores Globais'}
+            </h3>
             <p style={{ margin: 0 }}>AMARBN • {periodoRotulo}</p>
           </div>
-          {tabela}
+          {analitica ? tabelaAnalitica : tabelaMeses}
           <h4 style={{ margin: '16px 0 2px' }}>Associados — adimplentes e inadimplentes</h4>
           {erroLista ? (
             <Aviso tipo="erro" texto={`A lista de associados não pôde ser montada (${erroLista}). O PDF sai sem o anexo.`} />
@@ -1726,6 +2542,8 @@ interface ItemListaAdimplencia {
   nome: string;
   matricula: string;
   vencidas: number;
+  /** Parcelas em aberto no total (vencidas + a vencer) — Alex, 17/12/2026. */
+  abertas: number;
   desdeCompetencia: string;
 }
 
@@ -1760,6 +2578,7 @@ async function montarListaAdimplenciaAssociados(): Promise<DadosListaAdimplencia
       .sort((x, y) => x.vencimento.localeCompare(y.vencimento))[0];
     const item: ItemListaAdimplencia = {
       nome: a.nome, matricula: a.matricula, vencidas,
+      abertas: suas.filter((m) => m.situacao !== 'pago').length,
       desdeCompetencia: maisAntiga?.competencia ?? '',
     };
     (vencidas > 0 ? inadimplentes : adimplentes).push(item);
@@ -1787,9 +2606,12 @@ function SecoesListaAdimplencia({ dados }: { dados: DadosListaAdimplencia }) {
           {itens.map((a) => (
             <li key={a.matricula}>
               {a.nome} <span style={{ color: 'var(--muted)' }}>({a.matricula})</span>
-              {inadimplente && (
-                <> — {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
-              )}
+              {inadimplente ? (
+                <> — {a.abertas} parcela{a.abertas > 1 ? 's' : ''} aberta{a.abertas > 1 ? 's' : ''},{' '}
+                {a.vencidas} vencida{a.vencidas > 1 ? 's' : ''} desde {competenciaLabel(a.desdeCompetencia)}</>
+              ) : a.abertas > 0 ? (
+                <> — {a.abertas} parcela{a.abertas > 1 ? 's' : ''} aberta{a.abertas > 1 ? 's' : ''} a vencer</>
+              ) : null}
             </li>
           ))}
         </ol>
@@ -1896,7 +2718,8 @@ function ListaAdimplencia({ aoErro, abrirSinal = 0 }: { aoErro: (t: string) => v
               </div>
               <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
                 Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com
-                1 ou mais vencidas. Associados com cadastro inativo/suspenso ficam fora das
+                1 ou mais vencidas (ao lado do nome: parcelas abertas e vencidas). Associados
+                com cadastro inativo/suspenso ficam fora das
                 duas listas{dados.foraDaLista > 0 ? ` (${dados.foraDaLista} fora da lista)` : ''}.
                 O PDF sai em uma folha A4, com as duas listas lado a lado.
               </p>

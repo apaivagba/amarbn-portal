@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, saveAssociado, saveRadioColaborador } from './db';
+import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, registrarNotificacao, saveAssociado, saveRadioColaborador } from './db';
 import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
@@ -301,6 +301,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         telefone: string | null;
         whatsapp: string | null;
         situacao: string;
+        valor_mensalidade?: number | null;
+        dia_vencimento?: number | null;
+        observacoes?: string | null;
       }[] | null) ?? []
     ).filter((a) => somenteDigitos(a.cpf) === cpfDigitos);
   }
@@ -309,9 +312,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * CPF e dados essenciais, com acesso liberado na hora, sem depender da
    * administração. Serve para os dois casos:
    * - pessoa nova: cria o associado (ativo, matrícula automática) e o login;
-   * - pessoa já cadastrada pela diretoria, ainda sem senha: confere a data
-   *   de nascimento (se estiver no cadastro), completa os dados que faltam,
-   *   ativa e cria o login.
+   * - pessoa pré-cadastrada pela diretoria, ainda sem acesso ao app
+   *   (Alex, 17/12/2026): o acesso é vinculado a ESSE cadastro — parcelas
+   *   mensais lançadas/baixadas e recibos já estão lá, sem duplicar.
+   *   Reconhece por CPF; sem CPF no pré-cadastro, por nome+nascimento,
+   *   nome+telefone/WhatsApp ou nome+e-mail. Confere o nascimento (se
+   *   estiver no cadastro), completa os dados que faltam e cria o login.
    * Quem já tem acesso é orientado a entrar ou recuperar a senha. */
   async function criarCadastro(dados: {
     nome: string;
@@ -330,14 +336,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await garantirEmailLivre(email, cpfDigitos);
     let comCpf = await associadosPorCpf(cpfDigitos);
     if (comCpf.length === 0) {
-      // Cadastro pendente pré-criado sem CPF (mesmo nome + nascimento):
-      // completa esse cadastro em vez de duplicar a pessoa.
+      // Pré-cadastro da diretoria sem CPF: reconhece pelo nome combinado
+      // com nascimento, telefone/WhatsApp ou e-mail, e vincula o acesso
+      // a esse cadastro (parcelas/recibos preservados, sem duplicar).
       const { data: todos } = await sb.from('associados').select('*');
-      const pendente = ((todos as typeof comCpf | null) ?? []).find(
-        (a) => !somenteDigitos(a.cpf ?? '')
-          && normalizarTexto(a.nome) === normalizarTexto(dados.nome)
-          && String(a.nascimento ?? '').slice(0, 10) === dados.nascimento,
-      );
+      const nomeNorm = normalizarTexto(dados.nome);
+      const fone = (v?: string | null) => {
+        const d = somenteDigitos(v ?? '');
+        return d.startsWith('55') && d.length >= 12 ? d.slice(2) : d;
+      };
+      const foneDados = fone(dados.telefone);
+      const pendente = ((todos as typeof comCpf | null) ?? []).find((a) => {
+        if (somenteDigitos(a.cpf ?? '')) return false;
+        if (normalizarTexto(a.nome) !== nomeNorm) return false;
+        const mesmoNascimento = Boolean(dados.nascimento)
+          && String(a.nascimento ?? '').slice(0, 10) === dados.nascimento;
+        const mesmoTelefone = Boolean(foneDados)
+          && (fone(a.whatsapp) === foneDados || fone(a.telefone) === foneDados);
+        const mesmoEmail = Boolean(email)
+          && normalizarEmail(a.email) === email;
+        return mesmoNascimento || mesmoTelefone || mesmoEmail;
+      });
       if (pendente) comCpf = [pendente];
     }
 
@@ -354,12 +373,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           'Você já tem cadastro. Use "Área do Associado" para entrar, ou "Esqueci minha senha" se não lembrar a senha.',
         );
       }
-      const existente = comCpf.find((a) => a.situacao === 'ativo') ?? comCpf[0];
+      const existente = comCpf.find((a) => a.situacao === 'ativo' && !idsComAcesso.has(a.id))
+        ?? comCpf.find((a) => !idsComAcesso.has(a.id))
+        ?? comCpf[0];
       if (existente.nascimento && String(existente.nascimento).slice(0, 10) !== dados.nascimento) {
         throw new Error(
           'Data de nascimento não confere com o cadastro. Confira os dados ou procure a administração.',
         );
       }
+      const observacoesSemMarcador = (existente.observacoes ?? '')
+        .replace(/Pré-cadastro feito pela diretoria[^.]*\./, '')
+        .trim();
       await saveAssociado({
         id: existente.id,
         cpf: somenteDigitos(existente.cpf ?? '') ? existente.cpf : dados.cpf.trim(),
@@ -368,8 +392,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         whatsapp: existente.whatsapp || dados.telefone.trim(),
         nascimento: existente.nascimento || dados.nascimento || null,
         situacao: 'ativo',
+        observacoes: observacoesSemMarcador,
       });
-      try { await gerarMensalidadesDoCadastro(existente.id); } catch { /* segue o cadastro */ }
+      // Completa as parcelas do ano sem duplicar as já lançadas/baixadas
+      // no pré-cadastro, no valor e dia combinados com a diretoria.
+      try {
+        await gerarMensalidadesDoCadastro(
+          existente.id, existente.valor_mensalidade, existente.dia_vencimento,
+        );
+      } catch { /* segue o cadastro */ }
       const { data: criado, error } = await sb
         .from('usuarios')
         .insert({
@@ -383,6 +414,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .select()
         .single();
       if (error) throw error;
+      // A diretoria fica sabendo que o pré-cadastro foi ativado, com o
+      // histórico já vinculado (parcelas abertas e recibos liberados).
+      try {
+        const [{ data: parcelas }, { data: recibos }] = await Promise.all([
+          sb.from('mensalidades').select('situacao').eq('associado_id', existente.id),
+          sb.from('recibos').select('id').eq('associado_id', existente.id),
+        ]);
+        const abertas = ((parcelas as { situacao: string }[] | null) ?? [])
+          .filter((m) => m.situacao !== 'pago').length;
+        await registrarNotificacao('amarbn', {
+          tipo: 'novo_cadastro', aba: 'associados',
+          titulo: `Pré-cadastro ativado — ${existente.nome}`,
+          detalhe: `Matrícula ${existente.matricula} • criou o acesso no app e o histórico foi vinculado sem duplicar: ${abertas} parcela(s) em aberto e ${(recibos as unknown[] | null)?.length ?? 0} recibo(s) já na área dele.`,
+          pessoa_id: existente.id, identificacao: existente.matricula,
+          chave_unica: `pre-cadastro-ativado-${existente.id}`,
+        });
+      } catch { /* notificação nunca trava a ativação */ }
       guardar({
         usuarioId: (criado as { id: string }).id,
         nome: existente.nome,

@@ -27,7 +27,21 @@ export function competenciaLabel(comp: string): string {
     'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
     'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
   ];
-  return `${meses[Number(mes) - 1] || ''}/${ano}`;
+  const mesAno = `${meses[Number(mes) - 1] || ''}/${ano}`;
+  // Contribuição avulsa individual (Alex, 17/12/2026): a competência
+  // guarda o mês + a descrição ("2026-12-avulsa-cesta-de-natal"), para
+  // caber na mesma tabela das mensalidades sem duplicar o mês normal.
+  const avulsa = comp.match(/^\d{4}-\d{2}-avulsa-(.+)$/);
+  if (avulsa) {
+    const descricao = avulsa[1].replace(/-/g, ' ').trim();
+    return `Contribuição avulsa${descricao ? ` — ${descricao}` : ''} (${mesAno})`;
+  }
+  return mesAno;
+}
+
+/** A competência é de uma contribuição avulsa individual? */
+export function ehCompetenciaAvulsa(comp?: string | null): boolean {
+  return /^\d{4}-\d{2}-avulsa-/.test(comp ?? '');
 }
 
 export function mascararCpf(cpf: string | null | undefined): string {

@@ -218,6 +218,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
             mensalidade={comunicarMensalidade}
             config={config}
             aguardando={confirmacaoPorMensalidade(confirmacoes)[comunicarMensalidade.id]?.status === 'aguardando'}
+            recusado={confirmacaoPorMensalidade(confirmacoes)[comunicarMensalidade.id]?.status === 'recusado'}
             aoConcluir={async () => { await carregar(); }}
             aoFechar={() => setComunicarMensalidade(null)}
           />
@@ -661,11 +662,12 @@ function avisosDerivadosAssociado(
  * (sem anexar comprovante — Alex, 16/12/2026). Ao notificar, a
  * diretoria é avisada, fica pendente de baixa e libera o
  * recibo. Aviso interno + fila WhatsApp (sem API: envio manual). */
-function ComunicarPagamento({ associado, mensalidade, config, aguardando, aoConcluir, aoFechar }: {
+function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusado, aoConcluir, aoFechar }: {
   associado: Associado;
   mensalidade: Mensalidade;
   config: Record<string, string>;
   aguardando: boolean;
+  recusado?: boolean;
   aoConcluir: () => Promise<void>;
   aoFechar: () => void;
 }) {
@@ -674,6 +676,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, aoConc
   const [enviando, setEnviando] = useState(false);
   const [msg, setMsg] = useState('');
   const [erroLocal, setErroLocal] = useState('');
+  const [titularConta, setTitularConta] = useState('');
   const chave = config.pix_chave ?? '';
   const payload = chave ? gerarPayloadPix({
     chave,
@@ -718,7 +721,18 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, aoConc
         </>
       )}
       {aguardando && (
-        <Aviso tipo="info" texto="⏳ Você já notificou esta contribuição e ele está pendente de baixa. Aguarde a diretoria conferir e dar baixa." />
+        <Aviso tipo="info" texto="⏳ Você já notificou esta contribuição e ela está pendente de baixa. Aguarde a diretoria conferir e dar baixa — o recibo só é liberado após a confirmação." />
+      )}
+      {recusado && !aguardando && (
+        <Aviso tipo="erro" texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix, informe o titular da conta se foi de terceiro e notifique novamente abaixo." />
+      )}
+      {!aguardando && (
+        <Campo
+          rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+          value={titularConta}
+          onChange={(e) => setTitularConta(e.target.value)}
+          placeholder="Preencha só se saiu da conta de outra pessoa"
+        />
       )}
       {msg && <Aviso tipo="sucesso" texto={msg} />}
       {erroLocal && <Aviso tipo="erro" texto={erroLocal} />}
@@ -735,6 +749,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, aoConc
                 nome: associado.nome, identificacao: associado.matricula,
                 competencia: mensalidade.competencia, valor: mensalidade.valor,
                 telefone: associado.whatsapp || associado.telefone || undefined,
+                titular_conta: titularConta.trim() || undefined,
               });
               setMsg(jaExistia
                 ? 'Sua notificação já estava registrada. Continua pendente de baixa — acompanhe em 🔔 Notificações.'

@@ -838,6 +838,7 @@ export interface LancamentoAmarbn {
   categoria?: string;
   valor: number;
   data: string; // AAAA-MM-DD
+  referencia?: string;
   registrado_por?: string;
   criado_em: string;
 }
@@ -865,6 +866,7 @@ export async function saveLancamentoAmarbn(dados: {
   categoria?: string;
   valor: number;
   data: string;
+  referencia?: string;
   registrado_por?: string;
 }): Promise<LancamentoAmarbn> {
   const lista = await listLancamentosAmarbn();
@@ -875,6 +877,7 @@ export async function saveLancamentoAmarbn(dados: {
     && normalizarTexto(l.descricao) === descricaoNorm
     && normalizarTexto(l.categoria) === categoriaNorm
     && Number(l.valor).toFixed(2) === Number(dados.valor).toFixed(2)
+    && normalizarTexto(l.referencia) === normalizarTexto(dados.referencia)
     && l.data.slice(0, 10) === dados.data.slice(0, 10));
   if (duplicado) throw new Error('Já existe um lançamento igual a este no caixa da AMARBN.');
   if (dados.id) {
@@ -1940,6 +1943,7 @@ export async function proximaMatricula(): Promise<string> {
 
 export async function saveAssociado(
   dados: Partial<Associado> & { id?: string },
+  opcoes?: { gerarParcelasDoCadastro?: boolean },
 ): Promise<Associado> {
   const sb = requireSupabase();
   const payload = { ...dados };
@@ -1986,7 +1990,11 @@ export async function saveAssociado(
     if (error) throw error;
     const novo = data as Associado;
     try {
-      await gerarMensalidadesDoCadastro(novo.id, novo.valor_mensalidade);
+      // Pré-cadastro da diretoria lança as parcelas do período escolhido
+      // (gerarParcelasAssociadoIndividual), sem as automáticas daqui.
+      if (opcoes?.gerarParcelasDoCadastro !== false) {
+        await gerarMensalidadesDoCadastro(novo.id, novo.valor_mensalidade, novo.dia_vencimento);
+      }
     } catch {
       // cadastro não falha por causa das parcelas; a diretoria pode gerar depois
     }
@@ -2070,7 +2078,7 @@ export function competenciaAtual(): string {
  * lança do mês do cadastro até dezembro do ano corrente, contando o mês
  * do cadastro. A PRIMEIRA parcela vence no fim do mês do cadastro; as
  * demais vencem dia 10. Sem duplicar competências já lançadas. */
-export async function gerarMensalidadesDoCadastro(associadoId: string, valorMensalidade?: number | null): Promise<number> {
+export async function gerarMensalidadesDoCadastro(associadoId: string, valorMensalidade?: number | null, diaVencimento?: number | null): Promise<number> {
   const sb = requireSupabase();
   const config = await getTodasConfigs();
   const valor = valorMensalidade || Number(config.valor_mensalidade || 5);
@@ -2081,7 +2089,7 @@ export async function gerarMensalidadesDoCadastro(associadoId: string, valorMens
   for (let mes = mesCadastro; mes <= 12; mes++) {
     const competencia = `${ano}-${String(mes).padStart(2, '0')}`;
     const ultimoDia = new Date(ano, mes, 0).getDate();
-    const dia = mes === mesCadastro ? ultimoDia : 10;
+    const dia = mes === mesCadastro ? ultimoDia : Math.min(Math.max(diaVencimento || 10, 1), 28);
     linhas.push({
       associado_id: associadoId,
       competencia,
@@ -2175,7 +2183,8 @@ export async function listMensalidades(filtros: {
     .select('*, associado:associados(*)')
     .order('vencimento', { ascending: true });
   if (filtros.associadoId) q = q.eq('associado_id', filtros.associadoId);
-  if (filtros.competencia) q = q.eq('competencia', filtros.competencia);
+  // Prefixo: o mês escolhido traz também as contribuições avulsas dele.
+  if (filtros.competencia) q = q.like('competencia', `${filtros.competencia}%`);
   if (filtros.situacao) q = q.eq('situacao', filtros.situacao);
   const { data, error } = await q;
   if (error) throw error;
@@ -2256,7 +2265,7 @@ export async function registrarPagamento(
       associado_id: mensalidade.associado_id,
       valor: valorPago,
       valor_extenso: valorPorExtenso(valorPago),
-      referencia: mensalidade.competencia,
+      referencia: competenciaLabel(mensalidade.competencia),
       data_pagamento: agora,
       forma,
       txid,
@@ -2316,7 +2325,8 @@ export async function baixarContribuicaoManual(dados: {
   responsavel: string;
 }): Promise<{ pagamento: Pagamento; recibo: Recibo; mensalidade: Mensalidade }> {
   const sb = requireSupabase();
-  if (!/^\d{4}-\d{2}$/.test(dados.competencia)) throw new Error('Informe o mês da contribuição.');
+  const avulsa = /^\d{4}-\d{2}-avulsa-/.test(dados.competencia);
+  if (!/^\d{4}-\d{2}$/.test(dados.competencia) && !avulsa) throw new Error('Informe o mês da contribuição.');
   if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
   if (!dados.dataPagamento) throw new Error('Informe a data da contribuição.');
   const { data: existente } = await sb
@@ -2325,6 +2335,7 @@ export async function baixarContribuicaoManual(dados: {
     .eq('associado_id', dados.associado.id)
     .eq('competencia', dados.competencia)
     .maybeSingle();
+  if (avulsa && !existente) throw new Error('Contribuição avulsa não encontrada para este associado.');
   let mensalidade = existente as Mensalidade | null;
   if (mensalidade?.situacao === 'pago') {
     throw new Error(`${competenciaLabel(dados.competencia)} já está baixado para ${dados.associado.nome}. Para corrigir, exclua a baixa anterior primeiro.`);
@@ -2351,6 +2362,251 @@ export async function baixarContribuicaoManual(dados: {
     { valor: dados.valor, dataPagamento: dados.dataPagamento, manual: true, observacao: dados.observacao },
   );
   return { pagamento, recibo, mensalidade };
+}
+
+/* ---- Pré-cadastro, parcelas individuais e avulsa (Alex, 17/12/2026) ----
+ * Associado ainda SEM cadastro/acesso no aplicativo: a diretoria faz o
+ * pré-cadastro (mesmo padrão do colaborador pendente da grade), lança as
+ * parcelas mensais e dá baixa mês a mês. Quando a pessoa criar o acesso
+ * (Criar cadastro), o login é vinculado a ESTE cadastro — parcelas
+ * abertas, baixas e recibos já estão aqui, sem duplicar pessoa nem
+ * parcela (auth.tsx reivindica por CPF, nome+nascimento, nome+telefone
+ * ou nome+e-mail). O recibo de cada baixa só existe após a confirmação
+ * do recebimento pela diretoria (baixa manual ou confirmação do Pix) e
+ * aparece para a pessoa em "Meus recibos" assim que ela ativar. */
+
+/** Ids dos associados que já têm login no aplicativo. Quem não está
+ * nesta lista é pré-cadastro da diretoria, aguardando ativação. */
+export async function listIdsAssociadosComAcesso(): Promise<Set<string>> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('usuarios')
+    .select('associado_id')
+    .eq('papel', 'associado')
+    .not('associado_id', 'is', null);
+  if (error) throw error;
+  return new Set(
+    ((data as { associado_id: string | null }[] | null) ?? [])
+      .map((u) => u.associado_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+}
+
+/** Lança as parcelas mensais de UM associado (pré-cadastro ou não), da
+ * competência inicial pela quantidade de meses, sem duplicar competência
+ * já lançada (paga ou pendente). Devolve quantas competências ficaram
+ * confirmadas no período. */
+export async function gerarParcelasAssociadoIndividual(dados: {
+  associadoId: string;
+  competenciaInicial: string; // AAAA-MM
+  quantidade: number;
+  valor: number;
+  diaVencimento?: number;
+}): Promise<number> {
+  const sb = requireSupabase();
+  if (!/^\d{4}-\d{2}$/.test(dados.competenciaInicial)) throw new Error('Informe o mês inicial das parcelas.');
+  if (!(dados.valor > 0)) throw new Error('Informe um valor de parcela maior que zero.');
+  const qtd = Math.max(1, Math.min(24, Math.floor(dados.quantidade) || 1));
+  const [ano, mes] = dados.competenciaInicial.split('-').map(Number);
+  const dia = Math.min(Math.max(dados.diaVencimento || 10, 1), 28);
+  const linhas = Array.from({ length: qtd }, (_, i) => {
+    const absoluto = ano * 12 + (mes - 1) + i;
+    const competencia = `${Math.floor(absoluto / 12)}-${String((absoluto % 12) + 1).padStart(2, '0')}`;
+    return {
+      associado_id: dados.associadoId,
+      competencia,
+      vencimento: `${competencia}-${String(dia).padStart(2, '0')}`,
+      valor: dados.valor,
+      situacao: 'pendente',
+    };
+  });
+  const { error } = await sb
+    .from('mensalidades')
+    .upsert(linhas, { onConflict: 'associado_id,competencia', ignoreDuplicates: true });
+  if (error) throw error;
+  return linhas.length;
+}
+
+/** Contribuição AVULSA individual (Alex, 17/12/2026): parcela extra de um
+ * associado só, fora da mensalidade do mês (ex.: cesta, campanha, taxa).
+ * Entra como parcela pendente na área dele — ele paga via Pix e informa,
+ * ou a diretoria dá baixa — e o recibo só sai após a confirmação.
+ * Anti-duplicidade: mesma descrição+valor+vencimento em aberto recusa. */
+export async function adicionarContribuicaoAvulsa(dados: {
+  associado: Associado;
+  descricao: string;
+  valor: number;
+  vencimento: string; // AAAA-MM-DD
+}): Promise<Mensalidade> {
+  const sb = requireSupabase();
+  const descricao = dados.descricao.trim();
+  if (descricao.length < 3) throw new Error('Descreva a contribuição avulsa (ex.: cesta de Natal).');
+  if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dados.vencimento)) throw new Error('Informe o vencimento da contribuição avulsa.');
+  const slug = normalizarTexto(descricao)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'extra';
+  const competencia = `${dados.vencimento.slice(0, 7)}-avulsa-${slug}`;
+  const { data: existentes } = await sb
+    .from('mensalidades')
+    .select('*')
+    .eq('associado_id', dados.associado.id)
+    .eq('competencia', competencia);
+  const iguais = ((existentes as Mensalidade[] | null) ?? []).filter(
+    (m) => Number(m.valor).toFixed(2) === Number(dados.valor).toFixed(2)
+      && String(m.vencimento).slice(0, 10) === dados.vencimento,
+  );
+  if (iguais.some((m) => m.situacao !== 'pago')) {
+    throw new Error('Já existe esta contribuição avulsa em aberto para o associado. Não duplique — dê baixa na parcela existente.');
+  }
+  // Mesma descrição em outro valor/vencimento, ou já baixada: sufixo novo.
+  const competenciaFinal = iguais.length > 0 || ((existentes as Mensalidade[] | null) ?? []).length > 0
+    ? `${competencia}-${Date.now().toString(36)}`
+    : competencia;
+  const { data, error } = await sb
+    .from('mensalidades')
+    .insert({
+      associado_id: dados.associado.id,
+      competencia: competenciaFinal,
+      vencimento: dados.vencimento,
+      valor: dados.valor,
+      situacao: 'pendente',
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  const criada = { ...(data as Mensalidade), associado: dados.associado };
+  await registrarNotificacao('amarbn', {
+    tipo: 'lancamento_financeiro', aba: 'pagamentos',
+    titulo: `Contribuição avulsa lançada — ${dados.associado.nome}`,
+    detalhe: `${competenciaLabel(competenciaFinal)} • ${brl(dados.valor)} • vence ${dados.vencimento.split('-').reverse().join('/')} — parcela pendente na área do associado.`,
+    pessoa_id: dados.associado.id, identificacao: dados.associado.matricula,
+    chave_unica: `avulsa-${criada.id}`,
+  });
+  await avisarPessoa('amarbn', {
+    pessoa_id: dados.associado.id, nome: dados.associado.nome,
+    telefone: dados.associado.whatsapp || dados.associado.telefone,
+    tipo: 'outro',
+    titulo: `💚 ${competenciaLabel(competenciaFinal)}`,
+    detalhe: `${brl(dados.valor)} • vencimento ${dados.vencimento.split('-').reverse().join('/')} • pague via Pix na sua área do app e toque em "Notificar contribuição"; o recibo sai após a diretoria confirmar.`,
+    mensagemWhats: `Olá, ${dados.associado.nome.split(' ')[0]}! Foi lançada para você na AMARBN: ${competenciaLabel(competenciaFinal)}, ${brl(dados.valor)}, vencimento ${dados.vencimento.split('-').reverse().join('/')}. Você pode pagar pelo app (Contribuição via Pix) e notificar a contribuição. Obrigado! 💚`,
+    chave_unica: `avulsa-pessoa-${criada.id}`,
+  });
+  return criada;
+}
+
+/** O nome da pessoa aparece no texto do lançamento/comprovante?
+ * Nome completo normalizado contido no texto, ou todas as palavras
+ * significativas do nome presentes (ordem trocada/abreviada). */
+export function nomeCasaComTexto(nome: string, texto: string): boolean {
+  const alvo = normalizarTexto(texto);
+  const nomeNorm = normalizarTexto(nome);
+  if (!alvo || !nomeNorm) return false;
+  const palavras = nomeNorm.split(' ').filter((p) => p.length > 2);
+  return alvo.includes(nomeNorm)
+    || (palavras.length >= 2 && palavras.every((p) => alvo.includes(p)));
+}
+
+export interface AssociadoPendenteIdentificado {
+  associado: Associado;
+  /** Parcelas em aberto, da mais antiga para a mais nova. */
+  pendentes: Mensalidade[];
+  /** Parcela sugerida para a baixa (valor igual ao lançamento, ou a mais antiga vencida/aberta). */
+  parcelaSugerida: Mensalidade;
+}
+
+/** Antes de confirmar um lançamento manual/comprovante de ENTRADA (Alex,
+ * 17/12/2026): o texto (descrição/destinatário/pagador) é de um associado
+ * com parcela pendente? Identifica para a diretoria baixar a parcela e
+ * notificar o associado, em vez de lançar uma entrada genérica no caixa
+ * e duplicar a contribuição na prestação. Casa pelo nome completo
+ * normalizado contido no texto (ou texto contido no nome, com 2+ palavras). */
+export async function identificarAssociadosPendentes(
+  texto: string,
+  valor?: number,
+): Promise<AssociadoPendenteIdentificado[]> {
+  const alvo = normalizarTexto(texto);
+  if (alvo.length < 5) return [];
+  const [associados, mensalidades] = await Promise.all([
+    listAssociados(),
+    listMensalidades({}),
+  ]);
+  const pendentesPorAssociado = new Map<string, Mensalidade[]>();
+  mensalidades
+    .filter((m) => m.situacao !== 'pago')
+    .sort((a, b) => a.vencimento.localeCompare(b.vencimento))
+    .forEach((m) => {
+      const lista = pendentesPorAssociado.get(m.associado_id) ?? [];
+      lista.push(m);
+      pendentesPorAssociado.set(m.associado_id, lista);
+    });
+  const identificados: AssociadoPendenteIdentificado[] = [];
+  associados.forEach((a) => {
+    const pendentes = pendentesPorAssociado.get(a.id) ?? [];
+    if (pendentes.length === 0) return;
+    const casa = nomeCasaComTexto(a.nome, alvo);
+    if (!casa) return;
+    const parcelaSugerida = (valor && valor > 0
+      ? pendentes.find((m) => Number(m.valor).toFixed(2) === Number(valor).toFixed(2))
+      : undefined) ?? pendentes[0];
+    identificados.push({ associado: a, pendentes, parcelaSugerida });
+  });
+  return identificados;
+}
+
+/** Edita uma baixa já registrada (valor, data, forma, txid) mantendo o
+ * vínculo: pagamento e recibo são atualizados juntos e o associado é
+ * notificado. Para trocar a parcela/mês, exclua e refaça a baixa. */
+export async function updatePagamento(id: string, dados: {
+  valor: number;
+  dataPagamento: string; // AAAA-MM-DD
+  forma: 'dinheiro' | 'pix' | 'transferencia';
+  txid?: string | null;
+}): Promise<void> {
+  const sb = requireSupabase();
+  if (!(dados.valor > 0)) throw new Error('Informe um valor maior que zero.');
+  if (!dados.dataPagamento) throw new Error('Informe a data do pagamento.');
+  if (dados.txid?.trim()) {
+    const { data: outro } = await sb
+      .from('pagamentos').select('id').eq('txid', dados.txid.trim()).neq('id', id).maybeSingle();
+    if (outro) throw new Error('Já existe outra contribuição com este txid/comprovante.');
+  }
+  const agora = new Date(`${dados.dataPagamento.slice(0, 10)}T12:00:00`).toISOString();
+  const { data: atual } = await sb.from('pagamentos')
+    .select('*, mensalidade:mensalidades(competencia), associado:associados(nome, telefone, whatsapp)')
+    .eq('id', id).maybeSingle();
+  const { error } = await sb.from('pagamentos').update({
+    valor: dados.valor,
+    data_pagamento: agora,
+    forma: dados.forma,
+    txid: dados.txid?.trim() || null,
+  }).eq('id', id);
+  if (error) throw error;
+  await sb.from('recibos').update({
+    valor: dados.valor,
+    valor_extenso: valorPorExtenso(dados.valor),
+    data_pagamento: agora,
+    forma: dados.forma,
+    txid: dados.txid?.trim() || null,
+  }).eq('pagamento_id', id);
+  const alvo = atual as unknown as {
+    associado_id: string;
+    mensalidade?: { competencia: string } | null;
+    associado?: { nome: string; telefone?: string | null; whatsapp?: string | null } | null;
+  } | null;
+  if (alvo?.associado_id) {
+    const comp = alvo.mensalidade?.competencia ?? '';
+    await avisarPessoa('amarbn', {
+      pessoa_id: alvo.associado_id, nome: alvo.associado?.nome ?? 'Associado',
+      telefone: alvo.associado?.whatsapp || alvo.associado?.telefone,
+      tipo: 'outro',
+      titulo: `✏️ Baixa corrigida${comp ? ` — ${competenciaLabel(comp)}` : ''}`,
+      detalhe: `${brl(dados.valor)} via ${dados.forma} em ${dados.dataPagamento.split('-').reverse().join('/')} • recibo atualizado em "Meus recibos".`,
+      mensagemWhats: `Olá, ${(alvo.associado?.nome ?? '').split(' ')[0]}! A baixa da sua contribuição${comp ? ` ${competenciaLabel(comp)}` : ''} foi corrigida pela diretoria: ${brl(dados.valor)} via ${dados.forma}. O recibo atualizado está na sua área do app.`,
+      chave_unica: `baixa-editada-${id}-${Date.now()}`,
+    });
+  }
 }
 
 export async function listPagamentos(filtros: {

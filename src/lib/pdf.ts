@@ -122,7 +122,7 @@ export async function gerarReciboPdf(recibo: Recibo, associado: Associado, opcoe
     y,
   );
   y += 7;
-  doc.text(`referente à contribuição mensal ${recibo.referencia}.`, 14, y);
+  doc.text(`referente à contribuição: ${recibo.referencia}.`, 14, y);
   y += 16;
   doc.text('Guarabira/PB, ' + formatarData(recibo.data_pagamento) + '.', 14, y);
   y += 16;
@@ -952,8 +952,8 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
  * do associado ou o código do apresentador. */
 export interface ListaAdimplenciaPdf {
   emitidoEm: string;
-  adimplentes: { nome: string; identificacao: string }[];
-  inadimplentes: { nome: string; identificacao: string; vencidas: number; desdeCompetencia: string }[];
+  adimplentes: { nome: string; identificacao: string; abertas?: number }[];
+  inadimplentes: { nome: string; identificacao: string; vencidas: number; desdeCompetencia: string; abertas?: number }[];
   foraDaLista: number;
 }
 
@@ -1041,7 +1041,7 @@ function desenharPaginaListaAdimplencia(doc: jsPDF, cfg: ConfigPaginaListaAdimpl
       fundo: [230, 244, 215] as const,
       itens: dados.adimplentes.map((a, i) => ({
         principal: `${i + 1}. ${a.nome}`,
-        sufixo: ` (${a.identificacao})`,
+        sufixo: ` (${a.identificacao})${a.abertas ? ` ${a.abertas} aberta${a.abertas > 1 ? 's' : ''}` : ''}`,
       })),
     },
     {
@@ -1051,8 +1051,8 @@ function desenharPaginaListaAdimplencia(doc: jsPDF, cfg: ConfigPaginaListaAdimpl
       itens: dados.inadimplentes.map((a, i) => ({
         principal: `${i + 1}. ${a.nome}`,
         sufixo: subcolunas > 1
-          ? ` (${a.identificacao}) ${a.vencidas}v ${desdeCurto(a.desdeCompetencia)}`
-          : ` (${a.identificacao}) — ${a.vencidas} vencida${a.vencidas > 1 ? 's' : ''} desde ${desdeCurto(a.desdeCompetencia)}`,
+          ? ` (${a.identificacao}) ${a.abertas ?? a.vencidas}ab/${a.vencidas}v ${desdeCurto(a.desdeCompetencia)}`
+          : ` (${a.identificacao}) — ${a.abertas ?? a.vencidas} parcela${(a.abertas ?? a.vencidas) > 1 ? 's' : ''} aberta${(a.abertas ?? a.vencidas) > 1 ? 's' : ''}, ${a.vencidas} vencida${a.vencidas > 1 ? 's' : ''} desde ${desdeCurto(a.desdeCompetencia)}`,
       })),
     },
   ];
@@ -1259,7 +1259,7 @@ export async function gerarPrestacaoContasPdf(dados: {
         'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
       ],
       titulo: 'APRESENTADORES — ADIMPLENTES E INADIMPLENTES',
-      criterio: 'Critério: adimplente = sem doação voluntária vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+      criterio: 'Critério: adimplente = sem doação voluntária vencida em aberto; inadimplente = com 1 ou mais vencidas (parcelas abertas, vencidas e mês mais antigo ao lado do nome).',
       textoVazio: 'Nenhum apresentador nesta situação.',
       notaForaDaLista: lista.foraDaLista > 0
         ? `Operadores de áudio e cadastros inativos/suspensos fora desta lista: ${lista.foraDaLista}. `
@@ -1271,27 +1271,42 @@ export async function gerarPrestacaoContasPdf(dados: {
   return doc.output('blob');
 }
 
-/** Prestação de contas da AMARBN, SEMESTRAL ou ANUAL, só valores globais
- * (pedidos de Alex, 14/12/2026): mês a mês com entradas, saídas e saldo,
- * e o total do período. Junto vai, em folha A4 anexa, a lista de
- * associados adimplentes x inadimplentes. Timbre da AMARBN, assinatura
- * digital com QR do presidente José Maurício Evaristo da Silva (como nos
- * recibos de doação). Devolve Blob para baixar ou compartilhar. */
+/** Prestação de contas da AMARBN (Alex, 14 e 17/12/2026), em dois tipos,
+ * igual à da rádio:
+ * - SIMPLES (valores globais): mês a mês com entradas, saídas e saldo, e
+ *   o total do período (mês, semestre ou ano);
+ * - ANALÍTICA: lançamento por lançamento do período (contribuições
+ *   baixadas + caixa), com saldo inicial e saldo final.
+ * Junto vai, em folha A4 anexa, a lista de associados adimplentes x
+ * inadimplentes (com a quantidade de parcelas abertas). Timbre da
+ * AMARBN, assinatura digital com QR do presidente José Maurício
+ * Evaristo da Silva. Devolve Blob para baixar ou compartilhar. */
 export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
-  periodoRotulo: string; // ex.: "1º semestre de 2026 (janeiro a junho)" ou "ano de 2026 (janeiro a dezembro)"
-  tipoPeriodo?: 'semestral' | 'anual';
+  periodoRotulo: string; // ex.: "1º semestre de 2026 (janeiro a junho)"
+  tipoPeriodo?: 'mensal' | 'semestral' | 'anual';
+  /** true = analítica (item a item); false/ausente = simples (global). */
+  analitica?: boolean;
   meses: { rotulo: string; entradas: number; saidas: number; saldo: number }[];
   totalEntradas: number;
   totalSaidas: number;
   saldo: number;
+  /** Só na analítica: itens do período e saldos inicial/final. */
+  itens?: { data: string; descricao: string; categoria?: string | null; tipo: 'entrada' | 'saida'; valor: number }[];
+  saldoInicial?: number;
+  saldoFinal?: number;
   listaAssociados?: ListaAdimplenciaPdf;
 }): Promise<Blob> {
   const anual = dados.tipoPeriodo === 'anual';
+  const mensal = dados.tipoPeriodo === 'mensal';
+  const analitica = Boolean(dados.analitica);
   const doc = new jsPDF();
   const logo = await carregarLogo('/logo-amarbn.jpg');
+  const titulo = analitica
+    ? (anual ? 'PRESTAÇÃO DE CONTAS ANUAL ANALÍTICA' : mensal ? 'PRESTAÇÃO DE CONTAS MENSAL ANALÍTICA' : 'PRESTAÇÃO DE CONTAS SEMESTRAL ANALÍTICA')
+    : (anual ? 'PRESTAÇÃO DE CONTAS ANUAL — VALORES GLOBAIS' : mensal ? 'PRESTAÇÃO DE CONTAS MENSAL — VALORES GLOBAIS' : 'PRESTAÇÃO DE CONTAS SEMESTRAL — VALORES GLOBAIS');
   let y = cabecalhoTimbrado(
     doc,
-    anual ? 'PRESTAÇÃO DE CONTAS ANUAL — VALORES GLOBAIS' : 'PRESTAÇÃO DE CONTAS SEMESTRAL — VALORES GLOBAIS',
+    titulo,
     logo ? { ...logo, formato: 'JPEG' } : null,
     'AMARBN',
     [
@@ -1302,25 +1317,71 @@ export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
     ],
   );
   y = paragrafo(doc,
-    anual
-      ? 'Prestação de contas anual da AMARBN em valores globais: entradas, saídas e saldo de cada mês do ano e o total do período. Em anexo, a lista de associados adimplentes e inadimplentes.'
-      : 'Prestação de contas semestral da AMARBN em valores globais: entradas, saídas e saldo de cada mês do semestre e o total do período. Em anexo, a lista de associados adimplentes e inadimplentes.',
+    analitica
+      ? 'Prestação de contas analítica da AMARBN: cada entrada (contribuições baixadas e outras receitas) e cada saída do período, lançamento por lançamento, com saldo inicial e saldo final. Em anexo, a lista de associados adimplentes e inadimplentes.'
+      : 'Prestação de contas simples da AMARBN em valores globais: entradas, saídas e saldo de cada mês do período e o total. Em anexo, a lista de associados adimplentes e inadimplentes.',
     y);
   y += 2;
-  y = tabelaMesesPrestacao(doc, y, dados.meses,
-    anual ? 'TOTAL DO ANO' : 'TOTAL DO SEMESTRE',
-    dados.totalEntradas, dados.totalSaidas, dados.saldo);
-  y += anual ? 6 : 8;
+  if (analitica) {
+    const itens = dados.itens ?? [];
+    if (itens.length === 0) {
+      y = paragrafo(doc, 'Sem lançamentos neste período.', y);
+    } else {
+      const cabecalhoItens = (yy: number) => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(30, 90, 168);
+        doc.text('Data', 14, yy); doc.text('Descrição', 36, yy); doc.text('Tipo', 152, yy);
+        doc.text('Valor', 196, yy, { align: 'right' });
+        doc.setDrawColor(30, 90, 168); doc.line(14, yy + 2, 196, yy + 2);
+        return yy + 7;
+      };
+      y = cabecalhoItens(y);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.setTextColor(40, 40, 40);
+      for (const item of itens) {
+        const desc = doc.splitTextToSize(`${item.descricao}${item.categoria ? ` (${item.categoria})` : ''}`, 112);
+        const altura = Math.max(6, desc.length * 4.6);
+        if (y + altura > 262) { doc.addPage(); y = cabecalhoItens(18); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(40, 40, 40); }
+        doc.text(formatarData(item.data), 14, y);
+        doc.text(desc, 36, y);
+        doc.text(item.tipo === 'entrada' ? 'Entrada' : 'Saída', 152, y);
+        doc.text(brl(item.valor), 196, y, { align: 'right' });
+        y += altura;
+      }
+      y += 4;
+    }
+    if (y > 228) { doc.addPage(); y = 20; }
+    const linhaTotal = (rotulo: string, valor: number, negrito = false) => {
+      doc.setFont('helvetica', negrito ? 'bold' : 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(40, 40, 40);
+      doc.text(rotulo, 14, y);
+      doc.text(brl(valor), 196, y, { align: 'right' });
+      y += 7;
+    };
+    linhaTotal('Saldo inicial do período', dados.saldoInicial ?? 0);
+    linhaTotal('Total de entradas', dados.totalEntradas);
+    linhaTotal('Total de saídas', dados.totalSaidas);
+    linhaTotal('Saldo final do período', dados.saldoFinal ?? dados.saldo, true);
+    y += 2;
+  } else {
+    y = tabelaMesesPrestacao(doc, y, dados.meses,
+      anual ? 'TOTAL DO ANO' : mensal ? 'TOTAL DO MÊS' : 'TOTAL DO SEMESTRE',
+      dados.totalEntradas, dados.totalSaidas, dados.saldo);
+    y += anual ? 6 : 8;
+  }
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(11);
   doc.setTextColor(40, 40, 40);
   doc.text(`Guarabira/PB, ${formatarData(new Date().toISOString().slice(0, 10))}.`, 14, y);
-  y += anual ? 16 : 22;
+  y += anual && !analitica ? 16 : 20;
   if (y > 252) { doc.addPage(); y = 24; }
   const lista = dados.listaAssociados;
   await assinaturaDigital(doc, y,
-    anual ? 'Prestação de contas anual (valores globais) — AMARBN' : 'Prestação de contas semestral (valores globais) — AMARBN',
-    `${dados.periodoRotulo}: total de entradas ${brl(dados.totalEntradas)}, total de saídas ${brl(dados.totalSaidas)}, saldo ${anual ? 'do ano' : 'do semestre'} ${brl(dados.saldo)}${lista ? `; anexo com associados: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`,
+    `Prestação de contas ${analitica ? 'analítica' : 'simples (valores globais)'} — AMARBN`,
+    `${dados.periodoRotulo}: total de entradas ${brl(dados.totalEntradas)}, total de saídas ${brl(dados.totalSaidas)}, saldo ${brl(analitica ? (dados.saldoFinal ?? dados.saldo) : dados.saldo)}${lista ? `; anexo com associados: ${lista.adimplentes.length} adimplentes e ${lista.inadimplentes.length} inadimplentes` : ''}`,
     ASSINANTE_AMARBN.nome, ASSINANTE_AMARBN.cargo);
   if (lista) {
     doc.addPage();
@@ -1332,7 +1393,7 @@ export async function gerarPrestacaoSemestralAmarbnPdf(dados: {
         `CNPJ: ${CNPJ} • Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB`,
       ],
       titulo: 'LISTA DE ASSOCIADOS — ADIMPLENTES E INADIMPLENTES',
-      criterio: 'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+      criterio: 'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (parcelas abertas, vencidas e mês mais antigo ao lado do nome).',
       textoVazio: 'Nenhum associado nesta situação.',
       notaForaDaLista: lista.foraDaLista > 0
         ? `Associados com cadastro inativo/suspenso fora desta lista: ${lista.foraDaLista}. `
@@ -1623,8 +1684,8 @@ export async function gerarReciboRemuneracaoOperadorPdf(dados: {
  * reunião. Devolve Blob para baixar ou compartilhar no WhatsApp. */
 export async function gerarListaAdimplenciaAmarbnPdf(dados: {
   emitidoEm: string; // data/hora já formatada
-  adimplentes: { nome: string; matricula: string }[];
-  inadimplentes: { nome: string; matricula: string; vencidas: number; desdeCompetencia: string }[];
+  adimplentes: { nome: string; matricula: string; abertas?: number }[];
+  inadimplentes: { nome: string; matricula: string; vencidas: number; desdeCompetencia: string; abertas?: number }[];
   foraDaLista: number; // cadastro inativo/suspenso
 }): Promise<Blob> {
   const doc = new jsPDF(); // A4 retrato
@@ -1637,7 +1698,7 @@ export async function gerarListaAdimplenciaAmarbnPdf(dados: {
       `CNPJ: ${CNPJ} • Rua Celina Pinto, 637, Bairro Nordeste I, Guarabira/PB`,
     ],
     titulo: 'LISTA DE ASSOCIADOS — ADIMPLENTES E INADIMPLENTES',
-    criterio: 'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+    criterio: 'Critério: adimplente = sem contribuição vencida em aberto; inadimplente = com 1 ou mais vencidas (parcelas abertas, vencidas e mês mais antigo ao lado do nome).',
     textoVazio: 'Nenhum associado nesta situação.',
     notaForaDaLista: dados.foraDaLista > 0
       ? `Associados com cadastro inativo/suspenso fora desta lista: ${dados.foraDaLista}. `
@@ -1645,10 +1706,10 @@ export async function gerarListaAdimplenciaAmarbnPdf(dados: {
     rodape: 'Guarabira/PB • AMARBN — lista gerada pelo Portal do Associado.',
     dados: {
       emitidoEm: dados.emitidoEm,
-      adimplentes: dados.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.matricula })),
+      adimplentes: dados.adimplentes.map((a) => ({ nome: a.nome, identificacao: a.matricula, abertas: a.abertas })),
       inadimplentes: dados.inadimplentes.map((a) => ({
         nome: a.nome, identificacao: a.matricula,
-        vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia,
+        vencidas: a.vencidas, desdeCompetencia: a.desdeCompetencia, abertas: a.abertas,
       })),
       foraDaLista: dados.foraDaLista,
     },
@@ -1677,7 +1738,7 @@ export async function gerarListaApresentadoresRadioPdf(dados: ListaAdimplenciaPd
       'Telefone: (83) 93300-5455 • E-mail: nordestefmgba1@gmail.com',
     ],
     titulo: 'APRESENTADORES — ADIMPLENTES E INADIMPLENTES',
-    criterio: 'Critério: adimplente = sem doação voluntária vencida em aberto; inadimplente = com 1 ou mais vencidas (quantidade e mês mais antigo ao lado do nome).',
+    criterio: 'Critério: adimplente = sem doação voluntária vencida em aberto; inadimplente = com 1 ou mais vencidas (parcelas abertas, vencidas e mês mais antigo ao lado do nome).',
     textoVazio: 'Nenhum apresentador nesta situação.',
     notaForaDaLista: dados.foraDaLista > 0
       ? `Operadores de áudio e cadastros inativos/suspensos fora desta lista: ${dados.foraDaLista}. `

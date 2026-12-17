@@ -33,6 +33,24 @@ tela inicial do celular.
   administrador — o CNPJ **nunca** é presumido como chave. A baixa é
   confirmada pelo registro da administração (não há API bancária/webhook
   conectada a este ambiente).
+- **Financeiro da AMARBN (igual ao da rádio)**: aba própria com entradas e
+  saídas do mês, filtros por pessoa/categoria/tipo/período (relatório PDF
+  assinado por José Maurício Evaristo da Silva, com QR Code, e CSV),
+  lançamento manual de entrada/saída com Editar/Excluir, lista do mês e
+  extrato detalhado/simplificado. As contribuições baixadas entram
+  automaticamente como entrada. Lançamento manual ou comprovante em nome de
+  associado com parcela pendente é **identificado antes de confirmar**: a
+  diretoria baixa a parcela, o associado é notificado e o recibo é liberado,
+  sem duplicar a contribuição no caixa. **Prestação de contas simples**
+  (valores globais mês a mês) e **analítica** (lançamento por lançamento,
+  saldo inicial/final), por mês, semestre ou ano, com lista de
+  adimplentes/inadimplentes e a quantidade de parcelas abertas.
+- **Pré-cadastro sem acesso ao app**: a diretoria pré-cadastra o associado,
+  lança as parcelas mensais e dá baixa mês a mês; quando ele criar o acesso,
+  o histórico (parcelas abertas, baixas e recibos) é vinculado ao mesmo
+  cadastro, sem duplicar. **Contribuição avulsa individual**: parcela extra
+  de um associado só, pendente para ele pagar/informar ou baixada na hora —
+  o recibo só sai após a confirmação do recebimento.
 - **Área do associado**: saudação, foto, matrícula, situações cadastral e
   financeira, valor da mensalidade, próximo vencimento e último pagamento;
   menu com cadastro, mensalidades, pagamento, histórico, recibos,
