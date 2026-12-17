@@ -32,16 +32,18 @@ import { CentralNotificacoes, FilaWhatsApp } from '../components/notificacoes';
 import { FiltrosFinanceiro, type ItemFinanceiroFiltrado } from '../components/filtros-financeiro';
 import { ModalIdentificacaoPendente } from '../components/identificacao-pendente';
 import { BotaoAlterarSenha } from '../components/alterar-senha';
-import { HistoricoAssociadoAdmin, RetroativoAssociadoAdmin } from '../components/retroativo-associado';
+import { RetroativoAssociadoAdmin } from '../components/retroativo-associado';
+import { HistoricoContribuicoesAdmin } from '../components/historico-contribuicoes';
 import { DashboardContribuicoesAdmin } from '../components/dashboard-contribuicoes';
 
 type AbaAdmin =
-  | 'painel' | 'dashboard' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'financeiro' | 'recibos' | 'prestacao'
+  | 'painel' | 'dashboard' | 'historico' | 'minha-area' | 'notificacoes' | 'associados' | 'mensalidades' | 'pagamentos' | 'financeiro' | 'recibos' | 'prestacao'
   | 'relatorios' | 'comunicados' | 'noticias' | 'enquetes' | 'arquivo' | 'documentos' | 'configuracoes' | 'logs' | 'radio';
 
 const ABAS: { id: AbaAdmin; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
   { id: 'dashboard', rotulo: '📊 Dashboard contribuições' },
+  { id: 'historico', rotulo: '📚 Histórico contribuições' },
   { id: 'minha-area', rotulo: '💚 Minha área' },
   { id: 'notificacoes', rotulo: '🔔 Notificações' },
   { id: 'associados', rotulo: 'Associados' },
@@ -148,6 +150,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
         <>
           {aba === 'painel' && <Painel irPara={irParaSeguro} nivel={nivel} />}
           {aba === 'dashboard' && <DashboardContribuicoesAdmin somenteLeitura={somenteLeitura} usuarioId={sessao?.usuarioId ?? null} aoAvisar={(t) => setOk(t)} aoErro={(t) => setErro(t)} />}
+          {aba === 'historico' && <HistoricoContribuicoesAdmin aoErro={(t) => setErro(t)} />}
           {aba === 'minha-area' && <MinhaAreaDiretor sessao={sessao} />}
           {aba === 'notificacoes' && (<>
             <CentralNotificacoes
@@ -291,6 +294,7 @@ function Painel({ irPara, nivel }: { irPara: (aba: AbaAdmin) => void; nivel: str
           <Botao onClick={() => irPara('associados')}>Cadastrar associado</Botao>
           {veFinanceiro && (<Botao onClick={() => irPara('pagamentos')}>⬇️ Baixa manual do associado</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('dashboard')}>📊 Dashboard de contribuições — meta</Botao>)}
+          {veFinanceiro && (<Botao variante="secundario" onClick={() => irPara('historico')}>📚 Histórico de contribuições do associado</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('financeiro')}>💰 Financeiro — entradas e saídas</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('prestacao')}>Prestação de contas</Botao>)}
           {veFinanceiro && (<Botao onClick={() => irPara('mensalidades')}>Consultar inadimplência</Botao>)}
@@ -1235,7 +1239,6 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
           }}
         />
       )}
-      <HistoricoAssociadoAdmin associados={associados} />
       {!somenteLeitura && (
         <PreCadastroAssociado
           aoAvisar={aoAvisar}

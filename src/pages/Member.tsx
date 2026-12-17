@@ -20,6 +20,7 @@ import { EnviarNoticia } from '../components/EnviarNoticia';
 import { confirmacaoPorMensalidade, rotuloStatusConfirmacao } from '../components/confirmacoes';
 import { VotacoesArea } from '../components/enquetes';
 import { AbaNotificacoesPessoa, type AvisoDerivado } from '../components/notificacoes';
+import { HistoricoContribuicoesAssociado } from '../components/historico-contribuicoes';
 
 type Aba =
   | 'painel' | 'cadastro' | 'mensalidades' | 'carne' | 'pagar' | 'historico'
@@ -29,6 +30,7 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: 'painel', rotulo: 'Painel' },
   { id: 'cadastro', rotulo: 'Meu cadastro' },
   { id: 'mensalidades', rotulo: 'Minhas contribuições' },
+  { id: 'historico', rotulo: '📚 Histórico de contribuições' },
   { id: 'notificacoes', rotulo: '🔔 Notificações' },
   { id: 'carne', rotulo: 'Meu carnê' },
   { id: 'pagar', rotulo: 'Contribuição via Pix' },
@@ -133,7 +135,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
         </p>
       </PopupContribuicao>)}
       <div className="menu-lateral">
-        {ABAS.filter((a) => !embutido || ['painel', 'mensalidades', 'notificacoes', 'pagar', 'carne', 'recibos', 'carteirinha'].includes(a.id)).map((a) => (
+        {ABAS.filter((a) => !embutido || ['painel', 'mensalidades', 'historico', 'notificacoes', 'pagar', 'carne', 'recibos', 'carteirinha'].includes(a.id)).map((a) => (
           <button
             key={a.id}
             className={`btn ${aba === a.id ? 'btn-primario ativo' : 'btn-fantasma-escuro'}`}
@@ -183,6 +185,9 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
                 <div className="acoes">
                   <Botao variante="secundario" onClick={() => setModalContribuicoes(true)}>
                     💚 Ver contribuições
+                  </Botao>
+                  <Botao variante="secundario" onClick={() => setAba('historico')}>
+                    📚 Histórico de contribuições
                   </Botao>
                   {pendentes.length > 0 && (
                     <Botao onClick={() => setAba('pagar')}>Contribuição pendente</Botao>
@@ -275,29 +280,18 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
       )}
 
       {aba === 'historico' && (
-        <Cartao titulo="Histórico de contribuições">
-          {pagamentos.length === 0 ? (
-            <p>Nenhuma contribuição registrada ainda.</p>
-          ) : (
-            <div className="tabela-wrap">
-              <table className="tabela">
-                <thead>
-                  <tr><th>Data</th><th>Referência</th><th>Valor</th><th>Forma</th><th>Transação</th></tr>
-                </thead>
-                <tbody>
-                  {pagamentos.map((p) => (
-                    <tr key={p.id}>
-                      <td>{formatarDataHora(p.data_pagamento)}</td>
-                      <td>{p.mensalidade ? competenciaLabel(p.mensalidade.competencia) : '—'}</td>
-                      <td>{brl(p.valor)}</td>
-                      <td>{p.forma}</td>
-                      <td>{p.txid ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+        <Cartao titulo="📚 Histórico de contribuições">
+          <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
+            Todo o seu histórico em um só lugar: total já contribuído, meses pagos e em aberto,
+            progresso na meta do ano e recibo de cada mês para baixar.
+          </p>
+          <HistoricoContribuicoesAssociado
+            associado={associado}
+            mensalidades={mensalidades}
+            pagamentos={pagamentos}
+            recibos={recibos}
+            config={config}
+          />
         </Cartao>
       )}
 
