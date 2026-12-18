@@ -1,8 +1,10 @@
 /**
- * Entrada com digital/Face ID neste aparelho (Alex, 18/12/2026) —
- * WebAuthn com o autenticador da plataforma (navigator.credentials
- * .create/get): a biometria é conferida pelo próprio aparelho
- * (digital, Face ID ou o bloqueio de tela dele).
+ * Entrada com digital/Face ID SÓ em smartphone, nunca em computador
+ * nem tablet (Alex, 18/12/2026) — WebAuthn com o autenticador da
+ * plataforma (navigator.credentials.create/get): a biometria é
+ * conferida pelo próprio smartphone (digital, Face ID ou o bloqueio
+ * de tela dele). No computador o acesso é o login normal com senha,
+ * sem botão, oferta ou aviso de biometria.
  *
  * O que fica guardado NESTE aparelho (localStorage): só a referência
  * da credencial criada (id público da chave) e a identificação do
@@ -53,11 +55,36 @@ function desafioAleatorio(): ArrayBuffer {
   return bytes.buffer;
 }
 
-/** O aparelho/navegador tem digital/Face ID utilizável aqui?
- * Exige contexto seguro (https ou localhost) e autenticador da
- * plataforma com verificação do usuário. */
+/**
+ * É um smartphone? (Alex, 18/12/2026: biometria só em smartphone,
+ * nunca em computador.) Primeiro o sinal oficial do navegador,
+ * navigator.userAgentData.mobile (true só em celular; false em
+ * tablet e computador); sem ele, pelo user-agent: iPhone/iPod,
+ * Android com "Mobile", Windows Phone e afins são smartphone;
+ * iPad/tablet, PC, Mac e Windows não são.
+ */
+export function ehSmartphone(): boolean {
+  try {
+    const uaData = (navigator as Navigator & {
+      userAgentData?: { mobile?: boolean };
+    }).userAgentData;
+    if (uaData && typeof uaData.mobile === 'boolean') return uaData.mobile;
+    const ua = navigator.userAgent || '';
+    if (/iPad|Tablet|PlayBook|Silk/i.test(ua)) return false;
+    if (/iPhone|iPod|Windows Phone|IEMobile|BlackBerry|BB10|webOS|Opera Mini|Opera Mobi/i.test(ua)) return true;
+    return /Android/i.test(ua) && /Mobile/i.test(ua);
+  } catch {
+    return false;
+  }
+}
+
+/** Tem digital/Face ID utilizável aqui? Só em smartphone (nunca em
+ * computador/tablet, mesmo com Windows Hello/Touch ID): exige
+ * smartphone, contexto seguro (https ou localhost) e autenticador
+ * da plataforma com verificação do usuário. */
 export async function suporteBiometria(): Promise<boolean> {
   try {
+    if (!ehSmartphone()) return false;
     if (!window.isSecureContext) return false;
     if (!('PublicKeyCredential' in window) || !navigator.credentials?.create) return false;
     return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
@@ -95,7 +122,7 @@ export async function ativarBiometria(usuario: {
   papel: string;
 }): Promise<BiometriaAtivada> {
   if (!(await suporteBiometria())) {
-    throw new Error('Este aparelho ou navegador não oferece entrada com digital/Face ID. O acesso com e-mail/CPF e senha continua normalmente.');
+    throw new Error('O acesso por biometria (digital ou Face ID), disponível somente em smartphones, não foi identificado neste aparelho ou navegador. O acesso por e-mail, CPF ou código e senha permanece disponível.');
   }
   let credencial: Credential | null;
   try {
@@ -122,10 +149,10 @@ export async function ativarBiometria(usuario: {
       },
     });
   } catch {
-    throw new Error('A ativação da digital/Face ID foi cancelada ou não foi concluída neste aparelho. Você pode tentar novamente ou continuar entrando com senha.');
+    throw new Error('A ativação do acesso por biometria foi cancelada ou não foi concluída neste aparelho. É possível tentar novamente ou continuar com o acesso por senha.');
   }
   if (!credencial) {
-    throw new Error('Não foi possível ativar a digital/Face ID neste aparelho. O acesso com senha continua normalmente.');
+    throw new Error('Não foi possível ativar o acesso por biometria neste aparelho. O acesso por senha permanece disponível.');
   }
   const ativada: BiometriaAtivada = {
     credentialId: paraBase64Url((credencial as PublicKeyCredential).rawId),
@@ -148,10 +175,10 @@ export async function ativarBiometria(usuario: {
 export async function autenticarBiometria(): Promise<BiometriaAtivada> {
   const ativada = biometriaAtivada();
   if (!ativada) {
-    throw new Error('A entrada com digital/Face ID ainda não foi ativada neste aparelho. Entre com e-mail/CPF e senha e ative após o acesso.');
+    throw new Error('O acesso por biometria ainda não foi ativado neste aparelho. Autentique-se com e-mail, CPF ou código e senha e realize a ativação após o acesso.');
   }
   if (!(await suporteBiometria())) {
-    throw new Error('Este aparelho ou navegador não oferece entrada com digital/Face ID. Entre com e-mail/CPF e senha.');
+    throw new Error('O acesso por biometria (digital ou Face ID), disponível somente em smartphones, não foi identificado neste aparelho ou navegador. Utilize seu e-mail, CPF ou código e a sua senha para continuar.');
   }
   let credencial: Credential | null;
   try {
@@ -168,10 +195,10 @@ export async function autenticarBiometria(): Promise<BiometriaAtivada> {
       },
     });
   } catch {
-    throw new Error('Digital/Face ID não confirmado. Tente novamente ou entre com e-mail/CPF e senha.');
+    throw new Error('A biometria não foi confirmada. Tente novamente ou utilize seu e-mail, CPF ou código e a sua senha para continuar.');
   }
   if (!credencial || paraBase64Url((credencial as PublicKeyCredential).rawId) !== ativada.credentialId) {
-    throw new Error('Digital/Face ID não confirmado. Tente novamente ou entre com e-mail/CPF e senha.');
+    throw new Error('A biometria não foi confirmada. Tente novamente ou utilize seu e-mail, CPF ou código e a sua senha para continuar.');
   }
   return ativada;
 }
