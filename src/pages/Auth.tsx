@@ -100,14 +100,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 }
               >
                 <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-                  Acesso único da diretoria às áreas da <b>AMARBN</b> e da <b>Rádio Nordeste FM</b>. Após a autenticação, selecione a área desejada. O cadastro pessoal correspondente permanece disponível em cada área; quando ainda não existir, poderá ser concluído sem encerrar a sessão.
+                  Acesso da diretoria às áreas da <b>AMARBN</b> e da <b>Rádio Nordeste FM</b>. Informe seu e-mail ou CPF e a sua senha para continuar. Após a autenticação, selecione a área desejada; o cadastro pessoal correspondente permanecerá disponível em cada área e, caso ainda não exista, poderá ser concluído sem o encerramento da sessão.
                 </p>
                 <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
                 <Campo name="senha" type="password" required rotulo="Senha" />
                 <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
                 <p style={{ fontSize: '0.88rem' }}>
-                  Deseja acessar somente como associado ou colaborador?{' '}
-                  <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>Entrar aqui</a>
+                  Para acessar como associado ou colaborador, utilize o acesso único.{' '}
+                  <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>Acessar</a>
                 </p>
               </form>
             )}
@@ -128,14 +128,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste-grande.png" alt="Rádio Nordeste FM 104,9" />
             </div>
             <p style={{ fontSize: '0.92rem', color: 'var(--muted)' }}>
-              <b>Acesso único</b> para a diretoria, associados da AMARBN e colaboradores da Rádio Nordeste FM. Após a autenticação, o portal apresenta as áreas correspondentes ao cadastro do usuário.
+              Acesso exclusivo para a diretoria, associados da AMARBN e colaboradores da Rádio Nordeste FM. Informe seu e-mail, CPF, matrícula ou código e a sua senha para continuar. Após a autenticação, serão apresentadas as áreas correspondentes ao seu cadastro.
             </p>
             <Campo name="login" required rotulo="E-mail, CPF, matrícula ou código" placeholder="seu@email.com, CPF, 0001 ou R001" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
-            {/* Digital/Face ID ativada neste aparelho (Alex, 18/12/2026):
-                botão só aparece para quem já ativou; sem suporte, aviso
-                simples e o login com senha segue igual. */}
+            {/* Digital/Face ID só em smartphone (Alex, 18/12/2026):
+                botão só aparece no smartphone de quem já ativou; no
+                computador, login normal com senha, sem botão nem aviso. */}
             <BotaoEntrarBiometria />
             <div className="login-links">
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de Associado AMARBN</a>
@@ -162,7 +162,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Ainda não tem cadastro?{' '}
+              Ainda não possui cadastro?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>
                 Criar cadastro
               </a>
@@ -203,10 +203,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </p>
             <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
-            <Campo name="email" type="email" rotulo="E-mail (opcional, recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" autoComplete="email" />
+            <Campo name="email" type="email" rotulo="E-mail (opcional; recomendado para o acesso)" placeholder="seu@email.com" autoComplete="email" />
             <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
-            <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <Campo name="senha" type="password" required minLength={6} rotulo="Defina uma senha (mínimo de 6 caracteres)" />
             <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
               <input
                 type="checkbox"
@@ -218,7 +218,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </label>
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Já tem cadastro e senha?{' '}
+              Já possui cadastro e senha?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>
                 Entrar
               </a>
@@ -239,14 +239,13 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Acesso dos colaboradores da Rádio Nordeste FM 104,9. Entre com o seu e-mail
-              ou o seu CPF (o código, ex.: R001, também funciona), e sua senha.
+              Acesso exclusivo para colaboradores da Rádio Nordeste FM 104,9. Informe seu e-mail, CPF ou código e a sua senha para continuar.
             </p>
             <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Ainda não tem cadastro?{' '}
+              Ainda não possui cadastro?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>
                 Criar cadastro
               </a>
@@ -272,10 +271,9 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Informe seu nome e seu programa. Se a direção já tiver cadastrado você,
-              pedimos só a criação da sua senha — o restante você preenche depois de entrar.
+              Informe seu nome e o programa do qual participa. Caso já exista cadastro registrado pela direção, será solicitada apenas a definição da senha de acesso; as demais informações poderão ser completadas após a autenticação.
             </p>
-            <Campo name="nome" required rotulo="Seu nome (como aparece na grade)" />
+            <Campo name="nome" required rotulo="Nome (conforme a grade de programação)" />
             {programas.length > 0 && (
               <SelectCampo name="programa" required rotulo="Programa do qual participa">
                 <option value="">Selecione o programa…</option>
@@ -286,7 +284,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             )}
             <Botao disabled={carregando}>{carregando ? 'Verificando…' : 'Continuar'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Já tem cadastro e senha?{' '}
+              Já possui cadastro e senha?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>
                 Entrar
               </a>
@@ -331,12 +329,12 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Aviso
               tipo="sucesso"
               texto={cadastroDirecao.jaTemAcesso
-                ? `Seu cadastro foi previamente registrado pela direção (${cadastroDirecao.nome} — ${cadastroDirecao.identificacao}) e o acesso já se encontra habilitado. Autentique-se com a senha cadastrada ou utilize a opção "Esqueci minha senha".`
-                : `Seu cadastro foi previamente registrado pela direção: ${cadastroDirecao.nome} (${cadastroDirecao.identificacao})${cadastroDirecao.programaNome ? ` — ${cadastroDirecao.programaNome}` : ''}. Não é necessário novo cadastro: defina a senha de acesso e, após a autenticação, complete as informações cadastrais.`}
+                ? `Seu cadastro foi registrado pela direção (${cadastroDirecao.nome} — ${cadastroDirecao.identificacao}) e o acesso já se encontra habilitado. Autentique-se com a senha cadastrada ou utilize a opção "Esqueci minha senha".`
+                : `Seu cadastro foi registrado pela direção: ${cadastroDirecao.nome} (${cadastroDirecao.identificacao})${cadastroDirecao.programaNome ? ` — ${cadastroDirecao.programaNome}` : ''}. Não é necessário realizar novo cadastro: defina a senha de acesso e, após a autenticação, complete as informações cadastrais.`}
             />
             {!cadastroDirecao.jaTemAcesso && (
               <>
-                <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+                <Campo name="senha" type="password" required minLength={6} rotulo="Defina uma senha (mínimo de 6 caracteres)" />
                 <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -349,7 +347,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </>
             )}
             <Botao disabled={carregando}>
-              {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar' : 'Criar minha senha e entrar'}
+              {carregando ? 'Definindo senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar' : 'Definir senha e entrar'}
             </Botao>
             <p style={{ fontSize: '0.88rem' }}>
               As informações não correspondem ao seu cadastro?{' '}
@@ -398,11 +396,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Não foi localizado cadastro prévio da direção com o nome e o programa informados. Complete os dados solicitados e defina a senha de acesso, que será disponibilizado após a conclusão do cadastro.
+              Não foi localizado cadastro registrado pela direção com o nome e o programa informados. Complete os dados solicitados e defina a senha de acesso, que será disponibilizado após a conclusão do cadastro.
             </p>
             <Campo name="nome" required rotulo="Nome completo" defaultValue={identificacaoColaborador?.nome ?? ''} />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
-            <Campo name="email" type="email" rotulo="E-mail (opcional, recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" autoComplete="email" />
+            <Campo name="email" type="email" rotulo="E-mail (opcional; recomendado para o acesso)" placeholder="seu@email.com" autoComplete="email" />
             <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" />
             {programas.length > 0 ? (
               <SelectCampo name="programa" required rotulo="Programa do qual participa" defaultValue={identificacaoColaborador?.programaId ?? ''}>
@@ -413,17 +411,17 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </SelectCampo>
             ) : (
               <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-                Não há programas cadastrados no momento. A vinculação ao programa poderá ser solicitada posteriormente à diretoria.
+                Não há programas disponíveis para seleção no momento. A vinculação ao programa poderá ser solicitada posteriormente à diretoria.
               </p>
             )}
             <SelectCampo name="cargo" rotulo="Categoria / cargo" defaultValue="Apresentador / Repórter / Comentarista">
               <option value="Apresentador / Repórter / Comentarista">Apresentador / Repórter / Comentarista</option>
-              <option value="Operador de Áudio">Operador de Áudio (sem custo)</option>
+              <option value="Operador de Áudio">Operador de Áudio (sem contribuição)</option>
               <option value="Diretor">Diretor</option>
             </SelectCampo>
             <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-              Operador de áudio não tem custo de contribuição. Ele tem direito ao crachá
-              digital de operador (com foto) e a solicitar declaração.
+              O operador de áudio não realiza contribuição. Dispõe de crachá digital de
+              operador, com fotografia, e pode solicitar declaração.
             </p>
             <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
               <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
@@ -435,12 +433,14 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </label>
               <label style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
                 <input type="radio" name="responsavelPrograma" checked={!responsavelPrograma} onChange={() => setResponsavelPrograma(false)} />
-                Não, sou agregado do programa (sem custo)
+                Não, sou agregado do programa (sem contribuição)
               </label>
               <p style={{ fontSize: '0.88rem', color: 'var(--muted)', margin: '6px 0 0' }}>
-                A contribuição é uma só por programa e é só do responsável. Agregado não
-                recebe cobrança nem notificação de contribuição. Se o programa já tiver
-                responsável, você entra como agregado e é avisado.
+                A contribuição do programa é única e de responsabilidade exclusiva do
+                responsável, na condição de doação voluntária à AMARBN. O agregado não
+                recebe cobrança nem notificações de contribuição. Caso o programa já
+                possua responsável, o cadastro será vinculado na condição de agregado,
+                com aviso ao colaborador.
               </p>
             </fieldset>
             {responsavelPrograma && (
@@ -450,11 +450,11 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 step="0.01"
                 min="0.01"
                 required
-                rotulo="Valor da contribuição mensal do programa (R$)"
+                rotulo="Valor mensal da doação voluntária à AMARBN (R$)"
                 placeholder="Ex.: 150,00"
               />
             )}
-            <Campo name="senha" type="password" required minLength={6} rotulo="Crie uma senha (mín. 6 caracteres)" />
+            <Campo name="senha" type="password" required minLength={6} rotulo="Defina uma senha (mínimo de 6 caracteres)" />
             <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', border: '1px solid var(--borda)', borderRadius: 10, padding: 12, margin: '0 0 12px', cursor: 'pointer' }}>
               <input
                 type="checkbox"
@@ -466,7 +466,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             </label>
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Já tem cadastro e senha?{' '}
+              Já possui cadastro e senha?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>
                 Entrar
               </a>
@@ -484,12 +484,12 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   String(fd.get('nascimento')),
                   String(fd.get('novaSenha')),
                 );
-                setOk('Senha redefinida. Volte e faça login com a nova senha.');
+                setOk('Senha redefinida com sucesso. Autentique-se com a nova senha.');
               }, e)
             }
           >
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Confirme seu CPF e sua data de nascimento e crie uma nova senha.
+              Informe o CPF e a data de nascimento cadastrados e defina uma nova senha.
             </p>
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="nascimento" type="date" required rotulo="Data de nascimento" />
@@ -508,7 +508,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   String(fd.get('telefone')),
                   String(fd.get('novaSenha')),
                 );
-                setOk('Senha redefinida. Volte e faça login com a nova senha.');
+                setOk('Senha redefinida com sucesso. Autentique-se com a nova senha.');
               }, e)
             }
           >
@@ -516,7 +516,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Confirme seu CPF e o telefone/WhatsApp do cadastro e crie uma nova senha.
+              Informe o CPF e o telefone/WhatsApp cadastrados e defina uma nova senha.
             </p>
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
             <Campo name="telefone" required rotulo="Telefone / WhatsApp do cadastro" placeholder="(83) 99999-9999" />
@@ -572,11 +572,11 @@ function PrimeiroAdmin({ onOk }: { onOk: () => void }) {
     >
       {erro && <Aviso tipo="erro" texto={erro} />}
       <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-        Nenhum acesso da diretoria cadastrado ainda. Crie o primeiro acesso da diretoria.
+        Não há acesso da diretoria cadastrado. Crie o primeiro acesso.
       </p>
       <Campo name="nome" required rotulo="Nome completo" />
       <Campo name="email" type="email" required rotulo="E-mail" />
-      <Campo name="senha" type="password" required minLength={6} rotulo="Senha (mín. 6 caracteres)" />
+      <Campo name="senha" type="password" required minLength={6} rotulo="Senha (mínimo de 6 caracteres)" />
       <Botao disabled={salvando}>{salvando ? 'Criando…' : 'Criar acesso da diretoria'}</Botao>
     </form>
   );
