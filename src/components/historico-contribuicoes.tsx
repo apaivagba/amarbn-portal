@@ -140,8 +140,8 @@ export function HistoricoContribuicoesAssociado({ associado, mensalidades, pagam
   return (
     <div>
       <div className="grade" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))' }}>
-        <div className="cartao indicador"><div className="valor">{brl(totalGlobal)}</div><div className="rotulo">Total global já contribuído</div></div>
-        <div className="cartao indicador"><div className="valor">{mesesPagosGlobal}</div><div className="rotulo">Meses pagos (histórico todo)</div></div>
+        <div className="cartao indicador"><div className="valor">{brl(totalGlobal)}</div><div className="rotulo">Total de contribuições realizadas</div></div>
+        <div className="cartao indicador"><div className="valor">{mesesPagosGlobal}</div><div className="rotulo">Meses com contribuição registrada (histórico completo)</div></div>
         <div className="cartao indicador"><div className="valor">{brl(totalAno)}</div><div className="rotulo">Contribuído em {ano} ({mesesPagosAno} mês(es))</div></div>
         <div className="cartao indicador"><div className="valor">{abertas.length}</div><div className="rotulo">Parcelas em aberto ({abertasAno.length} em {ano})</div></div>
       </div>
@@ -162,8 +162,8 @@ export function HistoricoContribuicoesAssociado({ associado, mensalidades, pagam
         </div>
         <p style={{ margin: '6px 0 0', fontSize: '0.88rem', color: 'var(--muted)' }}>
           {bateu
-            ? 'Meta batida 🎉 Obrigado por contribuir com a AMARBN e a Rádio Nordeste FM!'
-            : `Faltam ${brl(Math.max(0, meta.total - totalAno))} para bater a meta de ${ano}.`}
+            ? 'Meta alcançada. Agradecemos a sua contribuição à AMARBN e à Rádio Nordeste FM.'
+            : `Restam ${brl(Math.max(0, meta.total - totalAno))} para o alcance da meta de ${ano}.`}
         </p>
       </div>
 
@@ -175,14 +175,14 @@ export function HistoricoContribuicoesAssociado({ associado, mensalidades, pagam
           <option value="todos">Todos os anos</option>
         </SelectCampo>
         <SelectCampo rotulo="Situação" value={situacao} onChange={(e) => setSituacao(e.target.value as typeof situacao)}>
-          <option value="todas">Pagas e em aberto</option>
-          <option value="pagas">Só pagas</option>
-          <option value="abertas">Só em aberto</option>
+          <option value="todas">Realizadas e em aberto</option>
+          <option value="pagas">Somente realizadas</option>
+          <option value="abertas">Somente em aberto</option>
         </SelectCampo>
       </div>
 
       {linhas.length === 0 ? (
-        <p style={{ color: 'var(--muted)' }}>Nenhuma contribuição neste filtro.</p>
+        <p style={{ color: 'var(--muted)' }}>Não há contribuições correspondentes ao filtro selecionado.</p>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
           {linhas.map((l) => {
@@ -312,7 +312,7 @@ export function HistoricoContribuicoesAdmin({ aoErro }: { aoErro: (t: string) =>
               </div>
               <div style={{ fontSize: '0.86rem', color: 'var(--muted)', marginTop: 3 }}>
                 {r?.meses.size ?? 0} mês(es) pago(s) • {brl(r?.totalAno ?? 0)} de {brl(meta.total)} na meta de {anoAtual}
-                {bateu ? ' • meta batida 🎉' : ''} • {r?.abertas ?? 0} em aberto
+                {bateu ? ' • meta alcançada' : ''} • {r?.abertas ?? 0} em aberto
                 {ativo ? ' • selecione para recolher' : ' • selecione para consultar o histórico'}
               </div>
             </button>

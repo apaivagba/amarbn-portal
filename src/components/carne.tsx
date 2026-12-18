@@ -114,7 +114,7 @@ export function FichaCarne(props: FichaCarneProps) {
             ? <img src={qr} alt="QR Code Pix" className="ficha-carne-qr" />
             : <div className="ficha-carne-qr ficha-carne-sem-qr">Pix</div>}
           <div className="ficha-carne-codigo">
-            <b>Pague com Pix — escaneie o QR Code ou copie o código:</b>
+            <b>Contribuição via Pix — leia o QR Code ou copie o código:</b>
             <code>{payload}</code>
           </div>
         </div>
@@ -166,12 +166,12 @@ export function PreviaCarne({
     setOk('');
     try {
       await aoBaixarPdf();
-      setOk('PDF do carnê gerado (uma folha A4)! Confira nos downloads do seu aparelho.');
+      setOk('PDF do carnê gerado com sucesso, em uma folha A4. Verifique a pasta de downloads do aparelho.');
     } catch (e) {
       setErro(
         e instanceof Error && e.message
           ? `Não foi possível gerar o PDF: ${e.message}`
-          : 'Não foi possível gerar o PDF do carnê. Tente novamente; se continuar, use o botão Imprimir ou procure a administração.',
+          : 'Não foi possível gerar o PDF do carnê. Tente novamente; persistindo a dificuldade, utilize a opção de impressão ou entre em contato com a administração.',
       );
     } finally {
       setGerando(false);
@@ -183,7 +183,7 @@ export function PreviaCarne({
     try {
       window.print();
     } catch {
-      setErro('A impressão direta não abriu neste aparelho. Use "Baixar carnê em PDF" e imprima o arquivo baixado.');
+      setErro('A impressão direta não foi aberta neste aparelho. Utilize a opção "Baixar carnê em PDF" e imprima o arquivo gerado.');
     }
   }
 

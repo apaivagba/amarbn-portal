@@ -13,11 +13,11 @@ export type TipoAceiteContrato = 'associado' | 'colaborador';
 export const VERSAO_CONTRATO_CADASTRO = '2026-12-14';
 
 export const TEXTO_CONTRATO_AMARBN: string[] = [
-  'Ao me associar à AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I, declaro que conheço e me comprometo a seguir o que determina o Estatuto da associação.',
+  'Ao me associar à AMARBN — Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I, declaro conhecer o Estatuto da associação e comprometo-me a observar suas disposições.',
   'Comprometo-me a agir com ética, respeito e boa-fé com os demais associados, com a diretoria e com a comunidade.',
   'Comprometo-me a manter sigilo das informações internas da associação a que tiver acesso, não as divulgando sem autorização da diretoria.',
   'Comprometo-me a participar das reuniões e assembleias para as quais for convocado, contribuindo com as decisões da associação.',
-  'Comprometo-me a manter minhas mensalidades e contribuições regulares, ciente de que o atraso pode suspender meus direitos de associado até a regularização.',
+  'Comprometo-me a manter minhas contribuições regulares, ciente de que o atraso pode suspender meus direitos de associado até a regularização.',
   'Comprometo-me a cuidar do patrimônio da associação e a colaborar com suas atividades em benefício da comunidade do Bairro do Nordeste I e de Guarabira/PB.',
 ];
 
@@ -27,8 +27,8 @@ export const TEXTO_CONTRATO_RADIO: string[] = [
   'Comprometo-me a agir com ética, responsabilidade e respeito no ar e fora dele, zelando pelo nome e pela credibilidade da emissora.',
   'Comprometo-me a buscar sempre a imparcialidade: a rádio comunitária não tem lado partidário. Não usarei o espaço da emissora para propaganda partidária, campanha eleitoral ou defesa de partido, candidato ou grupo político.',
   'Comprometo-me a ajudar a comunidade, dando voz aos moradores, às instituições e às causas de interesse coletivo, sem discriminação.',
-  'Comprometo-me a cumprir os horários e dias do meu programa, avisar com antecedência quando não puder comparecer e cuidar dos equipamentos e do espaço da rádio.',
-  'Estou ciente de que a colaboração é voluntária e de que a grade de programação é definida pela direção da emissora.',
+  'Comprometo-me a cumprir os dias e horários do programa do qual participo, a comunicar com antecedência eventual impossibilidade de comparecimento e a zelar pelos equipamentos e pelo espaço da rádio.',
+  'Estou ciente de que a colaboração é voluntária, de que a grade de programação é definida pela direção da emissora e de que eventual contribuição constitui doação voluntária à AMARBN, sem relação com a concessão de horário ou de espaço na programação.',
 ];
 
 export interface AceiteContrato {
@@ -110,7 +110,7 @@ export function PopupContratoCadastro({
         <span>
           <b>Li e concordo.</b> {tipo === 'associado'
             ? 'Estou me filiando à AMARBN e comprometo-me a observar as disposições do Estatuto da associação.'
-            : 'Vou seguir o que determina o contrato de colaborador voluntário da Rádio Nordeste FM 104,9.'}
+            : 'Comprometo-me a observar as disposições do contrato de colaborador voluntário da Rádio Nordeste FM 104,9.'}
         </span>
       </label>
       <div className="acoes">
