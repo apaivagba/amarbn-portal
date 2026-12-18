@@ -11,6 +11,7 @@ import Validate, { ValidateColaborador, ValidateAssinatura, ValidateCertificado 
 import PortalNoticias from './pages/Noticias';
 import { Aviso } from './components/ui';
 import { BotaoMinhaSenha } from './components/alterar-senha';
+import { OfertaBiometria } from './components/biometria';
 import { podeEntrarPor } from './lib/permissoes';
 import type { Sessao } from './lib/auth';
 
@@ -400,6 +401,11 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
   return (
     <div>
       <Cabecalho interno identidade={identidade} nome={sessao.nome} aoSair={aoSair} aoClicarLogo={aoClicarLogo} />
+      {/* Após entrar com senha, oferece ativar a digital/Face ID
+          neste aparelho (Alex, 18/12/2026); dispensável. */}
+      <main className="pagina" style={{ paddingTop: 0, paddingBottom: 0 }}>
+        <OfertaBiometria sessao={sessao} />
+      </main>
       {ehDiretoria ? (
         <nav className="abas-areas" aria-label="Diretoria">
           <button type="button" className="ativa botao-diretoria-unico" onClick={() => { setLado(null); setVisao('diretoria'); aoMudarIdentidadeFinanceiro(null); window.scrollTo({ top: 0 }); }}>
