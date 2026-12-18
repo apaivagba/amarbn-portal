@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useAuth, type Sessao } from '../lib/auth';
 import {
-  ativarBiometria, biometriaAtivada, desativarBiometria, suporteBiometria,
-  type BiometriaAtivada,
+  ativarBiometria, biometriaAtivada, desativarBiometria, ehSmartphone,
+  suporteBiometria, type BiometriaAtivada,
 } from '../lib/biometria';
 import { Aviso, Botao } from './ui';
 
 /**
- * Entrada com digital/Face ID (Alex, 18/12/2026):
+ * Entrada com digital/Face ID só em smartphone, nunca em computador
+ * nem tablet (Alex, 18/12/2026): fora de smartphone nada disto
+ * aparece — login normal com senha, sem botão, oferta ou aviso.
  * - BotaoEntrarBiometria: na tela de login único, quando já foi
- *   ativada neste aparelho. Sem suporte, aviso simples e o login com
- *   e-mail/CPF e senha continua.
+ *   ativada neste smartphone. Smartphone sem suporte: aviso simples
+ *   e o login com e-mail/CPF e senha continua.
  * - OfertaBiometria: logo após entrar (com senha), oferece ativar
- *   neste aparelho; quem já ativou vê a confirmação e pode desativar.
+ *   neste smartphone; quem já ativou vê a confirmação e pode desativar.
  */
 
 export function BotaoEntrarBiometria() {
@@ -23,16 +25,17 @@ export function BotaoEntrarBiometria() {
   const [erro, setErro] = useState('');
 
   useEffect(() => {
-    if (!ativada) return;
+    if (!ativada || !ehSmartphone()) return;
     suporteBiometria().then(setSuporte).catch(() => setSuporte(false));
   }, [ativada]);
 
-  if (!ativada || suporte === null) return null;
+  // Computador/tablet: sem botão e sem aviso — só o login com senha.
+  if (!ehSmartphone() || !ativada || suporte === null) return null;
   if (!suporte) {
     return (
       <Aviso
         tipo="info"
-        texto="Este aparelho ou navegador não oferece entrada com digital/Face ID. Entre com e-mail/CPF e senha."
+        texto="O acesso por biometria (digital ou Face ID) não está disponível neste aparelho ou navegador. Utilize seu e-mail, CPF ou código e a sua senha para continuar."
       />
     );
   }
@@ -49,13 +52,13 @@ export function BotaoEntrarBiometria() {
           try {
             await auth.entrarComBiometria();
           } catch (err) {
-            setErro(err instanceof Error ? err.message : 'Não foi possível entrar com digital/Face ID. Entre com e-mail/CPF e senha.');
+            setErro(err instanceof Error ? err.message : 'Não foi possível concluir o acesso por biometria. Utilize seu e-mail, CPF ou código e a sua senha para continuar.');
           } finally {
             setEntrando(false);
           }
         }}
       >
-        {entrando ? 'Confirmando a digital/Face ID…' : `🔐 Entrar com digital/Face ID (${ativada.nome})`}
+        {entrando ? 'Confirmando a biometria…' : `🔐 Acessar com biometria — ${ativada.nome}`}
       </Botao>
     </div>
   );
@@ -80,7 +83,8 @@ export function OfertaBiometria({ sessao }: { sessao: Sessao }) {
     suporteBiometria().then(setSuporte).catch(() => setSuporte(false));
   }, []);
 
-  if (dispensado || suporte === null) return null;
+  // Computador/tablet: sem oferta e sem aviso de biometria.
+  if (!ehSmartphone() || dispensado || suporte === null) return null;
 
   const dispensarSessao = () => {
     try { sessionStorage.setItem(chaveDispensadoSessao, '1'); } catch { /* segue */ }
@@ -102,8 +106,9 @@ export function OfertaBiometria({ sessao }: { sessao: Sessao }) {
     return (
       <div style={caixa}>
         <span style={texto}>
-          Este aparelho ou navegador não oferece entrada com digital/Face ID.
-          O acesso com e-mail/CPF e senha continua normalmente.
+          O acesso por biometria (digital ou Face ID) não está disponível neste
+          aparelho ou navegador. O acesso por e-mail, CPF ou código e senha
+          permanece disponível.
         </span>
         <Botao type="button" variante="secundario" onClick={naoOferecerDeNovo}>Entendi</Botao>
       </div>
@@ -114,14 +119,14 @@ export function OfertaBiometria({ sessao }: { sessao: Sessao }) {
     return (
       <div style={caixa}>
         <span style={texto}>
-          {ok || '🔐 Entrada com digital/Face ID ativada neste aparelho. Nas próximas vezes, use o botão na tela de acesso.'}
+          {ok || '🔐 Acesso por biometria (digital ou Face ID) ativado neste aparelho. Nas próximas autenticações, utilize a opção correspondente na tela de acesso.'}
         </span>
         <Botao
           type="button"
           variante="secundario"
           onClick={() => { desativarBiometria(); setAtivada(null); setOk(''); }}
         >
-          Desativar neste aparelho
+          Desativar biometria neste aparelho
         </Botao>
         <button type="button" className="btn btn-fantasma-escuro" onClick={dispensarSessao}>Fechar</button>
       </div>
@@ -131,12 +136,13 @@ export function OfertaBiometria({ sessao }: { sessao: Sessao }) {
   return (
     <div style={caixa}>
       <span style={texto}>
-        <b>Ativar entrada com digital/Face ID neste aparelho?</b>{' '}
+        <b>Deseja ativar o acesso por biometria neste aparelho?</b>{' '}
         {ativada
-          ? `Neste aparelho a entrada está ativada para ${ativada.nome}; ao ativar para você, ela passa a ser sua. `
+          ? `Neste aparelho, o acesso por biometria está ativado para ${ativada.nome}; ao concluir a ativação, ele passará a corresponder ao seu cadastro. `
           : ''}
-        Nas próximas vezes você entra com a digital ou o Face ID, sem digitar a senha.
-        A senha continua valendo e nenhum dado biométrico é guardado pelo portal.
+        Nas próximas autenticações, o acesso poderá ser realizado por digital ou
+        Face ID, sem a digitação da senha. O acesso por senha permanece
+        disponível e nenhum dado biométrico é armazenado pelo portal.
       </span>
       {erro && <Aviso tipo="erro" texto={erro} />}
       <Botao
@@ -147,23 +153,23 @@ export function OfertaBiometria({ sessao }: { sessao: Sessao }) {
           setAtivando(true);
           try {
             setAtivada(await ativarBiometria(sessao));
-            setOk('🔐 Entrada com digital/Face ID ativada neste aparelho. Nas próximas vezes, use o botão na tela de acesso.');
+            setOk('🔐 Acesso por biometria (digital ou Face ID) ativado neste aparelho. Nas próximas autenticações, utilize a opção correspondente na tela de acesso.');
           } catch (err) {
-            setErro(err instanceof Error ? err.message : 'Não foi possível ativar a digital/Face ID neste aparelho.');
+            setErro(err instanceof Error ? err.message : 'Não foi possível ativar o acesso por biometria neste aparelho.');
           } finally {
             setAtivando(false);
           }
         }}
       >
-        {ativando ? 'Ativando…' : 'Ativar entrada com digital/Face ID neste aparelho'}
+        {ativando ? 'Ativando…' : 'Ativar acesso por biometria neste aparelho'}
       </Botao>
-      <Botao type="button" variante="secundario" onClick={dispensarSessao}>Agora não</Botao>
+      <Botao type="button" variante="secundario" onClick={dispensarSessao}>Decidir depois</Botao>
       <button
         type="button"
         onClick={naoOferecerDeNovo}
         style={{ background: 'none', border: 'none', color: 'var(--muted)', fontSize: '0.82rem', cursor: 'pointer', textDecoration: 'underline' }}
       >
-        Não mostrar de novo neste aparelho
+        Não exibir novamente neste aparelho
       </button>
     </div>
   );
