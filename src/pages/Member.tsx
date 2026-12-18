@@ -152,19 +152,19 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
       {confirmacoes.some((c) => c.status === 'aguardando') && (
         <Aviso
           tipo="info"
-          texto="⏳ Você comunicou contribuição(ões) via Pix aguardando confirmação da diretoria. O recibo é liberado após a diretoria verificar o recebimento do valor."
+          texto="⏳ Há contribuição(ões) comunicada(s) via Pix aguardando confirmação da diretoria. O recibo será liberado após a verificação do recebimento."
         />
       )}
       {bloqueadoPorContribuicao && (
         <Aviso
           tipo="erro"
-          texto={`🔒 BLOQUEADO: você tem ${vencidasEmAberto} contribuições vencidas em aberto. Sua carteirinha digital e as solicitações de documentos/quitação estão bloqueadas. Regularize suas contribuições na aba "Contribuição via Pix" para restabelecer os acessos correspondentes — após a contribuição e a confirmação da diretoria, o acesso é liberado automaticamente.`}
+          texto={`🔒 Acesso restrito: constam ${vencidasEmAberto} contribuições vencidas em aberto. A carteirinha digital e as solicitações de documentos e de quitação encontram-se temporariamente indisponíveis. Regularize as contribuições na área "Contribuição via Pix" para restabelecer os acessos correspondentes; após a confirmação pela diretoria, a liberação ocorrerá automaticamente.`}
         />
       )}
       {inativoPorContribuicao && (
         <Aviso
           tipo="erro"
-          texto={`⚠️ Seu cadastro e sua carteirinha estão INATIVOS: você tem ${vencidasEmAberto} contribuições vencidas em aberto. Regularize suas contribuições para reativar seu cadastro e sua carteirinha.`}
+          texto={`⚠️ Cadastro e carteirinha inativos: constam ${vencidasEmAberto} contribuições vencidas em aberto. Regularize as contribuições para reativar o cadastro e a carteirinha.`}
         />
       )}
 
@@ -177,13 +177,13 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
               )}
               <div>
                 <p><b>Matrícula:</b> {associado.matricula}</p>
-                <p><b>Situação cadastral:</b> <span className={`etiqueta etiqueta-${situacaoEfetiva}`}>{situacaoEfetiva}</span>{inativoPorContribuicao ? ' (2+ contribuições vencidas em aberto)' : ''}</p>
+                <p><b>Situação cadastral:</b> <span className={`etiqueta etiqueta-${situacaoEfetiva}`}>{situacaoEfetiva}</span>{inativoPorContribuicao ? ' (duas ou mais contribuições vencidas em aberto)' : ''}</p>
                 <p><b>Situação das contribuições:</b> {pendentes.length === 0
                   ? '✅ Em dia — nenhuma contribuição pendente'
-                  : `⚠️ Devendo ${pendentes.length} contribuição(ões)${vencidasEmAberto > 0 ? `, sendo ${vencidasEmAberto} vencida(s)` : ''} — total ${brl(pendentes.reduce((soma, m) => soma + m.valor, 0))}`}</p>
+                  : `⚠️ Contribuições pendentes: ${pendentes.length}${vencidasEmAberto > 0 ? `, sendo ${vencidasEmAberto} vencida(s)` : ''} — total de ${brl(pendentes.reduce((soma, m) => soma + m.valor, 0))}`}</p>
                 <p><b>Valor da contribuição:</b> {brl(associado.valor_mensalidade)}</p>
-                <p><b>Próximo vencimento:</b> {proximoVencimento ? `${competenciaLabel(proximoVencimento.competencia)} — ${formatarData(proximoVencimento.vencimento)}` : 'nenhum pendente'}</p>
-                <p><b>Última contribuição:</b> {ultimoPagamento ? `${brl(ultimoPagamento.valor)} em ${formatarDataHora(ultimoPagamento.data_pagamento)}` : 'nenhum registrado'}</p>
+                <p><b>Próximo vencimento:</b> {proximoVencimento ? `${competenciaLabel(proximoVencimento.competencia)} — ${formatarData(proximoVencimento.vencimento)}` : 'nenhum vencimento pendente'}</p>
+                <p><b>Última contribuição:</b> {ultimoPagamento ? `${brl(ultimoPagamento.valor)} em ${formatarDataHora(ultimoPagamento.data_pagamento)}` : 'nenhuma contribuição registrada'}</p>
                 <div className="acoes">
                   <Botao variante="secundario" onClick={() => setModalContribuicoes(true)}>
                     💚 Ver contribuições
@@ -259,9 +259,9 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
         <Cartao titulo="Minhas contribuições">
           <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
             Relação de todas as competências de contribuição. Selecione <b>Contribuição via Pix</b> no mês pendente:
-            apresenta o QR Code Pix e a opção <b>Notificar contribuição</b>.
+            serão apresentados o QR Code Pix e a opção <b>Notificar contribuição</b>.
             Não é necessário anexar comprovante: após a conferência, a diretoria realizará a baixa e emitirá o recibo.
-            Para contribuir com valor diverso da mensalidade, informe o montante no campo
+            Para contribuir com valor diverso do estabelecido, informe o montante no campo
             <b> ao lado de cada mês</b> e selecione Salvar. A alteração se aplica somente ao mês correspondente.
           </p>
           <TabelaMensalidades
@@ -272,7 +272,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
             aoSalvarValor={async (m, valor) => {
               await atualizarValorDoacaoMensal(m.id, valor);
               await carregar();
-              setOk(`Valor de ${competenciaLabel(m.competencia)} atualizado para ${brl(valor)}. O pagamento via Pix e o carnê passarão a considerar o novo valor.`);
+              setOk(`Valor de ${competenciaLabel(m.competencia)} atualizado para ${brl(valor)}. A contribuição via Pix e o carnê passarão a considerar o novo valor.`);
             }}
           />
         </Cartao>
@@ -297,7 +297,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
         <Cartao titulo="📚 Histórico de contribuições">
           <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
             Todo o seu histórico em um só lugar: total já contribuído, meses pagos e em aberto,
-            progresso na meta do ano e recibo de cada mês para baixar.
+            progresso em relação à meta do ano e o recibo de cada mês, disponível para download.
           </p>
           <HistoricoContribuicoesAssociado
             associado={associado}
@@ -317,11 +317,11 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
               tipo={c.status === 'aguardando' ? 'info' : 'erro'}
               texto={c.status === 'aguardando'
                 ? `⏳ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): aguardando confirmação da diretoria — recibo liberado após a confirmação do recebimento.`
-                : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): não confirmado pela diretoria (o valor não foi identificado). Verifique o Pix e confirme novamente na aba "Contribuição via Pix".`}
+                : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): recebimento não confirmado pela diretoria, por não ter sido identificado o valor. Verifique a contribuição realizada e comunique-a novamente na área "Contribuição via Pix".`}
             />
           ))}
           {recibos.length === 0 ? (
-            <p>Nenhum recibo emitido ainda. O recibo é emitido após a confirmação do recebimento pela diretoria.</p>
+            <p>Não há recibos emitidos no momento. O recibo é emitido após a confirmação do recebimento pela diretoria.</p>
           ) : (
             <div className="tabela-wrap">
               <table className="tabela">
@@ -362,7 +362,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
       {aba === 'documentos' && !bloqueadoPorContribuicao && (
         <Cartao titulo="Documentos da associação">
           {documentos.length === 0 ? (
-            <p>Nenhum documento publicado ainda.</p>
+            <p>Não há documentos publicados no momento.</p>
           ) : (
             <ul>
               {documentos.map((d) => (
@@ -379,7 +379,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
 
       {aba === 'comunicados' && (
         <div className="grade">
-          {comunicados.length === 0 && <p>Nenhum comunicado publicado ainda.</p>}
+          {comunicados.length === 0 && <p>Não há comunicados publicados no momento.</p>}
           {comunicados.map((c) => (
             <Cartao key={c.id} titulo={c.titulo}>
               <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
@@ -460,7 +460,7 @@ function JanelaContribuicoes({ associado, mensalidades, pagamentos, recibos, con
         {vencidas.length > 0 && <span className="etiqueta etiqueta-atrasado">⚠️ {vencidas.length} vencida(s)</span>}
       </div>
       {ordenadas.length === 0 ? (
-        <p>Nenhuma contribuição gerada ainda.</p>
+        <p>Não há contribuições registradas no momento.</p>
       ) : (
         <div style={{ display: 'grid', gap: 8, maxHeight: '55vh', overflowY: 'auto', paddingRight: 2 }}>
           {ordenadas.map((m) => {
@@ -480,14 +480,14 @@ function JanelaContribuicoes({ associado, mensalidades, pagamentos, recibos, con
                   {m.situacao === 'pago' && pagamento
                     ? `Baixa em ${formatarData(pagamento.data_pagamento)} via ${pagamento.forma}${recibo ? ` • Recibo nº ${String(recibo.numero).padStart(4, '0')}` : ''}`
                     : aguardando
-                      ? 'Você informou o Pix; a diretoria ainda vai confirmar o recebimento e liberar o recibo.'
+                      ? 'Contribuição comunicada. A diretoria confirmará o recebimento e, em seguida, liberará o recibo.'
                       : `Vencimento: ${formatarData(m.vencimento)}`}
                 </p>
                 {aoSalvarValor && m.situacao !== 'pago' && !aguardando && (
                   <CampoValorDoacao mensalidade={m} aoSalvarValor={aoSalvarValor} />
                 )}
                 <div className="acoes" style={{ marginTop: 8 }}>
-                  {m.situacao !== 'pago' && !aguardando && <Botao onClick={() => aoPagar(m)}>Pagar</Botao>}
+                  {m.situacao !== 'pago' && !aguardando && <Botao onClick={() => aoPagar(m)}>Contribuir</Botao>}
                   {recibo && (
                     <Botao
                       variante="secundario"
@@ -518,20 +518,20 @@ function CartaoBloqueioContribuicao({ vencidas, item, aoPagar }: {
   aoPagar: () => void;
 }) {
   return (
-    <Cartao titulo="🔒 Bloqueado por contribuições em aberto">
+    <Cartao titulo="🔒 Acesso restrito por contribuições em aberto">
       <p>
-        {item}: acesso bloqueado porque você tem <b>{vencidas} contribuições
-        vencidas em aberto</b> (mais de duas). Seu cadastro e sua carteirinha
-        também estão inativos.
+        {item}: acesso temporariamente indisponível, pois constam <b>{vencidas} contribuições
+        vencidas em aberto</b> (mais de duas). O cadastro e a carteirinha
+        também se encontram inativos.
       </p>
       <p>
-        Para liberar, regularize suas contribuições: pague via Pix, confirme
-        a contribuição e aguarde a diretoria confirmar o recebimento. Assim que
-        restarem no máximo duas contribuições vencidas em aberto, o acesso é
-        liberado automaticamente.
+        Para restabelecer o acesso, regularize as contribuições: realize a contribuição
+        via Pix, comunique-a pelo portal e aguarde a confirmação do recebimento
+        pela diretoria. Quando restarem, no máximo, duas contribuições vencidas em
+        aberto, a liberação ocorrerá automaticamente.
       </p>
       <div className="acoes">
-        <Botao onClick={aoPagar}>Contribuição via Pix e liberar</Botao>
+        <Botao onClick={aoPagar}>Regularizar contribuições via Pix</Botao>
       </div>
     </Cartao>
   );
@@ -627,12 +627,12 @@ export function CampoValorDoacao({ mensalidade, aoSalvarValor }: {
 }
 
 export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociado, confirmacoes, onPagar, rotuloPagar, aoSalvarValor }: { lista: Mensalidade[]; onExcluir?: (m: Mensalidade) => void; onEditar?: (m: Mensalidade) => void; mostrarAssociado?: boolean; confirmacoes?: Record<string, ConfirmacaoPagamento>; onPagar?: (m: Mensalidade) => void; rotuloPagar?: string; aoSalvarValor?: (m: Mensalidade, valor: number) => Promise<void> }) {
-  if (lista.length === 0) return <p>Nenhuma contribuição gerada ainda.</p>;
+  if (lista.length === 0) return <p>Não há contribuições registradas no momento.</p>;
   return (
     <div className="tabela-wrap">
       <table className="tabela">
         <thead>
-          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th>{aoSalvarValor && <th>Doar outro valor</th>}<th>Situação</th>{(onExcluir || onEditar || onPagar) && <th></th>}</tr>
+          <tr>{mostrarAssociado && <th>Associado</th>}<th>Referência</th><th>Vencimento</th><th>Valor</th>{aoSalvarValor && <th>Valor da contribuição</th>}<th>Situação</th>{(onExcluir || onEditar || onPagar) && <th></th>}</tr>
         </thead>
         <tbody>
           {lista.map((m) => (
@@ -659,7 +659,7 @@ export function TabelaMensalidades({ lista, onExcluir, onEditar, mostrarAssociad
               {(onExcluir || onEditar || onPagar) && (
                 <td>
                   {onPagar && m.situacao !== 'pago' && confirmacoes?.[m.id]?.status !== 'aguardando' && (
-                    <button className="btn btn-primario" onClick={() => onPagar(m)}>{rotuloPagar ?? 'Pagar'}</button>
+                    <button className="btn btn-primario" onClick={() => onPagar(m)}>{rotuloPagar ?? 'Contribuir'}</button>
                   )}
                   {onPagar && m.situacao !== 'pago' && confirmacoes?.[m.id]?.status === 'aguardando' && (
                     <span className="etiqueta etiqueta-pendente">aguardando confirmação da diretoria</span>
@@ -695,13 +695,13 @@ function avisosDerivadosAssociado(
         avisos.push({
           id: `pendente-baixa-${m.id}`, icone: '⏳',
           titulo: `Pendente de baixa — ${competenciaLabel(m.competencia)}`,
-          detalhe: `${brl(m.valor)} notificado; aguardando a diretoria conferir e liberar o recibo.`,
+          detalhe: `${brl(m.valor)} comunicado; aguardando conferência da diretoria e liberação do recibo.`,
         });
       } else if (m.vencimento < hoje) {
         avisos.push({
           id: `vencida-${m.id}`, icone: '⚠️',
           titulo: `Contribuição vencida — ${competenciaLabel(m.competencia)}`,
-          detalhe: `${brl(m.valor)} • venceu em ${formatarData(m.vencimento)}. Toque em "Contribuição via Pix" nas suas contribuições, faça o Pix e notifique a contribuição.`,
+          detalhe: `${brl(m.valor)} • vencimento em ${formatarData(m.vencimento)}. Acesse "Contribuição via Pix" em suas contribuições, realize a contribuição e comunique-a pelo portal.`,
         });
       } else if (m.vencimento === hoje) {
         avisos.push({
@@ -714,7 +714,7 @@ function avisosDerivadosAssociado(
   recibos.slice(0, 3).forEach((r) => avisos.push({
     id: `recibo-${r.id}`, icone: '🧾',
     titulo: `Recibo nº ${String(r.numero).padStart(4, '0')} liberado`,
-    detalhe: `${r.referencia} • ${brl(r.valor)} • baixe em "Meus recibos".`,
+    detalhe: `${r.referencia} • ${brl(r.valor)} • disponível em "Meus recibos".`,
     data: formatarData(r.data_pagamento),
   }));
   comunicados.slice(0, 8).forEach((c) => avisos.push({
@@ -768,7 +768,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
         vencimento {formatarData(mensalidade.vencimento)}
       </p>
       {!chave ? (
-        <Aviso tipo="info" texto="A chave Pix da associação ainda não foi configurada pela administração. Procure a diretoria ou pague diretamente na sede — depois notifique o pagamento aqui." />
+        <Aviso tipo="info" texto="A contribuição via Pix está temporariamente indisponível. Entre em contato com a diretoria ou realize a contribuição diretamente na sede e, em seguida, comunique-a nesta área." />
       ) : (
         <>
           <p style={{ margin: '8px 0 4px' }}><b>Chave Pix:</b> <code style={{ wordBreak: 'break-all' }}>{chave}</code></p>
@@ -782,24 +782,24 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
               await navigator.clipboard.writeText(payload);
               setCopiado(true);
               setTimeout(() => setCopiado(false), 2500);
-            }}>{copiado ? 'Copiado!' : 'Copiar código Pix'}</Botao>
+            }}>{copiado ? 'Código Pix copiado' : 'Copiar código Pix'}</Botao>
             <Botao variante="secundario" onClick={async () => {
               await navigator.clipboard.writeText(chave);
               setCopiado(true);
               setTimeout(() => setCopiado(false), 2500);
-            }}>Copiar só a chave</Botao>
+            }}>Copiar apenas a chave Pix</Botao>
           </div>
         </>
       )}
       {aguardando && (
-        <Aviso tipo="info" texto="⏳ A contribuição já foi comunicada e ela está pendente de baixa. Aguarde a conferência e a baixa pela diretoria. O recibo será emitido após a confirmação do recebimento." />
+        <Aviso tipo="info" texto="⏳ A contribuição já foi comunicada e encontra-se pendente de baixa. Aguarde a conferência pela diretoria; o recibo será emitido após a confirmação do recebimento." />
       )}
       {recusado && !aguardando && (
-        <Aviso tipo="erro" texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix, informe o titular da conta se foi de terceiro e notifique novamente abaixo." />
+        <Aviso tipo="erro" texto="⚠️ A diretoria não confirmou o recebimento anterior, por não ter sido identificado o valor. Verifique a contribuição realizada, informe o titular da conta, caso seja de terceiro, e comunique-a novamente nesta área." />
       )}
       {!aguardando && (
         <Campo
-          rotulo="Valor que você vai doar neste mês (R$) — pode ser diferente da mensalidade"
+          rotulo="Valor da contribuição referente a este mês (R$)"
           type="text"
           inputMode="decimal"
           value={textoValor}
@@ -809,10 +809,10 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
       )}
       {!aguardando && (
         <Campo
-          rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+          rotulo="Nome do titular da conta (quando a contribuição for realizada por terceiro)"
           value={titularConta}
           onChange={(e) => setTitularConta(e.target.value)}
-          placeholder="Preencha só se saiu da conta de outra pessoa"
+          placeholder="Preencha apenas quando a conta for de outra pessoa"
         />
       )}
       {msg && <Aviso tipo="sucesso" texto={msg} />}
@@ -822,7 +822,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
           style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
           disabled={enviando}
           onClick={async () => {
-            if (!window.confirm(`Confirma a realização do pagamento via Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? Vai ficar pendente de baixa até a diretoria conferir.`)) return;
+            if (!window.confirm(`Confirma a realização da contribuição via Pix, no valor de ${brl(valorEfetivo)}, referente a ${competenciaLabel(mensalidade.competencia)}? O registro permanecerá pendente de baixa até a conferência pela diretoria.`)) return;
             setEnviando(true); setErroLocal(''); setMsg('');
             try {
               if (Math.abs(valorEfetivo - mensalidade.valor) > 0.004) {
@@ -836,7 +836,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
                 titular_conta: titularConta.trim() || undefined,
               });
               setMsg(jaExistia
-                ? 'Sua notificação já estava registrada. Continua pendente de baixa — acompanhe em 🔔 Notificações.'
+                ? 'A comunicação desta contribuição já se encontra registrada e permanece pendente de baixa. O acompanhamento está disponível na área de Notificações.'
                 : 'Contribuição comunicada. A diretoria foi comunicada. Após a conferência, serão realizados a baixa e a emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.');
               await aoConcluir();
             } catch (e) {
@@ -849,10 +849,10 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
         <Botao variante="secundario" onClick={aoFechar}>Fechar</Botao>
       </div>
       <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-        O recibo só é liberado após a diretoria confirmar o recebimento do valor.
+        O recibo é liberado somente após a confirmação do recebimento pela diretoria.
         {associado.whatsapp || associado.telefone
-          ? ' Com seu telefone cadastrado, a diretoria também te avisa no WhatsApp quando der baixa.'
-          : ' Cadastre seu telefone/WhatsApp em "Meu cadastro" para receber os avisos também no WhatsApp.'}
+          ? ' Com o telefone cadastrado, a diretoria também enviará aviso pelo WhatsApp após a baixa da contribuição.'
+          : ' Cadastre seu telefone/WhatsApp em "Meu cadastro" para receber os avisos também por esse canal.'}
       </p>
     </div>
   );
@@ -915,7 +915,7 @@ function PagarContribuicao({
   if (!config.pix_chave) {
     return (
       <Cartao titulo="Contribuição via Pix">
-        <Aviso tipo="info" texto="A chave Pix da associação ainda não foi configurada pela administração. Procure a diretoria ou pague diretamente na sede." />
+        <Aviso tipo="info" texto="A contribuição via Pix está temporariamente indisponível. Entre em contato com a diretoria ou realize a contribuição diretamente na sede." />
         <TabelaMensalidades lista={pendentes} />
       </Cartao>
     );
@@ -941,7 +941,7 @@ function PagarContribuicao({
           <p><b>Valor da contribuição:</b> {brl(valorEfetivo)}</p>
           {confirmacoes[mensalidade.id]?.status !== 'aguardando' && (
             <Campo
-              rotulo="Valor que você vai doar neste mês (R$) — pode ser diferente da mensalidade"
+              rotulo="Valor da contribuição referente a este mês (R$)"
               type="text"
               inputMode="decimal"
               value={textoValor}
@@ -965,7 +965,7 @@ function PagarContribuicao({
                 setTimeout(() => setCopiado(false), 2500);
               }}
             >
-              {copiado ? 'Copiado!' : 'Copiar código Pix'}
+              {copiado ? 'Código Pix copiado' : 'Copiar código Pix'}
             </Botao>
           </div>
           {msgConf && <Aviso tipo="sucesso" texto={msgConf} />}
@@ -980,7 +980,7 @@ function PagarContribuicao({
                 <>
                   <Campo
                     name="titularContaPendente"
-                    rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+                    rotulo="Nome do titular da conta (quando a contribuição for realizada por terceiro)"
                     placeholder="Ex.: Maria da Silva (mãe, esposa, filho…)"
                     value={titularConta}
                     onChange={(e) => setTitularConta(e.target.value)}
@@ -1001,7 +1001,7 @@ function PagarContribuicao({
                             competencia: mensalidade.competencia, valor: mensalidade.valor,
                             titular_conta: titularConta.trim(),
                           });
-                          setMsgConf('Titular da conta informado. A diretoria já pode identificar o pagamento.');
+                          setMsgConf('Titular da conta informado. A informação auxiliará a diretoria na identificação da contribuição.');
                           await aoConfirmar();
                         } catch (e) {
                           setErroConf(e instanceof Error ? e.message : 'Não foi possível informar o titular.');
@@ -1024,7 +1024,7 @@ function PagarContribuicao({
               )}
               <Campo
                 name="titularConta"
-                rotulo="Nome do titular da conta (se o Pix foi feito de conta de outra pessoa)"
+                rotulo="Nome do titular da conta (quando a contribuição for realizada por terceiro)"
                 placeholder="Ex.: Maria da Silva (mãe, esposa, filho…)"
                 value={titularConta}
                 onChange={(e) => setTitularConta(e.target.value)}
@@ -1038,7 +1038,7 @@ function PagarContribuicao({
                   style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
-                    if (!window.confirm(`Confirma a realização do pagamento via Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar o recebimento do valor e só então liberar o recibo.`)) return;
+                    if (!window.confirm(`Confirma a realização da contribuição via Pix, no valor de ${brl(valorEfetivo)}, referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria verificará o recebimento e, após a confirmação, liberará o recibo.`)) return;
                     setConfirmando(true);
                     setErroConf('');
                     setMsgConf('');
@@ -1057,8 +1057,8 @@ function PagarContribuicao({
                         telefone: associado.whatsapp || associado.telefone || undefined,
                       });
                       setMsgConf(jaExistia
-                        ? 'Sua confirmação já estava registrada e aguarda a diretoria.'
-                        : 'Contribuição comunicada! Agora aguarde a diretoria verificar o recebimento — o recibo será liberado após a confirmação.');
+                        ? 'A comunicação desta contribuição já se encontra registrada e aguarda a conferência da diretoria.'
+                        : 'Contribuição comunicada com sucesso. Aguarde a verificação do recebimento pela diretoria; o recibo será liberado após a confirmação.');
                       await aoConfirmar();
                     } catch (e) {
                       setErroConf(e instanceof Error ? e.message : 'Não foi possível comunicar a contribuição.');
@@ -1067,14 +1067,14 @@ function PagarContribuicao({
                     }
                   }}
                 >
-                  {confirmando ? 'Notificando…' : '🔔 Notificar contribuição — já fiz o Pix'}
+                  {confirmando ? 'Notificando…' : '🔔 Notificar contribuição realizada via Pix'}
                 </Botao>
               </div>
             </>
           )}
-          <Aviso tipo="info" texto='Depois de fazer a contribuição no QR Pix, selecione “Notificar contribuição” — é suficiente comunicar o pagamento, sem necessidade de envio de comprovante. O registro permanecerá pendente até a conferência e a baixa pela diretoria, com posterior emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.' />
+          <Aviso tipo="info" texto='Após realizar a contribuição por meio do QR Code Pix, selecione “Notificar contribuição”. É suficiente comunicar a realização da contribuição, sem necessidade de envio de comprovante. O registro permanecerá pendente até a conferência e a baixa pela diretoria, com posterior emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.' />
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            O recibo só é liberado após a diretoria confirmar o recebimento do valor. O Pix é
+            O recibo é liberado somente após a confirmação do recebimento pela diretoria. O Pix é
             processado pelo seu banco, com o valor e a identificação da transação acima.
           </p>
         </>
@@ -1168,9 +1168,9 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
           ))}
         </SelectCampo>
         {doAno.length === 0 ? (
-          <p>Nenhuma contribuição gerada ainda. A administração gera as contribuições.</p>
+          <p>Não há contribuições registradas no momento. As competências são disponibilizadas pela administração.</p>
         ) : pendentes.length === 0 ? (
-          <p>Todas as contribuições deste ano já foram pagas.</p>
+          <p>Não há contribuições em aberto neste ano.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
@@ -1209,7 +1209,7 @@ function CarneAssociado({ associado, mensalidades, config }: { associado: Associ
             🖨️ Prévia do carnê — baixar / imprimir
           </Botao>
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '6px 0 0', textAlign: 'center' }}>
-            Veja como o carnê vai ficar antes de baixar o PDF ou imprimir.
+            Pré-visualização do carnê, anterior à geração do PDF ou à impressão.
           </p>
           {previaAberta && (
             <PreviaCarne
@@ -1294,9 +1294,9 @@ function CarteirinhaView({
       const url = await uploadFoto(associado.id, arquivo);
       await saveAssociado({ id: associado.id, foto_url: url });
       await aoRecarregar();
-      setMsgFoto('Foto enviada.');
+      setMsgFoto('Fotografia enviada com sucesso.');
     } catch (err) {
-      setErroFoto(err instanceof Error ? err.message : 'Não foi possível enviar a foto.');
+      setErroFoto(err instanceof Error ? err.message : 'Não foi possível enviar a fotografia.');
     } finally {
       setEnviandoFoto(false);
     }
@@ -1338,7 +1338,7 @@ function CarteirinhaView({
           </div>
         </div>
         <div className="rodape-card" style={inativa ? { background: '#c0392b' } : undefined}>
-          {inativa ? '⚠️ CARTEIRINHA INATIVA — regularize suas contribuições' : 'Carteirinha digital — AMARBN • Guarabira/PB'}
+          {inativa ? '⚠️ Carteirinha inativa — regularize suas contribuições' : 'Carteirinha digital — AMARBN • Guarabira/PB'}
         </div>
       </div>
       </div>
@@ -1459,7 +1459,7 @@ function AlterarSenha() {
         try {
           const fd = new FormData(e.currentTarget);
           const nova = String(fd.get('novaSenha'));
-          if (nova.length < 6) throw new Error('A nova senha precisa ter ao menos 6 caracteres.');
+          if (nova.length < 6) throw new Error('A nova senha deve conter, no mínimo, 6 caracteres.');
           const sb = requireSupabase();
           const { error } = await sb
             .from('usuarios')
