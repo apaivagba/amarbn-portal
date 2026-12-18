@@ -23,7 +23,7 @@ export const CATEGORIAS_NOTICIA = [
 /** Portal de Notícias independente (15/12/2026, pedido de Alex): ao
  * clicar numa matéria para ler completa, a pessoa vai para o novo
  * portal, direto na matéria. Ajustar a URL se o domínio final mudar. */
-export const PORTAL_NOTICIAS_URL = 'https://portal-noticias-nordeste.vercel.app';
+export const PORTAL_NOTICIAS_URL = 'https://www.radionordestefm.com.br';
 export function abrirMateriaNoPortal(n: Noticia) {
   window.open(`${PORTAL_NOTICIAS_URL}/#/noticia/${n.id}`, '_blank', 'noopener');
 }
@@ -218,7 +218,7 @@ export default function PortalNoticias({ aoVoltar }: { aoVoltar: () => void }) {
       <header className="portal-cabecalho">
         <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" />
         <h2>Portal de Notícias</h2>
-        <p>Rádio Nordeste FM 104,9 — Guarabira/PB • Informação da nossa região</p>
+        <p>Rádio Nordeste FM 104,9 — Guarabira/PB • Informação de Guarabira e do Brejo Paraibano</p>
         <button type="button" className="btn" onClick={abrirPortalNoticias}>
           📰 Acessar o Portal de Notícias
         </button>

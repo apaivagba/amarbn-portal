@@ -63,7 +63,7 @@ function CarrosselNoticias({ irPara }: { irPara: (tela: TelaPublica) => void }) 
       {carregando ? (
         <p className="noticia-vazia">Carregando notícias…</p>
       ) : noticias.length === 0 || !atual ? (
-        <p className="noticia-vazia">Em breve, notícias da AMARBN e da Rádio Nordeste FM 104,9.</p>
+        <p className="noticia-vazia">As notícias da AMARBN e da Rádio Nordeste FM 104,9 serão publicadas neste espaço.</p>
       ) : (
         <div
           className="noticia-slide noticia-clicavel"
@@ -116,8 +116,8 @@ function AjudeAssociacao() {
   return (
     <section className="ajude-associacao" aria-label="Ajude nossa associação">
       <div>
-        <h3>💚 Ajude nossa associação</h3>
-        <p>Colabore com qualquer valor pelo Pix e fortaleça a AMARBN e o nosso bairro.</p>
+        <h3>💚 Contribua com a AMARBN</h3>
+        <p>Contribuições de qualquer valor podem ser realizadas via Pix, em apoio às atividades da AMARBN e da comunidade do Bairro Nordeste I.</p>
         <button
           type="button"
           className="btn btn-fantasma-escuro"
@@ -127,7 +127,7 @@ function AjudeAssociacao() {
             setTimeout(() => setCopiado(false), 2500);
           }}
         >
-          {copiado ? 'Código copiado!' : 'Copiar código Pix'}
+          {copiado ? 'Código Pix copiado.' : 'Copiar código Pix'}
         </button>
       </div>
       <img src={qr} alt="QR Code Pix para colaborar com a AMARBN" />
@@ -145,11 +145,9 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
           <span className="proposta-mais" aria-hidden="true">+</span>
           <span className="logo-caixa"><img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" /></span>
         </div>
-        <h2>AMARBN e Rádio Nordeste FM, num só lugar</h2>
+        <h2>AMARBN e Rádio Nordeste FM 104,9 em um único portal</h2>
         <p className="sub">
-          A associação do Bairro Nordeste I e a nossa rádio comunitária 104,9 —
-          suas contribuições, recibos, carteirinha, programa e documentos aqui,
-          com <b>um só login</b>.
+          Portal institucional da Associação dos Moradores e Agricultores Rurais do Bairro do Nordeste I e da Rádio Nordeste FM 104,9. Contribuições, recibos, carteirinha, programas e documentos estão disponíveis mediante <b>acesso único</b>.
         </p>
       </section>
 
@@ -157,9 +155,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <section className="acesso-destaque" aria-label="Área de acesso do usuário">
         <h3>👤 Área de acesso</h3>
         <p className="acesso-explica">
-          <b>Um só botão para todo mundo:</b> diretoria, Associado AMARBN e
-          Colaborador Rádio Nordeste entram pelo mesmo login. Ao entrar, já está
-          tudo lá dentro — o sistema abre o que você tem cadastrado.
+          <b>Acesso único</b> para a diretoria, associados da AMARBN e colaboradores da Rádio Nordeste FM. Após a autenticação, o portal apresenta as áreas correspondentes ao cadastro do usuário.
         </p>
         <button type="button" className="btn btn-primario acesso-entrar" onClick={() => irPara('login')}>
           Entrar ›
@@ -175,20 +171,20 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <div className="grade grade-2 paineis-inicio">
         <div className="cartao painel proposta-cartao">
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
-          <h3>💚 Sou Associado AMARBN</h3>
+          <h3>💚 Área do Associado AMARBN</h3>
           <ul>
-            <li>Contribuições e histórico, com Pix e carnê</li>
-            <li>Recibos e declaração de adimplência</li>
-            <li>Carteirinha digital e votações</li>
+            <li>Consulta de contribuições e histórico, com pagamento via Pix e carnê</li>
+            <li>Emissão de recibos e declaração de adimplência</li>
+            <li>Carteirinha digital e participação em votações</li>
           </ul>
         </div>
         <div className="cartao painel proposta-cartao">
           <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
-          <h3>📻 Sou Colaborador Rádio Nordeste</h3>
+          <h3>📻 Área do Colaborador Rádio Nordeste</h3>
           <ul>
-            <li>Meu programa e minha contribuição</li>
+            <li>Informações do programa e da contribuição</li>
             <li>Crachá digital, contrato e declarações</li>
-            <li>Notificações e envio de notícias</li>
+            <li>Notificações e envio de matérias</li>
           </ul>
         </div>
       </div>
@@ -198,7 +194,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       {!isSupabaseConfigured && (
         <Aviso
           tipo="info"
-          texto="Este portal precisa do Supabase configurado para funcionar. A diretoria deve criar o projeto no Supabase, rodar o arquivo supabase/schema.sql e definir as variáveis VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY na hospedagem (veja o README)."
+          texto="O portal está temporariamente indisponível. Por favor, tente novamente mais tarde ou procure a diretoria."
         />
       )}
 
@@ -210,7 +206,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <AjudeAssociacao />
 
       <footer className="redes-radio">
-        <p>Siga a Rádio Nordeste FM 104,9</p>
+        <p>Canais oficiais da Rádio Nordeste FM 104,9</p>
         <div className="redes-radio-links">
           <a href="https://www.instagram.com/radionordestefm104.9/" target="_blank" rel="noreferrer" aria-label="Instagram da Rádio Nordeste FM">
             <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><defs><linearGradient id="ig-grad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#feda75"/><stop offset=".5" stopColor="#d62976"/><stop offset="1" stopColor="#4f5bd5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="5.5" fill="url(#ig-grad)"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="#fff" strokeWidth="1.8"/><circle cx="17.4" cy="6.6" r="1.3" fill="#fff"/></svg>

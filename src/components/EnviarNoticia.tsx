@@ -41,7 +41,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
       <Cartao titulo={editando ? 'Editar notícia' : 'Enviar notícia'}>
         <Aviso
           tipo="info"
-          texto={`Envie apenas notícias importantes e relevantes para a AMARBN e para a Rádio Nordeste FM 104,9, com imagem anexada, fonte da imagem e fonte da notícia. A matéria passa pela aprovação da diretoria e sai assinada por você (${nome}), como responsável pela matéria.`}
+          texto={`Envie somente matérias relevantes para a AMARBN e para a Rádio Nordeste FM 104,9, acompanhadas de imagem, crédito da imagem e fonte da informação. A publicação está sujeita à aprovação da diretoria e será assinada por ${nome}, responsável pelo conteúdo enviado.`}
         />
         {ok && <Aviso tipo="sucesso" texto={ok} />}
         {erro && <Aviso tipo="erro" texto={erro} />}

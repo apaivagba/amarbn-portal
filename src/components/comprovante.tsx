@@ -309,7 +309,7 @@ export function EnviarComprovante({
       setRecargaArquivo((n) => n + 1);
       aoLancar?.();
     } catch (e) {
-      aoErro(e instanceof Error ? e.message : 'Não foi possível lançar. Confira os dados e tente de novo.');
+      aoErro(e instanceof Error ? e.message : 'Não foi possível lançar. Verifique os dados e tente novamente.');
     } finally { setLancando(false); }
   }
 
@@ -427,7 +427,7 @@ export function EnviarComprovante({
             onChange={(e) => { aoEscolher(e.target.files?.[0] ?? null); e.target.value = ''; }}
           />
         </label>
-        <small style={{ color: 'var(--muted)' }}>Toque e escolha: tirar foto com a câmera, buscar na galeria ou enviar um arquivo/PDF.</small>
+        <small style={{ color: 'var(--muted)' }}>Selecione uma das opções: fotografar com a câmera, escolher imagem da galeria ou enviar arquivo em PDF.</small>
       </div>
       {previa && (
         <img src={previa} alt="Comprovante enviado" style={{ maxWidth: '100%', maxHeight: 320, borderRadius: 10, marginTop: 10 }} />

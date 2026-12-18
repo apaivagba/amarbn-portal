@@ -16,9 +16,9 @@ interface EventoInstalar extends Event {
 }
 
 const PASSOS_ANDROID =
-  'No Android: toque no menu do navegador (três pontinhos) e depois em “Instalar app” ou “Adicionar à tela inicial”.';
+  'No Android, selecione o menu do navegador e, em seguida, “Instalar aplicativo” ou “Adicionar à tela inicial”.';
 const PASSOS_IPHONE =
-  'No iPhone: abra esta página no Safari, toque no botão Compartilhar e depois em “Adicionar à Tela de Início”.';
+  'No iPhone, abra esta página no Safari, selecione Compartilhar e, em seguida, “Adicionar à Tela de Início”.';
 
 /** Cartão de instalação do aplicativo na página inicial. Some quando o
  * portal já está aberto como aplicativo instalado. */
@@ -67,8 +67,8 @@ export function CartaoInstalarApp() {
           <h3>Aplicativo AMARBN</h3>
           <p>
             {instalado
-              ? 'Aplicativo instalado! Procure o ícone da AMARBN na tela inicial do seu celular.'
-              : 'Instale o aplicativo no seu celular: associação e Rádio Nordeste FM 104,9 no mesmo aplicativo, direto da tela inicial.'}
+              ? 'Aplicativo instalado. O ícone da AMARBN está disponível na tela inicial do aparelho.'
+              : 'Instale o aplicativo para acessar os serviços da AMARBN e da Rádio Nordeste FM 104,9 a partir da tela inicial do aparelho.'}
           </p>
         </div>
       </div>

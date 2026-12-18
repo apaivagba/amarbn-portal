@@ -281,7 +281,7 @@ export function HistoricoContribuicoesAdmin({ aoErro }: { aoErro: (t: string) =>
   return (
     <Cartao titulo="📚 Histórico de contribuições do associado">
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-        Busque pelo <b>nome ou matrícula</b> e toque no associado para abrir o histórico completo:
+        Pesquise pelo <b>nome ou matrícula</b> e selecione o associado para consultar o histórico completo:
         total global, meses pagos e em aberto, progresso na meta de {anoAtual} ({brl(meta.total)}),
         recibos para baixar e CSV. O mesmo histórico aparece na área do próprio associado.
       </p>
@@ -313,7 +313,7 @@ export function HistoricoContribuicoesAdmin({ aoErro }: { aoErro: (t: string) =>
               <div style={{ fontSize: '0.86rem', color: 'var(--muted)', marginTop: 3 }}>
                 {r?.meses.size ?? 0} mês(es) pago(s) • {brl(r?.totalAno ?? 0)} de {brl(meta.total)} na meta de {anoAtual}
                 {bateu ? ' • meta batida 🎉' : ''} • {r?.abertas ?? 0} em aberto
-                {ativo ? ' • toque para fechar' : ' • toque para abrir o histórico'}
+                {ativo ? ' • selecione para recolher' : ' • selecione para consultar o histórico'}
               </div>
             </button>
           );

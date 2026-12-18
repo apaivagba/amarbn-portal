@@ -88,7 +88,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
         {telaEfetiva === 'login-admin' && (
           <>
             {!temAdmin ? (
-              <PrimeiroAdmin onOk={() => setOk('Acesso da diretoria criado. Você já está logado.')} />
+              <PrimeiroAdmin onOk={() => setOk('Acesso da diretoria criado e sessão iniciada.')} />
             ) : (
               <form
                 onSubmit={(e) =>
@@ -99,16 +99,13 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 }
               >
                 <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-                  Um só botão, um só login da diretoria: logando, você já está dentro
-                  dos dois lados e escolhe lá dentro <b>AMARBN</b> ou
-                  <b> Rádio Nordeste FM</b>. Seu cadastro pessoal fica dentro de cada
-                  lado — quem ainda não tem, cria lá dentro mesmo, sem deslogar.
+                  Acesso único da diretoria às áreas da <b>AMARBN</b> e da <b>Rádio Nordeste FM</b>. Após a autenticação, selecione a área desejada. O cadastro pessoal correspondente permanece disponível em cada área; quando ainda não existir, poderá ser concluído sem encerrar a sessão.
                 </p>
                 <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
                 <Campo name="senha" type="password" required rotulo="Senha" />
                 <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
                 <p style={{ fontSize: '0.88rem' }}>
-                  Quer entrar só como pessoa comum (associado/colaborador)?{' '}
+                  Deseja acessar somente como associado ou colaborador?{' '}
                   <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('login'); }}>Entrar aqui</a>
                 </p>
               </form>
@@ -130,9 +127,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste-grande.png" alt="Rádio Nordeste FM 104,9" />
             </div>
             <p style={{ fontSize: '0.92rem', color: 'var(--muted)' }}>
-              <b>Um só login para todo mundo</b> — diretoria, Associado AMARBN e Colaborador
-              Rádio Nordeste. Ao entrar, já está tudo lá dentro: o sistema abre o que
-              você tem cadastrado, sem sair e entrar de novo.
+              <b>Acesso único</b> para a diretoria, associados da AMARBN e colaboradores da Rádio Nordeste FM. Após a autenticação, o portal apresenta as áreas correspondentes ao cadastro do usuário.
             </p>
             <Campo name="login" required rotulo="E-mail, CPF, matrícula ou código" placeholder="seu@email.com, CPF, 0001 ou R001" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
@@ -156,7 +151,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             }
           >
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Entre com o seu e-mail ou o seu CPF (a matrícula também funciona).
+              Informe o e-mail, o CPF ou a matrícula cadastrada.
             </p>
             <Campo name="emailOuCpf" required rotulo="E-mail ou CPF" placeholder="seu@email.com ou 000.000.000-00" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
@@ -177,7 +172,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 const fd = new FormData(e.currentTarget);
                 if (!aceitouContrato.associado) {
                   setContratoAberto('associado');
-                  throw new Error('Leia o contrato de associação e marque a caixinha concordando para finalizar o cadastro.');
+                  throw new Error('Leia o contrato de associação e selecione a opção de concordância para finalizar o cadastro.');
                 }
                 await auth.criarCadastro({
                   nome: String(fd.get('nome')),
@@ -194,14 +189,12 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   telefone: String(fd.get('telefone')),
                   email: String(fd.get('email') || ''),
                 }).catch(() => undefined);
-                setOk('Cadastro criado com sucesso. Você já está logado na área do associado.');
+                setOk('Cadastro concluído. A sessão da área do associado foi iniciada.');
               }, e)
             }
           >
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Preencha os dados essenciais e crie sua senha. O acesso é liberado na hora — vale
-              tanto para quem está se associando agora quanto para quem já é associado e ainda
-              não tem senha.
+              Informe os dados solicitados e defina a senha de acesso. Após a conclusão do cadastro, o acesso será disponibilizado imediatamente, tanto para novos associados quanto para associados já cadastrados que ainda não possuem senha.
             </p>
             <Campo name="nome" required rotulo="Nome completo" />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
@@ -216,7 +209,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 onChange={(e) => e.target.checked ? setContratoAberto('associado') : setAceitouContrato((a) => ({ ...a, associado: false }))}
                 style={{ width: 20, height: 20, marginTop: 2, flexShrink: 0 }}
               />
-              <span>Li e concordo com o <b>contrato de associação</b> e vou seguir o que determina o Estatuto da AMARBN.</span>
+              <span>Li e concordo com o <b>contrato de associação</b> e comprometo-me a observar as disposições do Estatuto da AMARBN.</span>
             </label>
             <Botao disabled={carregando}>{carregando ? 'Criando cadastro…' : 'Criar cadastro'}</Botao>
             <p style={{ fontSize: '0.88rem' }}>
@@ -307,7 +300,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 const fd = new FormData(e.currentTarget);
                 if (!aceitouContrato.colaborador) {
                   setContratoAberto('colaborador');
-                  throw new Error('Leia o contrato de colaborador voluntário e marque a caixinha concordando para finalizar.');
+                  throw new Error('Leia o contrato de colaborador voluntário e selecione a opção de concordância para finalizar.');
                 }
                 await auth.ativarCadastroColaboradorDirecao({
                   nome: identificacaoColaborador?.nome ?? cadastroDirecao.nome,
@@ -323,7 +316,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   programa: cadastroDirecao.programaNome ?? '',
                   cargo: 'Apresentador / Repórter / Comentarista',
                 }).catch(() => undefined);
-                setOk('Senha criada. Você já está logado — complete o restante dos seus dados na área do colaborador.');
+                setOk('Senha definida e sessão iniciada. Complete as informações cadastrais na área do colaborador.');
               }, e)
             }
           >
@@ -333,8 +326,8 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Aviso
               tipo="sucesso"
               texto={cadastroDirecao.jaTemAcesso
-                ? `Você já foi cadastrado pela direção (${cadastroDirecao.nome} — ${cadastroDirecao.identificacao}) e já tem acesso. Entre com sua senha ou use "Esqueci minha senha".`
-                : `Você já foi cadastrado pela direção: ${cadastroDirecao.nome} (${cadastroDirecao.identificacao})${cadastroDirecao.programaNome ? ` — ${cadastroDirecao.programaNome}` : ''}. Não precisa cadastrar de novo: crie só a sua senha e, ao entrar, preencha o restante dos dados.`}
+                ? `Seu cadastro foi previamente registrado pela direção (${cadastroDirecao.nome} — ${cadastroDirecao.identificacao}) e o acesso já se encontra habilitado. Autentique-se com a senha cadastrada ou utilize a opção "Esqueci minha senha".`
+                : `Seu cadastro foi previamente registrado pela direção: ${cadastroDirecao.nome} (${cadastroDirecao.identificacao})${cadastroDirecao.programaNome ? ` — ${cadastroDirecao.programaNome}` : ''}. Não é necessário novo cadastro: defina a senha de acesso e, após a autenticação, complete as informações cadastrais.`}
             />
             {!cadastroDirecao.jaTemAcesso && (
               <>
@@ -354,9 +347,9 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               {carregando ? 'Criando senha…' : cadastroDirecao.jaTemAcesso ? 'Entrar' : 'Criar minha senha e entrar'}
             </Botao>
             <p style={{ fontSize: '0.88rem' }}>
-              Não é você?{' '}
+              As informações não correspondem ao seu cadastro?{' '}
               <a href="#" onClick={(ev) => { ev.preventDefault(); setVerificouColaborador(false); setCadastroDirecao(null); }}>
-                Tentar outro nome/programa
+                Informar outro nome ou programa
               </a>
             </p>
           </form>
@@ -369,7 +362,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                 const fd = new FormData(e.currentTarget);
                 if (!aceitouContrato.colaborador) {
                   setContratoAberto('colaborador');
-                  throw new Error('Leia o contrato de colaborador voluntário e marque a caixinha concordando para finalizar o cadastro.');
+                  throw new Error('Leia o contrato de colaborador voluntário e selecione a opção de concordância para finalizar o cadastro.');
                 }
                 await auth.criarCadastroColaborador({
                   nome: String(fd.get('nome')),
@@ -392,7 +385,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
                   programa: programas.find((p) => p.id === String(fd.get('programa') || ''))?.nome ?? '',
                   cargo: String(fd.get('cargo') || ''),
                 }).catch(() => undefined);
-                setOk('Cadastro criado com sucesso. Você já está logado na área do colaborador.');
+                setOk('Cadastro concluído. A sessão da área do colaborador foi iniciada.');
               }, e)
             }
           >
@@ -400,8 +393,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               <img src="/logo-nordeste.png" alt="Logomarca da Rádio Nordeste FM 104,9" style={{ maxWidth: 220, width: '100%' }} />
             </div>
             <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-              Não encontramos cadastro da direção com esse nome/programa. Complete os dados
-              abaixo e crie sua senha — o acesso é liberado na hora.
+              Não foi localizado cadastro prévio da direção com o nome e o programa informados. Complete os dados solicitados e defina a senha de acesso, que será disponibilizado após a conclusão do cadastro.
             </p>
             <Campo name="nome" required rotulo="Nome completo" defaultValue={identificacaoColaborador?.nome ?? ''} />
             <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" />
@@ -416,7 +408,7 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
               </SelectCampo>
             ) : (
               <p style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-                Nenhum programa cadastrado ainda — você pode informar o seu programa depois, com a diretoria.
+                Não há programas cadastrados no momento. A vinculação ao programa poderá ser solicitada posteriormente à diretoria.
               </p>
             )}
             <SelectCampo name="cargo" rotulo="Categoria / cargo" defaultValue="Apresentador / Repórter / Comentarista">

@@ -89,7 +89,7 @@ export function ConfirmacoesPendentesAdmin({
     setProcessando(c.id);
     try {
       await decidirConfirmacaoPagamento(origem, c.id, 'recusado', nomeDecisor);
-      aoAvisar(`Confirmação de ${c.nome} recusada. O pagador verá que não foi confirmado e poderá confirmar de novo após pagar.`);
+      aoAvisar(`Confirmação de ${c.nome} recusada. O pagador verá que não foi confirmado e poderá confirmar novamente após pagar.`);
       await carregar();
       await aoMudar?.();
     } catch (e) {
@@ -125,7 +125,7 @@ export function ConfirmacoesPendentesAdmin({
       {aguardando.length > 0 && (
         <Aviso
           tipo="info"
-          texto={`🔔 ${aguardando.length} confirmação(ões) de Pix aguardando verificação. Confira se o valor caiu na conta e confirme o recebimento para dar baixa e liberar o recibo.`}
+          texto={`🔔 ${aguardando.length} confirmação(ões) de Pix aguardando verificação. Verifique o recebimento do valor na conta e confirme o recebimento para dar baixa e liberar o recibo.`}
         />
       )}
       {aguardando.length === 0 ? (

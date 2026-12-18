@@ -185,3 +185,13 @@ amarbn-portal/
 ├── .env.example
 └── README.md
 ```
+
+## Linguagem formal nas descrições (17/12/2026)
+
+- Descrições públicas e internas revisadas em linguagem institucional:
+  sem expressões de bastidores, sem referências técnicas de implantação
+  nas telas e sem coloquialismos como “todo mundo”, “lá dentro”,
+  “deslogar”, “valor caiu” ou “no app”.
+- Página inicial, acesso único, diretoria, associado, colaborador,
+  notificações, financeiro, baixas manuais e instalação do aplicativo
+  passam a usar formulações formais e objetivas.

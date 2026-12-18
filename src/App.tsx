@@ -194,8 +194,8 @@ function ControlesRadio() {
           {noAr.proximo
             ? `A seguir, às ${noAr.proximo.hora}: ${noAr.proximo.programa}`
             : tocando
-              ? 'Você está ouvindo ao vivo'
-              : 'Toque no play para ouvir ao vivo'}
+              ? 'Transmissão ao vivo em reprodução'
+              : 'Selecione reproduzir para ouvir a transmissão ao vivo'}
         </small>
       </span>
       <button
@@ -370,8 +370,8 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
 }) {
   const ehDiretoria = sessao.papel === 'admin';
   const lados: { id: LadoDiretoria; rotulo: string; descricao: string; logo: string; cadastro: string }[] = [];
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) lados.push({ id: 'amarbn', rotulo: '🏛️ AMARBN', descricao: 'Associados AMARBN, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg', cadastro: sessao.associadoId ? '💚 Seu cadastro de Associado AMARBN já está dentro.' : '💚 Ainda sem cadastro de Associado: você cria lá dentro, sem deslogar.' });
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) lados.push({ id: 'radio', rotulo: '📻 Rádio Nordeste FM', descricao: 'Programas, Colaboradores Rádio Nordeste e financeiro da rádio', logo: '/logo-nordeste-grande.png', cadastro: sessao.colaboradorId ? '🎙️ Seu cadastro de Colaborador Rádio Nordeste já está dentro.' : '🎙️ Ainda sem cadastro de Colaborador: você cria lá dentro, sem deslogar.' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) lados.push({ id: 'amarbn', rotulo: '🏛️ AMARBN', descricao: 'Associados AMARBN, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg', cadastro: sessao.associadoId ? '💚 Cadastro de Associado AMARBN vinculado a este acesso.' : '💚 Cadastro de Associado ainda não vinculado; o registro pode ser concluído nesta área.' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) lados.push({ id: 'radio', rotulo: '📻 Rádio Nordeste FM', descricao: 'Programas, Colaboradores Rádio Nordeste e financeiro da rádio', logo: '/logo-nordeste-grande.png', cadastro: sessao.colaboradorId ? '🎙️ Cadastro de Colaborador Rádio Nordeste vinculado a este acesso.' : '🎙️ Cadastro de Colaborador ainda não vinculado; o registro pode ser concluído nesta área.' });
 
   const areasPessoais: { id: AreaId; rotulo: string }[] = [];
   if (sessao.associadoId) areasPessoais.push({ id: 'associado', rotulo: '💚 Associado AMARBN' });
@@ -403,7 +403,7 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
       {ehDiretoria ? (
         <nav className="abas-areas" aria-label="Diretoria">
           <button type="button" className="ativa botao-diretoria-unico" onClick={() => { setLado(null); setVisao('diretoria'); aoMudarIdentidadeFinanceiro(null); window.scrollTo({ top: 0 }); }}>
-            🏛️ Diretoria{ladoAtual ? ` — ${ladoAtual === 'amarbn' ? 'AMARBN' : 'Rádio Nordeste FM'} (trocar de lado)` : ''}
+            🏛️ Diretoria{ladoAtual ? ` — ${ladoAtual === 'amarbn' ? 'AMARBN' : 'Rádio Nordeste FM'} (alterar área)` : ''}
           </button>
         </nav>
       ) : areasPessoais.length > 1 && (
@@ -418,8 +418,8 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
       {ehDiretoria && !ladoAtual ? (
         <main className="pagina">
           <section className="escolha-areas">
-            <h2>Olá, {sessao.nome.split(' ')[0]}! Você já está dentro da diretoria.</h2>
-            <p>Um só login, acesso aos dois lados. Escolha para onde quer entrar — seu cadastro pessoal fica dentro de cada lado.</p>
+            <h2>Área da Diretoria — {sessao.nome}</h2>
+            <p>Selecione a área institucional que deseja administrar. O cadastro pessoal correspondente permanece disponível em cada área, sem necessidade de nova autenticação.</p>
             <div className="escolha-grade">
               {lados.map((l) => (
                 <button key={l.id} type="button" className="escolha-cartao" onClick={() => abrirLado(l.id)}>
@@ -434,7 +434,7 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
         </main>
       ) : ehDiretoria && ladoAtual ? (
         <>
-          <nav className="segmento-dentro" aria-label={ladoAtual === 'amarbn' ? 'Dentro da AMARBN' : 'Dentro da Rádio Nordeste FM'}>
+          <nav className="segmento-dentro" aria-label={ladoAtual === 'amarbn' ? 'Área da AMARBN' : 'Área da Rádio Nordeste FM'}>
             <button type="button" className={visao === 'diretoria' ? 'ativa' : ''} onClick={() => setVisao('diretoria')}>
               '🏛️ Diretoria'
             </button>
@@ -455,12 +455,12 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
           {visao !== 'diretoria' && ladoAtual === 'amarbn' && (
             sessao.associadoId ? (
               <main className="pagina">
-                <Aviso tipo="info" texto="💚 Seu cadastro pessoal de Associado AMARBN, dentro do login da diretoria — sem precisar deslogar." />
+                <Aviso tipo="info" texto="Cadastro pessoal de Associado AMARBN acessado por meio do perfil da diretoria." />
                 <MemberArea key={chaveArea} associadoIdDireto={sessao.associadoId} embutido />
               </main>
             ) : (
               <>
-                <main className="pagina"><Aviso tipo="info" texto="Você ainda não tem cadastro de Associado AMARBN. Crie aqui dentro mesmo — você continua logado na diretoria." /></main>
+                <main className="pagina"><Aviso tipo="info" texto="Não há cadastro de Associado AMARBN vinculado a este acesso. O registro pode ser concluído nesta área, mantida a sessão da diretoria." /></main>
                 <AuthPage tela={telaCadastro === 'criar-cadastro-colaborador' ? 'criar-cadastro' : telaCadastro} irPara={setTelaCadastro} />
               </>
             )
@@ -468,12 +468,12 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
           {visao !== 'diretoria' && ladoAtual === 'radio' && (
             sessao.colaboradorId ? (
               <main className="pagina">
-                <Aviso tipo="info" texto="🎙️ Seu cadastro pessoal de Colaborador Rádio Nordeste, dentro do login da diretoria — sem precisar deslogar." />
+                <Aviso tipo="info" texto="Cadastro pessoal de Colaborador Rádio Nordeste acessado por meio do perfil da diretoria." />
                 <RadioArea key={chaveArea} colaboradorIdDireto={sessao.colaboradorId} embutido />
               </main>
             ) : (
               <>
-                <main className="pagina"><Aviso tipo="info" texto="Você ainda não tem cadastro de Colaborador Rádio Nordeste. Crie aqui dentro mesmo — você continua logado na diretoria." /></main>
+                <main className="pagina"><Aviso tipo="info" texto="Não há cadastro de Colaborador Rádio Nordeste vinculado a este acesso. O registro pode ser concluído nesta área, mantida a sessão da diretoria." /></main>
                 <AuthPage tela={telaCadastro === 'criar-cadastro' ? 'criar-cadastro-colaborador' : telaCadastro} irPara={setTelaCadastro} />
               </>
             )
@@ -488,7 +488,7 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
           <RadioArea key={chaveArea} colaboradorIdDireto={sessao.colaboradorId ?? undefined} embutido />
         </main>
       ) : (
-        <main className="pagina"><Aviso tipo="info" texto="Seu cadastro ainda está sendo vinculado. Saia e entre novamente para ver sua área." /></main>
+        <main className="pagina"><Aviso tipo="info" texto="A vinculação do cadastro está em processamento. Encerre a sessão e autentique-se novamente para acessar a área correspondente." /></main>
       )}
       <Rodape />
     </div>
@@ -566,8 +566,7 @@ function Rodape() {
       <strong>Desenvolvido por Alex Paiva ® 2026</strong>
       {!isSupabaseConfigured && (
         <p style={{ color: '#b25e00' }}>
-          Supabase não configurado neste ambiente. Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY
-          conforme o README para liberar cadastros e pagamentos.
+          Serviço temporariamente indisponível. Por favor, tente novamente mais tarde ou procure a diretoria.
         </p>
       )}
     </footer>

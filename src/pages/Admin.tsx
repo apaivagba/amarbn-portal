@@ -143,7 +143,7 @@ export default function Admin({ aoMudarIdentidadeFinanceiro }: { aoMudarIdentida
             ⬇️ Baixa manual do Associado AMARBN
           </button>
           <span style={{ fontSize: '0.88rem', color: 'var(--muted)' }}>
-            Pagou fora do app ou não soube informar? Dê a baixa e libere o recibo.
+            Contribuições pagas fora do portal ou não comunicadas podem ser baixadas manualmente, com emissão do respectivo recibo.
           </span>
         </div>
       )}
@@ -371,7 +371,7 @@ function Associados({ veFinanceiro, somenteLeitura, aoAvisar, aoErro }: { veFina
                 <tr key={a.id}>
                   <td>{a.matricula}</td>
                   <td>{a.nome} <span className="etiqueta etiqueta-ativo">Associado AMARBN</span>{!idsComAcesso.has(a.id) && (
-                    <div><span className="etiqueta etiqueta-pendente">⏳ sem acesso ao app — pré-cadastro</span></div>
+                    <div><span className="etiqueta etiqueta-pendente">⏳ sem acesso ao portal — pré-cadastro</span></div>
                   )}</td>
                   <td>{a.cpf || '—'}</td>
                   <td><span className={`etiqueta etiqueta-${a.situacao}`}>{a.situacao}</span></td>
@@ -792,7 +792,7 @@ function EditarPagamentoModal({ pagamento, aoFechar, aoSalvar, aoErro }: {
         Baixa de <strong>{pagamento.associado?.nome ?? 'associado'}</strong>
         {pagamento.mensalidade ? ` (${competenciaLabel(pagamento.mensalidade.competencia)})` : ''}.
         Corrigir aqui atualiza o pagamento <b>e o recibo</b> do associado, que é notificado.
-        Para trocar o mês/parcela, exclua a baixa e faça a baixa manual de novo.
+        Para alterar o mês ou a parcela, exclua a baixa registrada e realize novo lançamento manual.
       </p>
       <div className="form-linha">
         <Campo rotulo="Valor pago (R$)" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
@@ -884,7 +884,7 @@ function PreCadastroAssociado({ aoCriar, aoAvisar, aoErro }: {
         valor: Number(valorMensal),
         diaVencimento: Number(diaVencimento) || 10,
       });
-      aoAvisar(`Pré-cadastro de ${criado.nome} criado (matrícula ${criado.matricula}), com ${qtd} parcela(s) mensal(is) lançada(s) a partir de ${competenciaLabel(competenciaInicial)}. Dê baixa mês a mês na baixa manual acima; quando ele criar o acesso no app, parcelas abertas, baixas e recibos já estarão na área dele, sem duplicar.`);
+      aoAvisar(`Pré-cadastro de ${criado.nome} criado (matrícula ${criado.matricula}), com ${qtd} parcela(s) mensal(is) lançada(s) a partir de ${competenciaLabel(competenciaInicial)}. As baixas mensais devem ser registradas na área correspondente; quando o associado concluir o cadastro, parcelas abertas, baixas e recibos estarão disponíveis em sua área, sem duplicidade.`);
       setNome(''); setCpf(''); setNascimento(''); setTelefone(''); setEmail('');
       await aoCriar(criado);
     } catch (e) {
@@ -893,13 +893,9 @@ function PreCadastroAssociado({ aoCriar, aoAvisar, aoErro }: {
   }
 
   return (
-    <Cartao titulo="👤 Associado sem cadastro no app — pré-cadastro + parcelas mensais">
+    <Cartao titulo="👤 Associado sem acesso ao portal — pré-cadastro e parcelas mensais">
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-        A pessoa ainda não tem acesso ao aplicativo? Faça o <b>pré-cadastro</b> aqui: as parcelas
-        mensais são lançadas e você dá baixa mês a mês na baixa manual. Quando ela tocar em
-        “Criar cadastro” no app, o acesso é vinculado a <b>este</b> cadastro — parcelas abertas,
-        baixas e recibos já aparecem na área dela, <b>sem duplicar</b> pessoa nem parcela.
-        Informe CPF ou nascimento/telefone/e-mail para o vínculo ser reconhecido.
+        Para associados que ainda não possuem acesso ao portal, realize o <b>pré-cadastro</b>. As parcelas mensais serão lançadas e poderão ser baixadas mensalmente. Quando o associado concluir o cadastro, o acesso será vinculado a este registro, preservando parcelas, baixas e recibos, sem duplicidade. Informe CPF, data de nascimento, telefone ou e-mail para permitir a identificação do vínculo.
       </p>
       <div className="form-linha">
         <Campo rotulo="Nome completo *" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -963,17 +959,14 @@ function ContribuicaoAvulsaAdmin({ associados, idsComAcesso, usuarioId, aoAvisar
   return (
     <Cartao titulo="➕ Contribuição avulsa individual (parcela extra de um associado)">
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-        Parcela extra fora da mensalidade do mês, para <b>um associado só</b> (ex.: cesta,
-        campanha, taxa). <b>Adicionar pendente</b>: aparece na área dele para pagar via Pix e
-        informar — o recibo só sai após a diretoria confirmar. <b>Já pagou</b>: cria e dá baixa
-        na hora, liberando o recibo. Vale também para pré-cadastro sem acesso ao app.
+        Parcela adicional à mensalidade, destinada a um associado específico, como campanha ou taxa extraordinária. Ao <b>adicionar como pendente</b>, a parcela será apresentada na área do associado para pagamento via Pix e comunicação à diretoria; o recibo será emitido após a confirmação. Ao selecionar <b>pagamento já realizado</b>, a parcela será registrada e baixada, com emissão do recibo. O procedimento também se aplica a pré-cadastros sem acesso ao portal.
       </p>
       <div className="form-linha">
         <SelectCampo rotulo="Associado" value={associadoId} onChange={(e) => setAssociadoId(e.target.value)}>
           <option value="">Selecione…</option>
           {associados.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao app)'}
+              {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao portal)'}
             </option>
           ))}
         </SelectCampo>
@@ -981,8 +974,8 @@ function ContribuicaoAvulsaAdmin({ associados, idsComAcesso, usuarioId, aoAvisar
         <Campo rotulo="Valor (R$)" type="number" min="0" step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} />
         <Campo rotulo="Vencimento" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} />
         <SelectCampo rotulo="O que fazer" value={modo} onChange={(e) => setModo(e.target.value as typeof modo)}>
-          <option value="pendente">Adicionar parcela pendente (ele paga/informa)</option>
-          <option value="baixar">Já pagou — baixar agora e liberar recibo</option>
+          <option value="pendente">Adicionar parcela pendente para pagamento e comunicação</option>
+          <option value="baixar">Pagamento realizado — registrar baixa e emitir recibo</option>
         </SelectCampo>
         {modo === 'baixar' && (
           <>
@@ -1171,12 +1164,9 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
     <div className="grade">
       {!somenteLeitura && (
       <div id="baixa-manual-associado" style={{ scrollMarginTop: 12 }}>
-      <Cartao titulo="⬇️ Baixa manual de contribuição (pagou fora do app)">
+      <Cartao titulo="⬇️ Baixa manual de contribuição paga fora do portal">
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-          Para qualquer associado que pagou e não informou no app: escolha o associado,
-          o mês, o valor, a data e a forma. A baixa gera o recibo, que aparece na área
-          do associado em “Meus recibos”. Se o mês ainda não tiver mensalidade lançada,
-          ela é criada na hora.
+          Para contribuições pagas fora do portal ou não comunicadas pelo associado, selecione o associado e informe mês, valor, data e forma de pagamento. A baixa gera o recibo correspondente, disponível na área do associado. Caso a mensalidade ainda não tenha sido lançada, ela será criada no ato do registro.
         </p>
         <div className="form-linha">
           <Campo rotulo="Buscar associado" placeholder="Nome ou matrícula…" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -1184,7 +1174,7 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
             <option value="">Selecione…</option>
             {filtrados.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao app)'}
+                {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao portal)'}
               </option>
             ))}
           </SelectCampo>
@@ -1223,22 +1213,22 @@ function PagamentosAdmin({ somenteLeitura, usuarioId, nomeDecisor, aoAvisar, aoE
         {associadoSemAcesso && (
           <Aviso
             tipo="info"
-            texto={`⏳ ${associado?.nome} ainda não tem acesso ao aplicativo (pré-cadastro da diretoria). A baixa e o recibo ficam guardados neste cadastro e aparecem na área dele quando ele criar o acesso — sem duplicar.`}
+            texto={`⏳ ${associado?.nome} ainda não possui acesso ao portal, pois consta apenas o pré-cadastro realizado pela diretoria. A baixa e o recibo serão preservados neste registro e disponibilizados ao associado após a conclusão do cadastro, sem duplicidade.`}
           />
         )}
         {parcelaSelecionada && (
           <Aviso
             tipo="info"
-            texto={`Baixa da parcela específica: ${competenciaLabel(parcelaSelecionada.competencia)} (${brl(parcelaSelecionada.valor)}). O mês acima é ignorado.`}
+            texto={`Baixa da parcela específica: ${competenciaLabel(parcelaSelecionada.competencia)} (${brl(parcelaSelecionada.valor)}). Será considerada exclusivamente a parcela selecionada.`}
           />
         )}
         {associado && (
           <Aviso
             tipo={doMes?.situacao === 'pago' ? 'erro' : 'info'}
             texto={doMes?.situacao === 'pago'
-              ? (() => { const pg = pagamentosAssociado.find((x) => x.mensalidade_id === doMes.id); return `⚠️ ${competenciaLabel(competencia)} já está PAGO para ${associado.nome}${pg ? ` — ${brl(pg.valor)} via ${pg.forma} em ${formatarData(pg.data_pagamento)}` : ` (${brl(doMes.valor)})`}. Baixa bloqueada para não duplicar; para corrigir, edite/exclua o pagamento anterior na lista abaixo.`; })()
+              ? (() => { const pg = pagamentosAssociado.find((x) => x.mensalidade_id === doMes.id); return `⚠️ ${competenciaLabel(competencia)} já está PAGO para ${associado.nome}${pg ? ` — ${brl(pg.valor)} via ${pg.forma} em ${formatarData(pg.data_pagamento)}` : ` (${brl(doMes.valor)})`}. Baixa não permitida, a fim de evitar duplicidade. Para corrigir o registro, edite ou exclua o pagamento anterior na relação correspondente.`; })()
               : doMes
-                ? `${competenciaLabel(competencia)} está ${doMes.situacao} (${brl(doMes.valor)}, vence ${formatarData(doMes.vencimento)}). A baixa manual quita este mês e libera o recibo.`
+                ? `${competenciaLabel(competencia)} está ${doMes.situacao} (${brl(doMes.valor)}, vence ${formatarData(doMes.vencimento)}). A baixa manual registrará a quitação da competência e permitirá a emissão do recibo.`
                 : `${competenciaLabel(competencia)} ainda não tem mensalidade lançada para ${associado.nome}; ela será criada e baixada com o valor informado.`}
           />
         )}
@@ -1866,10 +1856,7 @@ function FinanceiroAmarbn({ somenteLeitura, podeFinanceiro, usuarioId, nomeRegis
         <div className="cartao indicador"><div className="valor">{brl(totais.saldo)}</div><div className="rotulo">Saldo no mês</div></div>
       </div>
       <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
-        Entradas = contribuições dos associados já baixadas (automático, pela data do pagamento)
-        + outras entradas do caixa. Não lance contribuição de associado de novo como entrada:
-        se o lançamento manual for de associado com parcela pendente, o sistema identifica
-        antes de confirmar e oferece a baixa com notificação.
+        As entradas correspondem às contribuições de associados já baixadas, consideradas pela data do pagamento, acrescidas de outras receitas do caixa. Contribuições de associados não devem ser lançadas novamente como entrada. Quando um lançamento manual estiver associado a parcela pendente, o portal apresentará a opção de baixa antes da confirmação.
       </p>
 
       <FiltrosFinanceiro
@@ -2271,9 +2258,8 @@ function PrestacaoSemestralAmarbn({ podeFinanceiro, aoIrFinanceiro, aoAvisar, ao
           <b>Simples</b>: valores globais, mês a mês (entradas, saídas e saldo) e o total do
           período. <b>Analítica</b>: lançamento por lançamento do período, com saldo inicial e
           final. Nas duas, a lista de associados adimplentes e inadimplentes (com a quantidade
-          de parcelas abertas) vai na prévia e em folha anexa ao PDF. As contribuições baixadas
-          entram automaticamente; outras entradas e as saídas são lançadas na aba{' '}
-          <b>💰 Financeiro</b> (não lance contribuição de associado de novo, para não duplicar).
+          de parcelas abertas) vai na prévia e em folha anexa ao PDF. As contribuições baixadas são incorporadas ao relatório; as demais entradas e as saídas são registradas na aba{' '}
+          <b>💰 Financeiro</b> (contribuições de associados não devem ser lançadas novamente, a fim de evitar duplicidade).
         </p>
         <div className="form-linha">
           <SelectCampo rotulo="Tipo de prestação" value={tipoRelatorio} onChange={(e) => setTipoRelatorio(e.target.value as typeof tipoRelatorio)}>
@@ -3040,17 +3026,13 @@ function NoticiasAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
     <div className="grade">
       <Cartao titulo="Lista para assembleia ou reunião">
         <p style={{ marginTop: 0, fontSize: '0.9rem', color: 'var(--muted)' }}>
-          Ao publicar uma notícia avisando assembleia ou reunião dos associados, a lista
-          de adimplentes e inadimplentes é gerada automaticamente. Você também pode gerar
-          agora, em PDF de uma folha A4:
+          Na publicação de comunicado sobre assembleia ou reunião de associados, a relação de adimplentes e inadimplentes é gerada pelo portal. A relação também pode ser emitida em PDF, em uma página A4:
         </p>
         <ListaAdimplencia aoErro={aoErro} abrirSinal={abrirListaSinal} />
       </Cartao>
       <Cartao titulo={editando ? 'Editar notícia' : 'Publicar notícia'}>
         <p style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
-          As notícias publicadas aparecem no carrossel da página inicial, ao lado
-          da logomarca da AMARBN. O carrossel mostra as 10 últimas e vai alternando
-          sozinho. Desmarque "Publicada" para tirar uma notícia do ar sem apagar.
+          As notícias publicadas são apresentadas no espaço de destaques da página inicial, que exibe as dez publicações mais recentes em alternância automática. Para suspender a exibição sem excluir o registro, desmarque a opção “Publicada”.
         </p>
         <form
           key={editando ? `editar-${editando.id}` : 'novo'}
@@ -3525,10 +3507,9 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
         )}
       </Cartao>
 
-      <Cartao titulo="Backup e ambiente de testes">
+      <Cartao titulo="Cópia de segurança dos dados">
         <p style={{ fontSize: '0.9rem' }}>
-          Exporte todos os dados do portal em JSON para backup. Os dados fictícios de demonstração
-          são carregados apenas pelo script <code>supabase/seed.sql</code> e nunca entram sozinhos.
+          Exporte os dados do portal em arquivo JSON para fins de cópia de segurança e conferência administrativa.
         </p>
         <Botao
           onClick={async () => {
@@ -3539,13 +3520,13 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
                 JSON.stringify(dados, null, 2),
                 'application/json',
               );
-              aoAvisar('Backup exportado.');
+              aoAvisar('Cópia de segurança exportada.');
             } catch (e) {
               aoErro(e instanceof Error ? e.message : 'Não foi possível exportar.');
             }
           }}
         >
-          Exportar backup (JSON)
+          Exportar cópia de segurança (JSON)
         </Botao>
       </Cartao>
     </div>
@@ -3587,7 +3568,7 @@ function LogsAdmin() {
 /** Minha área do diretor (Alex, 16/12/2026): quem é da diretoria da
  * associação entra na própria área de associado sem novo login —
  * contribuições, contribuição via Pix, notificações e situação
- * (devendo ou em dia), sempre com o termo "contribuição".
+ * (situação cadastral e financeira), sempre com o termo "contribuição".
  * O cadastro é localizado pelo associadoId da sessão (ligado no
  * login pelo e-mail) ou, nas sessões antigas, pelo e-mail/nome. */
 function MinhaAreaDiretor({ sessao }: { sessao: ReturnType<typeof useAuth>['sessao'] }) {
@@ -3617,12 +3598,11 @@ function MinhaAreaDiretor({ sessao }: { sessao: ReturnType<typeof useAuth>['sess
   if (erro) return <Aviso tipo="erro" texto={erro} />;
   if (!associadoId) {
     return (
-      <Cartao titulo="💚 Minha área de associado">
+      <Cartao titulo="💚 Área pessoal de associado">
         {candidatos.length > 1 ? (
           <>
             <p style={{ marginTop: 0 }}>
-              Encontramos mais de um cadastro com seu nome/e-mail. Toque no seu para abrir
-              suas contribuições, notificações e situação (devendo ou em dia), sem novo login:
+              Foram localizados mais de um cadastro com o nome ou e-mail informado. Selecione o registro correspondente para acessar contribuições, notificações e situação cadastral, sem nova autenticação:
             </p>
             <div className="acoes">
               {candidatos.map((a) => (
@@ -3635,9 +3615,7 @@ function MinhaAreaDiretor({ sessao }: { sessao: ReturnType<typeof useAuth>['sess
         ) : (
           <p style={{ marginTop: 0 }}>
             Seu cadastro de associado não foi localizado pelo e-mail/nome do acesso da diretoria.
-            Confira em <b>Associados</b> se seu cadastro existe com o mesmo e-mail do login —
-            assim que bater, sua área de associado abre aqui, sem novo login, com contribuições,
-            contribuição via Pix, notificações e situação (devendo ou em dia).
+            Verifique, na área de <b>Associados</b>, se o cadastro possui o mesmo e-mail utilizado no acesso. Após a correspondência, a área do associado ficará disponível sem nova autenticação, incluindo contribuições, pagamento via Pix, notificações e situação cadastral.
           </p>
         )}
       </Cartao>
@@ -3645,7 +3623,7 @@ function MinhaAreaDiretor({ sessao }: { sessao: ReturnType<typeof useAuth>['sess
   }
   return (
     <>
-      <Aviso tipo="info" texto="💚 Sua área de associado, sem novo login: contribuições, contribuição via Pix, notificações e situação (devendo ou em dia)." />
+      <Aviso tipo="info" texto="Área pessoal de associado: contribuições, pagamento via Pix, notificações e situação cadastral." />
       <MemberArea associadoIdDireto={associadoId} embutido />
     </>
   );

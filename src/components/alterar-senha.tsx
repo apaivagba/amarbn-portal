@@ -132,7 +132,7 @@ export function BotaoMinhaSenha() {
       const { data, error } = await sb.from('usuarios').select('senha_hash').eq('id', sessao!.usuarioId).maybeSingle();
       if (error) throw error;
       if (!data || data.senha_hash !== (await hashSenha(atual))) {
-        setErroModal('Senha atual incorreta. Confira e tente de novo.');
+        setErroModal('Senha atual incorreta. Verifique a informação e tente novamente.');
         return;
       }
       const { error: erroUpdate } = await sb.from('usuarios')

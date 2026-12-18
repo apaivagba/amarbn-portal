@@ -82,14 +82,12 @@ export function CentralNotificacoes({
         ) : undefined}
       >
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-          Tudo que ocorre no app {origem === 'amarbn' ? 'da AMARBN' : 'da Rádio'} num só lugar:
-          novo cadastro, contribuição comunicada, baixa, solicitação de documento,
-          alteração de cadastro e demais eventos.
+          Registro centralizado das ocorrências do portal {origem === 'amarbn' ? 'da AMARBN' : 'da Rádio Nordeste FM'}, incluindo novos cadastros, contribuições comunicadas, baixas, solicitações de documentos, alterações cadastrais e demais eventos.
         </p>
         <div className="form-linha">
           <SelectCampo rotulo="Mostrar" value={filtro} onChange={(e) => setFiltro(e.target.value as typeof filtro)}>
             <option value="todas">Todas</option>
-            <option value="nao_lidas">Só não lidas ({naoLidas})</option>
+            <option value="nao_lidas">Somente não lidas ({naoLidas})</option>
             {(Object.keys(ROTULOS_NOTIFICACAO) as TipoNotificacao[]).map((t) => (
               <option key={t} value={t}>{ROTULOS_NOTIFICACAO[t]}</option>
             ))}
@@ -97,7 +95,7 @@ export function CentralNotificacoes({
           <Campo rotulo="Buscar" placeholder="Nome, matrícula, assunto…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
         {carregando ? <p>Carregando…</p> : visiveis.length === 0 ? (
-          <p>Nenhuma notificação aqui ainda. Quando algo ocorrer no app, aparece neste lugar.</p>
+          <p>Não há notificações registradas. Novas ocorrências serão apresentadas nesta central.</p>
         ) : (
           <div className="grade" style={{ gap: 10 }}>
             {visiveis.map((n) => (
@@ -170,7 +168,7 @@ export function CentralNotificacoes({
 
       {excluindo && (
         <Modal titulo="Excluir notificação?" aoFechar={() => setExcluindo(null)}>
-          <p>A notificação <strong>{excluindo.titulo}</strong> será excluída da central. O fato registrado (cadastro, contribuição etc.) não é apagado.</p>
+          <p>A notificação <strong>{excluindo.titulo}</strong> será excluída da central. O registro correspondente, como cadastro ou contribuição, será mantido.</p>
           <div className="botoes">
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
             <button className="btn btn-perigo" disabled={salvando} onClick={async () => {
@@ -248,8 +246,8 @@ export function AbaNotificacoesPessoa({
       >
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
 {ocultarContribuicao
-            ? 'Notícias e avisos da diretoria. Como agregado do programa, você não recebe notificação de contribuição: a responsabilidade é só do responsável pelo programa.'
-            : 'Notícias da diretoria e toda a movimentação da sua contribuição: contribuição comunicada, pendente de baixa, baixa realizada, recibo, vencimento e vencido. Fique de olho aqui para saber se está em dia.'}
+            ? 'Comunicados e avisos da diretoria. Na condição de agregado do programa, não são emitidas notificações de contribuição, cuja responsabilidade é do responsável pelo programa.'
+            : 'Comunicados da diretoria e registros relativos às contribuições, incluindo comunicação de pagamento, pendência de baixa, baixa realizada, recibo, vencimento e atraso. Consulte esta área para acompanhar a situação cadastral.'}
         </p>
         {erroLocal && <Aviso tipo="erro" texto={erroLocal} />}
         {carregando ? <p>Carregando…</p> : (
@@ -288,7 +286,7 @@ export function AbaNotificacoesPessoa({
               </article>
             ))}
             {derivados.length === 0 && lista.length === 0 && (
-              <p>Nenhuma notificação ainda. Quando houver notícia da diretoria ou movimentação no seu cadastro, aparece aqui.</p>
+              <p>Não há notificações registradas. Comunicados da diretoria e movimentações cadastrais serão apresentados nesta área.</p>
             )}
           </div>
         )}
@@ -324,7 +322,7 @@ export function FilaWhatsApp({
       await gerarAvisosVencimento(origem);
       setLista(await listFilaWhatsApp(origem));
     } catch (e) {
-      aoErro(e instanceof Error ? e.message : 'Erro ao carregar a fila de WhatsApp.');
+      aoErro(e instanceof Error ? e.message : 'Não foi possível carregar os avisos de WhatsApp.');
     } finally { setCarregando(false); }
   }
   useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [origem]);
@@ -335,15 +333,15 @@ export function FilaWhatsApp({
     <Cartao titulo={`📲 Avisos no WhatsApp — fila de envio${pendentes.length > 0 ? ` (${pendentes.length} pendente(s))` : ''}`}>
       <Aviso
         tipo="info"
-        texto="Sem API oficial do WhatsApp conectada, o app não envia sozinho: cada aviso fica nesta fila com a mensagem pronta para o número cadastrado. Toque em “Enviar no WhatsApp”, confirme no aplicativo e depois marque como enviado."
+        texto="Os avisos aguardam envio manual pela diretoria. Selecione “Enviar no WhatsApp”, confirme o envio no aplicativo de mensagens e, posteriormente, registre o aviso como enviado."
       />
       <div className="acoes">
         <Botao variante="secundario" onClick={() => setMostrarEnviados(!mostrarEnviados)}>
-          {mostrarEnviados ? 'Mostrar só pendentes' : 'Mostrar também enviados'}
+          {mostrarEnviados ? 'Mostrar somente pendentes' : 'Mostrar também enviados'}
         </Botao>
       </div>
       {carregando ? <p>Carregando…</p> : visiveis.length === 0 ? (
-        <p>Nenhum aviso aguardando envio. Contribuição comunicada, baixa/recibo e vencimento/vencido de quem tem telefone cadastrado entram aqui automaticamente.</p>
+        <p>Não há avisos aguardando envio. Comunicações de contribuição, baixas, recibos e vencimentos de usuários com telefone cadastrado serão registrados nesta área.</p>
       ) : (
         <div className="grade" style={{ gap: 10, marginTop: 10 }}>
           {visiveis.map((i) => (
@@ -419,8 +417,8 @@ export function FilaWhatsApp({
       )}
 
       {excluindo && (
-        <Modal titulo="Excluir aviso da fila?" aoFechar={() => setExcluindo(null)}>
-          <p>O aviso para <strong>{excluindo.nome}</strong> sai da fila sem ser enviado. O fato financeiro (contribuição/baixa) não é apagado.</p>
+        <Modal titulo="Excluir aviso pendente?" aoFechar={() => setExcluindo(null)}>
+          <p>O aviso destinado a <strong>{excluindo.nome}</strong> será removido sem envio. O registro financeiro correspondente será mantido.</p>
           <div className="botoes">
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>
             <button className="btn btn-perigo" disabled={salvando} onClick={async () => {
@@ -429,7 +427,7 @@ export function FilaWhatsApp({
                 await excluirItemFilaWhatsApp(origem, excluindo.id);
                 setExcluindo(null);
                 await carregar();
-                aoAvisar('Aviso excluído da fila.');
+                aoAvisar('Aviso pendente excluído.');
               } catch (e) {
                 aoErro(e instanceof Error ? e.message : 'Erro ao excluir aviso.');
               } finally { setSalvando(false); }

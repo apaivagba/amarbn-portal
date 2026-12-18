@@ -17,7 +17,7 @@ export const TEXTO_CONTRATO_AMARBN: string[] = [
   'Comprometo-me a agir com ética, respeito e boa-fé com os demais associados, com a diretoria e com a comunidade.',
   'Comprometo-me a manter sigilo das informações internas da associação a que tiver acesso, não as divulgando sem autorização da diretoria.',
   'Comprometo-me a participar das reuniões e assembleias para as quais for convocado, contribuindo com as decisões da associação.',
-  'Comprometo-me a manter minhas mensalidades/contribuições em dia, ciente de que o atraso pode suspender meus direitos de associado até a regularização.',
+  'Comprometo-me a manter minhas mensalidades e contribuições regulares, ciente de que o atraso pode suspender meus direitos de associado até a regularização.',
   'Comprometo-me a cuidar do patrimônio da associação e a colaborar com suas atividades em benefício da comunidade do Bairro do Nordeste I e de Guarabira/PB.',
 ];
 
@@ -109,7 +109,7 @@ export function PopupContratoCadastro({
         />
         <span>
           <b>Li e concordo.</b> {tipo === 'associado'
-            ? 'Estou me filiando à AMARBN e vou seguir o que determina o Estatuto da associação.'
+            ? 'Estou me filiando à AMARBN e comprometo-me a observar as disposições do Estatuto da associação.'
             : 'Vou seguir o que determina o contrato de colaborador voluntário da Rádio Nordeste FM 104,9.'}
         </span>
       </label>

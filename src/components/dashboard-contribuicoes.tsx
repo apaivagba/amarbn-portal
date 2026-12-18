@@ -476,13 +476,13 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
           <div>
             <h4 style={{ margin: '4px 0 6px' }}>✅ Bateram a meta ({bateram.length})</h4>
             {bateram.length === 0
-              ? <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Ninguém bateu a meta ainda.</p>
+              ? <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Nenhum associado atingiu a meta até o momento.</p>
               : [...bateram].sort((a, b) => b.percentual - a.percentual).map(linhaResumo)}
           </div>
           <div>
             <h4 style={{ margin: '4px 0 6px' }}>⏳ Ainda não bateram ({naoBateram.length})</h4>
             {naoBateram.length === 0
-              ? <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Todo mundo bateu a meta 🎉</p>
+              ? <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Todos os associados atingiram a meta.</p>
               : [...naoBateram].sort((a, b) => b.percentual - a.percentual).map(linhaResumo)}
           </div>
         </div>
@@ -501,7 +501,7 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.92rem' }}>
           Meta atual: <b>{brl(meta.valorMensal)} × {meta.meses} meses = {brl(metaValor)} por associado</b> em {ano}.
           Abaixo, quem já <b>bateu a meta</b> e quem <b>ainda não bateu</b>, com o progresso de cada um.
-          Conta toda contribuição baixada do ano (app, baixa manual e retroativo).
+          São consideradas todas as contribuições baixadas no ano, incluindo registros pelo portal, baixas manuais e lançamentos retroativos.
         </p>
         <div className="form-linha">
           <Campo
@@ -662,7 +662,7 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
       {statusMeta !== 'nao-bateram' && statusMeta !== 'perto' && statusMeta !== 'zero' && (
         <Cartao titulo={`✅ Bateram a meta de ${brl(metaValor)} em ${ano} (${listaBateram.length})`}>
           {listaBateram.length === 0
-            ? <p style={{ color: 'var(--muted)', margin: 0 }}>Nenhum associado bateu a meta neste filtro ainda.</p>
+            ? <p style={{ color: 'var(--muted)', margin: 0 }}>Nenhum associado do filtro selecionado atingiu a meta até o momento.</p>
             : listaBateram.map((l) => <LinhaAssociado key={l.associado.id} linha={l} meta={metaValor} />)}
         </Cartao>
       )}
@@ -670,7 +670,7 @@ export function DashboardContribuicoesAdmin({ somenteLeitura, usuarioId, aoAvisa
       {statusMeta !== 'bateram' && (
         <Cartao titulo={`⏳ Ainda não bateram a meta de ${brl(metaValor)} em ${ano} (${listaNaoBateram.length})`}>
           {listaNaoBateram.length === 0
-            ? <p style={{ color: 'var(--muted)', margin: 0 }}>Todo mundo bateu a meta neste filtro 🎉</p>
+            ? <p style={{ color: 'var(--muted)', margin: 0 }}>Todos os associados do filtro selecionado atingiram a meta.</p>
             : listaNaoBateram.map((l) => <LinhaAssociado key={l.associado.id} linha={l} meta={metaValor} />)}
         </Cartao>
       )}

@@ -374,7 +374,7 @@ export function VotacoesArea({
 
       {!carregando && emVotacao.length === 0 && resultados.length === 0 && minhas.length === 0 && (
         <Cartao titulo="Nenhuma enquete por aqui ainda">
-          <p style={{ margin: 0 }}>Crie a primeira enquete no botão acima — a diretoria avalia e libera a votação.</p>
+          <p style={{ margin: 0 }}>Crie a primeira enquete por meio da opção correspondente. A votação será disponibilizada após avaliação da diretoria.</p>
         </Cartao>
       )}
 
@@ -528,7 +528,7 @@ function CartaoEnqueteAdmin({
               disabled={agindo}
               onClick={() => agir(
                 () => decidirEnquete(enquete.origem, enquete.id, true, nomeDiretor),
-                'Enquete liberada: já está em votação.',
+                'Enquete aprovada e votação disponibilizada.',
               )}
             >
               ✅ Liberar para votação
@@ -693,7 +693,7 @@ export function EnquetesAdmin({
       {carregando && <p>Carregando enquetes…</p>}
       {!carregando && lista.length === 0 && (
         <Cartao titulo="Nenhuma enquete ainda">
-          <p style={{ margin: 0 }}>Quando um {origem === 'amarbn' ? 'associado' : 'colaborador'} criar uma enquete, ela aparece aqui para avaliação.</p>
+          <p style={{ margin: 0 }}>Quando um {origem === 'amarbn' ? 'associado' : 'colaborador'} criar uma enquete, ela será apresentada nesta área para avaliação.</p>
         </Cartao>
       )}
       {grupos.map((grupo) => {

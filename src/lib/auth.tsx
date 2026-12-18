@@ -344,7 +344,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario = await buscarUsuario(digitos.padStart(4, '0'), 'associado');
       }
     }
-    if (!usuario) throw new Error('E-mail, CPF ou matrícula não encontrado. Confira o que digitou ou, se ainda não tem cadastro, toque em "Criar cadastro".');
+    if (!usuario) throw new Error('E-mail, CPF ou matrícula não encontrado. Confira o que digitou ou, se ainda não tem cadastro, selecione “Criar cadastro”.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -375,7 +375,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (associado && !colaborador) colaborador = colaboradores.find((c) => mesmaPessoa(associado!, c)) ?? null;
     if (colaborador && !associado) associado = associados.find((a) => mesmaPessoa(colaborador!, a)) ?? null;
     if (!associado && !colaborador) {
-      throw new Error('Cadastro não encontrado. Confira o e-mail, CPF, matrícula ou código — ou toque em "Criar cadastro".');
+      throw new Error('Cadastro não encontrado. Confira o e-mail, CPF, matrícula ou código — ou selecione “Criar cadastro”.');
     }
     const hash = await hashSenha(senha);
     const [uAssoc, uColab] = await Promise.all([
@@ -613,7 +613,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await registrarNotificacao('amarbn', {
           tipo: 'novo_cadastro', aba: 'associados',
           titulo: `Pré-cadastro ativado — ${existente.nome}`,
-          detalhe: `Matrícula ${existente.matricula} • criou o acesso no app e o histórico foi vinculado sem duplicar: ${abertas} parcela(s) em aberto e ${(recibos as unknown[] | null)?.length ?? 0} recibo(s) já na área dele.`,
+          detalhe: `Matrícula ${existente.matricula} • concluiu o cadastro no portal, com vinculação do histórico sem duplicidade: ${abertas} parcela(s) em aberto e ${(recibos as unknown[] | null)?.length ?? 0} recibo(s) disponíveis em sua área.`,
           pessoa_id: existente.id, identificacao: existente.matricula,
           chave_unica: `pre-cadastro-ativado-${existente.id}`,
         });
@@ -763,7 +763,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario = await buscarUsuario(`R${digitos.padStart(3, '0')}`, 'colaborador_radio');
       }
     }
-    if (!usuario) throw new Error('E-mail, CPF ou código não encontrado. Confira o que digitou ou, se ainda não tem cadastro, toque em "Criar cadastro".');
+    if (!usuario) throw new Error('E-mail, CPF ou código não encontrado. Confira o que digitou ou, se ainda não tem cadastro, selecione “Criar cadastro”.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb

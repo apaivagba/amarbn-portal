@@ -131,7 +131,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
         </p>
         <p>
           Contribua regularmente e mantenha suas credenciais ativas:
-          carteirinha digital válida, cadastro em dia e acesso aos documentos e
+          carteirinha digital válida, cadastro regular e acesso aos documentos e
           benefícios da associação. Assim, a AMARBN e a rádio continuam de portas
           abertas para todos. Obrigado por fazer parte! 💚
         </p>
@@ -152,13 +152,13 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
       {confirmacoes.some((c) => c.status === 'aguardando') && (
         <Aviso
           tipo="info"
-          texto="⏳ Você comunicou contribuição(ões) via Pix aguardando confirmação da diretoria. O recibo é liberado após a diretoria verificar que o valor caiu."
+          texto="⏳ Você comunicou contribuição(ões) via Pix aguardando confirmação da diretoria. O recibo é liberado após a diretoria verificar o recebimento do valor."
         />
       )}
       {bloqueadoPorContribuicao && (
         <Aviso
           tipo="erro"
-          texto={`🔒 BLOQUEADO: você tem ${vencidasEmAberto} contribuições vencidas em aberto. Sua carteirinha digital e as solicitações de documentos/quitação estão bloqueadas. Regularize suas contribuições na aba "Contribuição via Pix" para liberar tudo — após a contribuição e a confirmação da diretoria, o acesso é liberado automaticamente.`}
+          texto={`🔒 BLOQUEADO: você tem ${vencidasEmAberto} contribuições vencidas em aberto. Sua carteirinha digital e as solicitações de documentos/quitação estão bloqueadas. Regularize suas contribuições na aba "Contribuição via Pix" para restabelecer os acessos correspondentes — após a contribuição e a confirmação da diretoria, o acesso é liberado automaticamente.`}
         />
       )}
       {inativoPorContribuicao && (
@@ -258,11 +258,11 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
       {aba === 'mensalidades' && (
         <Cartao titulo="Minhas contribuições">
           <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-            Todos os meses de contribuição. Toque em <b>Contribuição via Pix</b> no mês pendente:
-            abre o QR Code Pix e, logo abaixo, o botão <b>Notificar contribuição</b>.
-            Sem anexar comprovante: a diretoria confere, dá baixa e libera o recibo.
-            Quer doar um valor diferente da mensalidade? Coloque o valor no campo
-            <b> ao lado de cada mês</b> e toque em Salvar — vale só para aquele mês.
+            Relação de todas as competências de contribuição. Selecione <b>Contribuição via Pix</b> no mês pendente:
+            apresenta o QR Code Pix e a opção <b>Notificar contribuição</b>.
+            Não é necessário anexar comprovante: após a conferência, a diretoria realizará a baixa e emitirá o recibo.
+            Para contribuir com valor diverso da mensalidade, informe o montante no campo
+            <b> ao lado de cada mês</b> e selecione Salvar. A alteração se aplica somente ao mês correspondente.
           </p>
           <TabelaMensalidades
             lista={mensalidades}
@@ -272,7 +272,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
             aoSalvarValor={async (m, valor) => {
               await atualizarValorDoacaoMensal(m.id, valor);
               await carregar();
-              setOk(`Valor de ${competenciaLabel(m.competencia)} atualizado para ${brl(valor)}. O Pix e o carnê já usam esse valor.`);
+              setOk(`Valor de ${competenciaLabel(m.competencia)} atualizado para ${brl(valor)}. O pagamento via Pix e o carnê passarão a considerar o novo valor.`);
             }}
           />
         </Cartao>
@@ -321,7 +321,7 @@ export default function MemberArea({ associadoIdDireto, embutido }: { associadoI
             />
           ))}
           {recibos.length === 0 ? (
-            <p>Nenhum recibo emitido ainda. O recibo só é liberado após a diretoria confirmar o recebimento.</p>
+            <p>Nenhum recibo emitido ainda. O recibo é emitido após a confirmação do recebimento pela diretoria.</p>
           ) : (
             <div className="tabela-wrap">
               <table className="tabela">
@@ -792,7 +792,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
         </>
       )}
       {aguardando && (
-        <Aviso tipo="info" texto="⏳ Você já notificou esta contribuição e ela está pendente de baixa. Aguarde a diretoria conferir e dar baixa — o recibo só é liberado após a confirmação." />
+        <Aviso tipo="info" texto="⏳ A contribuição já foi comunicada e ela está pendente de baixa. Aguarde a conferência e a baixa pela diretoria. O recibo será emitido após a confirmação do recebimento." />
       )}
       {recusado && !aguardando && (
         <Aviso tipo="erro" texto="⚠️ A diretoria não confirmou o recebimento anterior (o valor não foi identificado). Verifique o Pix, informe o titular da conta se foi de terceiro e notifique novamente abaixo." />
@@ -822,7 +822,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
           style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
           disabled={enviando}
           onClick={async () => {
-            if (!window.confirm(`Você já fez o Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? Vai ficar pendente de baixa até a diretoria conferir.`)) return;
+            if (!window.confirm(`Confirma a realização do pagamento via Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? Vai ficar pendente de baixa até a diretoria conferir.`)) return;
             setEnviando(true); setErroLocal(''); setMsg('');
             try {
               if (Math.abs(valorEfetivo - mensalidade.valor) > 0.004) {
@@ -837,7 +837,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
               });
               setMsg(jaExistia
                 ? 'Sua notificação já estava registrada. Continua pendente de baixa — acompanhe em 🔔 Notificações.'
-                : 'Contribuição notificada! A diretoria foi avisada e está pendente de baixa: após conferir, dá baixa e libera o recibo. Acompanhe em 🔔 Notificações.');
+                : 'Contribuição comunicada. A diretoria foi comunicada. Após a conferência, serão realizados a baixa e a emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.');
               await aoConcluir();
             } catch (e) {
               setErroLocal(e instanceof Error ? e.message : 'Não foi possível notificar a contribuição.');
@@ -849,7 +849,7 @@ function ComunicarPagamento({ associado, mensalidade, config, aguardando, recusa
         <Botao variante="secundario" onClick={aoFechar}>Fechar</Botao>
       </div>
       <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-        O recibo só é liberado após a diretoria confirmar que o valor caiu.
+        O recibo só é liberado após a diretoria confirmar o recebimento do valor.
         {associado.whatsapp || associado.telefone
           ? ' Com seu telefone cadastrado, a diretoria também te avisa no WhatsApp quando der baixa.'
           : ' Cadastre seu telefone/WhatsApp em "Meu cadastro" para receber os avisos também no WhatsApp.'}
@@ -908,7 +908,7 @@ function PagarContribuicao({
   if (pendentes.length === 0) {
     return (
       <Cartao titulo="Contribuição via Pix">
-        <p>Você está em dia. Nenhuma contribuição pendente no momento.</p>
+        <p>Situação regular. Não há contribuições pendentes no momento.</p>
       </Cartao>
     );
   }
@@ -974,7 +974,7 @@ function PagarContribuicao({
             <>
               <Aviso
                 tipo="info"
-                texto={`⏳ Contribuição comunicada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo será liberado após a diretoria verificar que o valor caiu.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
+                texto={`⏳ Contribuição comunicada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo será liberado após a diretoria verificar o recebimento do valor.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
               />
               {!confirmacoes[mensalidade.id].titular_conta && (
                 <>
@@ -1038,7 +1038,7 @@ function PagarContribuicao({
                   style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
-                    if (!window.confirm(`Você já fez o Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
+                    if (!window.confirm(`Confirma a realização do pagamento via Pix de ${brl(valorEfetivo)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar o recebimento do valor e só então liberar o recibo.`)) return;
                     setConfirmando(true);
                     setErroConf('');
                     setMsgConf('');
@@ -1072,9 +1072,9 @@ function PagarContribuicao({
               </div>
             </>
           )}
-          <Aviso tipo="info" texto='Depois de fazer a contribuição no QR Pix, toque em "Notificar contribuição" — basta notificar o pagamento, sem enviar comprovante. Fica pendente de baixa até a diretoria conferir e liberar o recibo; acompanhe em 🔔 Notificações.' />
+          <Aviso tipo="info" texto='Depois de fazer a contribuição no QR Pix, selecione “Notificar contribuição” — é suficiente comunicar o pagamento, sem necessidade de envio de comprovante. O registro permanecerá pendente até a conferência e a baixa pela diretoria, com posterior emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.' />
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
-            O recibo só é liberado após a diretoria confirmar que o valor caiu. O Pix é
+            O recibo só é liberado após a diretoria confirmar o recebimento do valor. O Pix é
             processado pelo seu banco, com o valor e a identificação da transação acima.
           </p>
         </>

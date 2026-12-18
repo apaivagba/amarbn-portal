@@ -1223,12 +1223,11 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
           if (colaboradorId) await carregarMensalidades(colaboradorId);
         }}
       />
-      <Cartao titulo="⬇️ Baixa manual de doação do colaborador (pagou fora do app)">
+      <Cartao titulo="⬇️ Baixa manual de contribuição do colaborador paga fora do portal">
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
           Para qualquer colaborador cadastrado que pagou a doação mensal do programa e não
-          informou no app: escolha o colaborador, o mês, o valor, a data e a forma. A baixa
-          libera o recibo da doação voluntária na área dele. Se o mês ainda não tiver
-          competência lançada, ela é criada na hora.
+          comunicou pelo portal: selecione o colaborador, o mês, o valor, a data e a forma. A baixa permitirá a emissão do recibo da contribuição voluntária na área do colaborador. Se o mês ainda não tiver
+          competência lançada, ela será criada no ato do registro.
         </p>
         <div className="form-linha">
           <Campo rotulo="Buscar colaborador" placeholder="Nome ou código…" value={busca} onChange={(e) => setBusca(e.target.value)} />
@@ -1258,7 +1257,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
               : doMes?.situacao === 'pago'
                 ? `⚠️ ${competenciaLabel(competencia)} já está PAGO para ${colaborador.nome}. Para corrigir, exclua o pagamento anterior na lista abaixo.`
                 : doMes
-                  ? `${competenciaLabel(competencia)} está ${doMes.situacao} (${brl(doMes.valor)}, vence ${formatarData(doMes.vencimento)}). A baixa manual quita este mês e libera o recibo para o colaborador.`
+                  ? `${competenciaLabel(competencia)} está ${doMes.situacao} (${brl(doMes.valor)}, vence ${formatarData(doMes.vencimento)}). A baixa manual registrará a quitação da competência e permitirá a emissão do recibo ao colaborador.`
                   : `${competenciaLabel(competencia)} ainda não tem competência lançada para ${colaborador.nome}; ela será criada e baixada com o valor informado.`}
           />
         )}
@@ -1351,7 +1350,7 @@ function PagamentosRadio({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; 
         )}
         <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
           Editar uma doação: exclua a baixa (a competência volta para pendente) e faça a
-          baixa manual de novo com os dados certos.
+          nova baixa manual com os dados corretos.
         </p>
       </Cartao>
 
@@ -1984,7 +1983,7 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
   async function decidir(id: string, status: 'aprovada' | 'recusada') {
     try {
       await decidirSolicitacaoDeclaracao(id, status);
-      aoAvisar(status === 'aprovada' ? 'Declaração aprovada. O PDF já está disponível no painel do Colaborador Rádio Nordeste.' : 'Solicitação recusada.');
+      aoAvisar(status === 'aprovada' ? 'Declaração aprovada. O documento em PDF está disponível no painel do colaborador.' : 'Solicitação recusada.');
       await carregar();
     } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao decidir a solicitação.'); }
   }
@@ -2010,7 +2009,7 @@ function SolicitacoesDeclaracao({ aoAvisar, aoErro }: { aoAvisar: (t: string) =>
       });
       if (aprovarDepois) {
         await decidirSolicitacaoDeclaracao(editando.id, 'aprovada');
-        aoAvisar('Declaração editada e aprovada. O PDF já está disponível no painel do Colaborador Rádio Nordeste.');
+        aoAvisar('Declaração editada e aprovada. O documento em PDF está disponível no painel do colaborador.');
       } else {
         aoAvisar('Declaração editada. Você pode aprovar quando estiver pronta.');
       }
@@ -2119,7 +2118,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
     try {
       await decidirSolicitacaoContrato(id, status);
       aoAvisar(status === 'validado'
-        ? 'Contrato validado e arquivado. O PDF já está disponível no painel do Colaborador Rádio Nordeste e aqui na administração.'
+        ? 'Contrato validado e arquivado. O documento em PDF está disponível no painel do colaborador e na área administrativa.'
         : 'Contrato recusado.');
       await carregar();
     } catch (e) { aoErro(e instanceof Error ? e.message : 'Erro ao decidir o contrato.'); }
@@ -2149,7 +2148,7 @@ function ContratosVoluntarios({ aoAvisar, aoErro }: { aoAvisar: (t: string) => v
       });
       if (validarDepois) {
         await decidirSolicitacaoContrato(editando.id, 'validado');
-        aoAvisar('Contrato editado, validado e arquivado. O PDF já está disponível para o colaborador.');
+        aoAvisar('Contrato editado, validado e arquivado. O documento em PDF está disponível para o colaborador.');
       } else {
         aoAvisar('Contrato editado. Você pode validar quando estiver pronto.');
       }
@@ -2443,7 +2442,7 @@ function RemuneracoesOperadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: strin
   const demais = lista.filter((r) => r.status !== 'aguardando_diretoria');
 
   async function decidir(r: RemuneracaoOperador, confirmar: boolean) {
-    if (!confirmar && !window.confirm(`Recusar/estornar a confirmação de ${r.nome} (${competenciaLabel(r.competencia)}, ${brl(r.valor)})? A remuneração volta para pendente e o operador verá o aviso para verificar e confirmar de novo.`)) return;
+    if (!confirmar && !window.confirm(`Recusar/estornar a confirmação de ${r.nome} (${competenciaLabel(r.competencia)}, ${brl(r.valor)})? A remuneração volta para pendente e o operador verá o aviso para verificar e confirmar novamente.`)) return;
     setProcessando(r.id);
     try {
       await decidirRemuneracaoOperador(r.id, confirmar, sessao?.nome ?? 'Diretoria da Rádio');
@@ -2460,7 +2459,7 @@ function RemuneracoesOperadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: strin
   }
 
   async function marcarPaga(r: RemuneracaoOperador) {
-    if (!window.confirm(`Você já pagou ${brl(r.valor)} a ${r.nome} (${competenciaLabel(r.competencia)})? Ao marcar como paga, o operador tem ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias para confirmar o recebimento; sem confirmar, a carteira digital, o contrato e os requerimentos dele ficam bloqueados.`)) return;
+    if (!window.confirm(`Confirma o pagamento de ${brl(r.valor)} a ${r.nome} (${competenciaLabel(r.competencia)})? Ao marcar como paga, o operador tem ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias para confirmar o recebimento; sem confirmar, a carteira digital, o contrato e os requerimentos dele ficam bloqueados.`)) return;
     setProcessando(r.id);
     try {
       await marcarRemuneracaoComoPaga(r.id, sessao?.nome ?? 'Diretoria da Rádio');
@@ -2600,7 +2599,7 @@ function RemuneracoesOperadoresAdmin({ aoAvisar, aoErro }: { aoAvisar: (t: strin
               });
               aoAvisar(jaExistia
                 ? `Já existe remuneração de ${op.nome} para ${competenciaLabel(competencia)} — não foi duplicada.`
-                : `Remuneração de ${op.nome} (${competenciaLabel(competencia)}, ${brl(valor)}) lançada como pendente. Ao pagar, toque em "Marcar como paga": o operador terá 5 dias para confirmar o recebimento.`);
+                : `Remuneração de ${op.nome} (${competenciaLabel(competencia)}, ${brl(valor)}) lançada como pendente. Após o pagamento, selecione “Marcar como paga”: o operador terá 5 dias para confirmar o recebimento.`);
               await carregar();
             } catch (err) {
               aoErro(err instanceof Error ? err.message : 'Não foi possível lançar.');

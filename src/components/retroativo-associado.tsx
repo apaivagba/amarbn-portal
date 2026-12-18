@@ -125,7 +125,7 @@ export function RetroativoAssociadoAdmin({ associados, idsComAcesso, usuarioId, 
     <Cartao titulo="🕘 Lançar contribuições retroativas em lote (histórico já pago)">
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
         Para cadastrar de uma vez os meses que o associado <b>já pagou</b>: escolha o associado
-        (se ele ainda não estiver cadastrado, use o <b>pré-cadastro</b> logo abaixo e depois volte
+        (se ele ainda não estiver cadastrado, utilize a área de <b>pré-cadastro</b> e, em seguida, retorne
         aqui), o período e o valor mensal. Cada mês entra <b>baixado com a data lançada</b>, com
         recibo, no <b>financeiro</b> e no <b>painel do associado</b> como contribuição paga —
         montando todo o histórico. Mês já pago é <b>pulado</b>, sem duplicar.
@@ -135,7 +135,7 @@ export function RetroativoAssociadoAdmin({ associados, idsComAcesso, usuarioId, 
           <option value="">Selecione…</option>
           {associados.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao app)'}
+              {a.matricula} — {a.nome}{idsComAcesso.has(a.id) ? '' : ' (sem acesso ao portal)'}
             </option>
           ))}
         </SelectCampo>

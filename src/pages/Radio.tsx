@@ -231,13 +231,13 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
         {bloqueado && (
           <Aviso
             tipo="erro"
-            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a diretoria liberar a remuneração. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na aba Remunerações, lá em cima, para liberar tudo.`}
+            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a diretoria liberar a remuneração. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na aba Remunerações para restabelecer os acessos correspondentes.`}
           />
         )}
         {ehResponsavel && confirmacoes.some((c) => c.status === 'aguardando') && (
           <Aviso
             tipo="info"
-            texto="⏳ Você comunicou contribuição(ões) via Pix aguardando confirmação da diretoria. O recibo da contribuição é liberado após a diretoria verificar que o valor caiu."
+            texto="⏳ Você comunicou contribuição(ões) via Pix aguardando confirmação da diretoria. O recibo da contribuição é liberado após a diretoria verificar o recebimento do valor."
           />
         )}
 
@@ -302,7 +302,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
           <div style={{ marginTop: 14 }}>
             <Cartao titulo="✏️ Complete seu cadastro">
               <p style={{ marginTop: 0 }}>
-                Você já foi cadastrado pela direção e criou sua senha. Agora preencha o
+                Seu cadastro foi previamente registrado pela direção e criou sua senha. Agora preencha o
                 restante dos seus dados — nome completo, CPF e contatos — para finalizar.
               </p>
               {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
@@ -445,7 +445,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                   setOkMsg(salvoPrograma.aviso_papel_programa
                     ?? (salvoPrograma.papel_programa === 'responsavel'
                       ? 'Cadastro completo salvo: você é o responsável pela contribuição do programa.'
-                      : 'Programa salvo: você está como agregado, sem custo e sem notificação de contribuição.'));
+                      : 'Programa registrado. Na condição de agregado, não há cobrança nem emissão de notificações de contribuição.'));
                   await carregar();
                 } catch (err) {
                   setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
@@ -472,7 +472,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                 {programas.map((p) => (
                   <option key={p.id} value={p.id}>{p.nome}</option>
                 ))}
-                <option value="__novo__">Meu programa não está na lista — adicionar</option>
+                <option value="__novo__">Programa não localizado na relação — cadastrar</option>
               </SelectCampo>
               {programaSel === '__novo__' && (
                 <Campo
@@ -1066,7 +1066,7 @@ function avisosDerivadosColaborador(
       else if (m.vencimento < hoje) avisos.push({
         id: `vencida-${m.id}`, icone: '⚠️',
         titulo: `Contribuição vencida — ${competenciaLabel(m.competencia)}`,
-        detalhe: `${brl(m.valor)} • venceu em ${formatarData(m.vencimento)}. Toque em "Notificar contribuição" nas contribuições para pagar no Pix e anexar o comprovante.`,
+        detalhe: `${brl(m.valor)} • venceu em ${formatarData(m.vencimento)}. Selecione “Notificar contribuição” nas contribuições para pagar no Pix e anexar o comprovante.`,
       });
       else if (m.vencimento === hoje) avisos.push({
         id: `vence-hoje-${m.id}`, icone: '📅',
@@ -1131,7 +1131,7 @@ function PagarRadioPix({
   if (pendentes.length === 0) {
     return (
       <Cartao titulo="Contribuição via Pix">
-        <p>Você está em dia. Nenhuma contribuição pendente no momento.</p>
+        <p>Situação regular. Não há contribuições pendentes no momento.</p>
       </Cartao>
     );
   }
@@ -1203,7 +1203,7 @@ function PagarRadioPix({
             <>
               <Aviso
                 tipo="info"
-                texto={`⏳ Contribuição comunicada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo da contribuição será liberado após a diretoria verificar que o valor caiu.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
+                texto={`⏳ Contribuição comunicada por você em ${formatarDataHora(confirmacoes[mensalidade.id].confirmado_pagador_em)} — aguardando confirmação da diretoria. O recibo da contribuição será liberado após a diretoria verificar o recebimento do valor.${confirmacoes[mensalidade.id].titular_conta ? ` Pix de conta de terceiro: ${confirmacoes[mensalidade.id].titular_conta}.` : ''}`}
               />
               {!confirmacoes[mensalidade.id].titular_conta && (
                 <>
@@ -1271,7 +1271,7 @@ function PagarRadioPix({
                   style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
-                    if (!window.confirm(`Você já fez o Pix da contribuição de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar se o valor caiu e só então liberar o recibo.`)) return;
+                    if (!window.confirm(`Confirma a realização do pagamento via Pix da contribuição de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar o recebimento do valor e só então liberar o recibo.`)) return;
                     setConfirmando(true);
                     setErroConf('');
                     setMsgConf('');
@@ -1305,7 +1305,7 @@ function PagarRadioPix({
               </div>
             </>
           )}
-          <Aviso tipo="info" texto='Depois de fazer a contribuição, anexe o comprovante e toque em "Notificar contribuição". Fica pendente de baixa até a diretoria conferir e liberar o recibo; acompanhe em 🔔 Notificações.' />
+          <Aviso tipo="info" texto='Depois de fazer a contribuição, anexe o comprovante e selecione “Notificar contribuição”. O registro permanecerá pendente até a conferência e a baixa pela diretoria, com posterior emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.' />
           {numeroWhatsFinanceiro && (
             <div className="acoes">
               <a
@@ -1322,7 +1322,7 @@ function PagarRadioPix({
           )}
           <p style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
             O recibo da contribuição só é liberado após a diretoria confirmar que o
-            valor caiu. O Pix é processado pelo seu banco,
+            valor foi recebido. O Pix é processado pelo seu banco,
             com o valor e a identificação da transação acima.
           </p>
         </>
@@ -1440,7 +1440,7 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
         data_inicio: dataInicio,
       });
       setDescricao('');
-      setMsg('Declaração solicitada! Ela está aguardando a aprovação do Diretor Geral. Assim que for aprovada, o PDF fica disponível aqui para baixar.');
+      setMsg('Solicitação de declaração registrada e aguardando aprovação do Diretor Geral. Após a aprovação, o documento em PDF estará disponível nesta área.');
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível solicitar a declaração.');
@@ -1811,7 +1811,7 @@ function RemuneracoesOperador({ colaborador, lista, aoRecarregar }: { colaborado
     <Cartao titulo="Remunerações">
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
         Suas remunerações como operador de áudio. Quando a diretoria liberar e o valor cair para
-        você, toque em "Confirmar recebimento" em até {PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias:
+        você, selecione “Confirmar recebimento” em até {PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias:
         passado esse prazo sem confirmar, sua carteira digital/crachá, o contrato voluntário e os
         requerimentos de documentação ficam bloqueados até a confirmação. A diretoria verifica do
         outro lado e só então o recibo é liberado.
