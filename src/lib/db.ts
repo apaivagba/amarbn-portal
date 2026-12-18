@@ -818,7 +818,7 @@ export async function uploadComprovantePagamento(origem: OrigemNotificacao, arqu
   const nome = arquivo.name.replace(/[^\w.\-]+/g, '_');
   const caminho = `comprovantes-pagamento/${origem}/${Date.now()}-${nome}`;
   const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: false });
-  if (error) throw new Error('Não foi possível anexar o comprovante. Tente de novo.');
+  if (error) throw new Error('Não foi possível anexar o comprovante. Tente novamente.');
   const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
   return data.publicUrl;
 }
@@ -1307,8 +1307,8 @@ export async function confirmarPagamentoPeloPagador(
     const colab = await getRadioColaborador(dados.pessoa_id).catch(() => null);
     if (colab && !(await colaboradorEhResponsavelFinanceiro(colab))) {
       throw new Error(colab.responsavel_programa_nome
-        ? `Você é agregado do programa, sem custo: quem paga é o responsável (${colab.responsavel_programa_nome}). Não é preciso comunicar pagamento.`
-        : 'Você está como agregado/sem custo neste programa e não precisa comunicar pagamento. Fale com a diretoria se isso estiver errado.');
+        ? `Seu cadastro consta como agregado do programa, sem contribuição: a responsabilidade é do responsável (${colab.responsavel_programa_nome}), na condição de doação voluntária à AMARBN. Não é necessário comunicar contribuição.`
+        : 'Seu cadastro consta como agregado deste programa, sem contribuição, e não é necessário comunicar contribuição. Caso a informação esteja incorreta, entre em contato com a diretoria.');
     }
   }
   const lista = await listConfirmacoesPagamento(origem);
@@ -4209,7 +4209,7 @@ export async function uploadComprovante(origem: 'amarbn' | 'radio', arquivo: Fil
   const nome = arquivo.name.replace(/[^\w.\-]+/g, '_');
   const caminho = `comprovantes/${origem}/${Date.now()}-${nome}`;
   const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { upsert: true, contentType: arquivo.type || undefined });
-  if (error) throw new Error('Não foi possível guardar o comprovante. Tente de novo.');
+  if (error) throw new Error('Não foi possível armazenar o comprovante. Tente novamente.');
   const { data } = sb.storage.from('fotos').getPublicUrl(caminho);
   return data.publicUrl;
 }

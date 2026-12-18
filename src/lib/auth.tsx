@@ -217,7 +217,7 @@ async function garantirEmailLivre(email: string, cpfDigitos: string) {
       (p) => normalizarEmail(p.email) === email && somenteDigitos(p.cpf ?? '') !== cpfDigitos,
     );
     if (conflito) {
-      throw new Error('Este e-mail já está cadastrado para outra pessoa. Use outro e-mail ou deixe o campo em branco e entre pelo CPF.');
+      throw new Error('Este e-mail já se encontra cadastrado para outra pessoa. Informe outro e-mail ou deixe o campo em branco e utilize o CPF para o acesso.');
     }
   }
 }
@@ -290,7 +290,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       if (emails.length === 0) {
-        throw new Error('CPF não encontrado com e-mail cadastrado para a diretoria. Entre com o e-mail da diretoria ou procure a administração.');
+        throw new Error('Não foi localizado cadastro da diretoria com o CPF informado. Utilize o e-mail da diretoria ou entre em contato com a administração.');
       }
       for (const e of emails) {
         const candidato = await buscarUsuario(e, 'admin');
@@ -298,7 +298,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (candidato && !usuario) usuario = candidato;
       }
     }
-    if (!usuario) throw new Error('Acesso da diretoria não encontrado. Confira o e-mail ou CPF digitado.');
+    if (!usuario) throw new Error('Acesso da diretoria não localizado. Verifique o e-mail ou o CPF informado.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     // Login único da diretoria (Alex, 17/12/2026): entra uma vez e
     // escolhe AMARBN ou Nordeste FM na tela seguinte — respeitando o
@@ -363,7 +363,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario = await buscarUsuario(digitos.padStart(4, '0'), 'associado');
       }
     }
-    if (!usuario) throw new Error('E-mail, CPF ou matrícula não encontrado. Confira o que digitou ou, se ainda não tem cadastro, selecione “Criar cadastro”.');
+    if (!usuario) throw new Error('Não foi localizado cadastro com o e-mail, CPF ou matrícula informado. Verifique as informações ou, caso ainda não possua cadastro, selecione “Criar cadastro”.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -394,7 +394,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (associado && !colaborador) colaborador = colaboradores.find((c) => mesmaPessoa(associado!, c)) ?? null;
     if (colaborador && !associado) associado = associados.find((a) => mesmaPessoa(colaborador!, a)) ?? null;
     if (!associado && !colaborador) {
-      throw new Error('Cadastro não encontrado. Confira o e-mail, CPF, matrícula ou código — ou selecione “Criar cadastro”.');
+      throw new Error('Cadastro não localizado. Verifique o e-mail, CPF, matrícula ou código informado ou selecione “Criar cadastro”.');
     }
     const hash = await hashSenha(senha);
     const [uAssoc, uColab] = await Promise.all([
@@ -404,7 +404,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const okAssoc = Boolean(uAssoc && uAssoc.senha_hash === hash);
     const okColab = Boolean(uColab && uColab.senha_hash === hash);
     if (!okAssoc && !okColab) {
-      if (!uAssoc && !uColab) throw new Error('Você já é cadastrado, mas ainda não criou sua senha. Toque em "Criar cadastro" para criar o acesso sem duplicar seu cadastro.');
+      if (!uAssoc && !uColab) throw new Error('Seu cadastro já se encontra registrado, mas a senha de acesso ainda não foi definida. Selecione "Criar cadastro" para concluir o acesso, sem duplicidade de cadastro.');
       throw new Error('Senha incorreta.');
     }
     // Senha conferida num dos cadastros da mesma pessoa libera os dois
@@ -453,7 +453,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const usuario = data as UsuarioRow | null;
     if (!usuario) {
       desativarBiometria();
-      throw new Error('Seu cadastro não foi localizado ou não está ativo. Entre com e-mail/CPF e senha ou procure a administração.');
+      throw new Error('Seu cadastro não foi localizado ou não se encontra ativo. Autentique-se com e-mail ou CPF e senha ou entre em contato com a administração.');
     }
     let base: Sessao;
     if (usuario.papel === 'admin') {
@@ -505,7 +505,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('papel', 'admin')
       .limit(1);
     if (existentes && existentes.length > 0) {
-      throw new Error('Já existe um acesso da diretoria. Use o acesso da diretoria.');
+      throw new Error('Já existe acesso da diretoria cadastrado. Utilize as credenciais correspondentes.');
     }
     const { data, error } = await sb
       .from('usuarios')
@@ -640,7 +640,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       );
       if (comCpf.some((a) => idsComAcesso.has(a.id))) {
         throw new Error(
-          'Você já tem cadastro. Use "Área do Associado" para entrar, ou "Esqueci minha senha" se não lembrar a senha.',
+          'Seu cadastro já se encontra registrado. Utilize o acesso único para autenticação ou a opção "Esqueci minha senha", caso não se recorde da senha.',
         );
       }
       const existente = comCpf.find((a) => a.situacao === 'ativo' && !idsComAcesso.has(a.id))
@@ -648,7 +648,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ?? comCpf[0];
       if (existente.nascimento && String(existente.nascimento).slice(0, 10) !== dados.nascimento) {
         throw new Error(
-          'Data de nascimento não confere com o cadastro. Confira os dados ou procure a administração.',
+          'A data de nascimento informada não confere com o cadastro. Verifique as informações ou entre em contato com a administração.',
         );
       }
       const observacoesSemMarcador = (existente.observacoes ?? '')
@@ -762,12 +762,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const comCpf = await associadosPorCpf(cpfDigitos);
     const associado = comCpf.find((a) => a.situacao === 'ativo') ?? comCpf[0];
-    if (!associado) throw new Error('CPF não encontrado no cadastro.');
+    if (!associado) throw new Error('CPF não localizado no cadastro.');
     if (!associado.nascimento) {
-      throw new Error('Seu cadastro está sem data de nascimento. Procure a administração para redefinir a senha.');
+      throw new Error('Não consta data de nascimento em seu cadastro. Entre em contato com a administração para a redefinição da senha.');
     }
     if (String(associado.nascimento).slice(0, 10) !== nascimento) {
-      throw new Error('Data de nascimento não confere com o cadastro.');
+      throw new Error('A data de nascimento informada não confere com o cadastro.');
     }
     const { data: usuario } = await sb
       .from('usuarios')
@@ -776,7 +776,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('papel', 'associado')
       .maybeSingle();
     if (!usuario) {
-      throw new Error('Você ainda não criou seu cadastro de acesso. Toque em "Criar cadastro" na página inicial.');
+      throw new Error('O cadastro de acesso ainda não foi concluído. Selecione "Criar cadastro" na página inicial.');
     }
     const { error } = await sb
       .from('usuarios')
@@ -795,19 +795,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = await sb.from('radio_colaboradores').select('*').not('cpf', 'is', null);
     const colaborador = ((data ?? []) as { id: string; cpf: string; telefone: string | null; whatsapp: string | null }[])
       .find((c) => somenteDigitos(c.cpf) === cpfDigitos);
-    if (!colaborador) throw new Error('CPF não encontrado no cadastro de colaboradores.');
+    if (!colaborador) throw new Error('CPF não localizado no cadastro de colaboradores.');
     const tels = [colaborador.telefone, colaborador.whatsapp]
       .map((t) => somenteDigitos(t ?? ''))
       .filter(Boolean);
     const confere = tels.some((t) => t.endsWith(telDigitos.slice(-9)) || telDigitos.endsWith(t.slice(-9)));
-    if (!confere) throw new Error('Telefone não confere com o cadastro. Use o telefone/WhatsApp informado no cadastro.');
+    if (!confere) throw new Error('O telefone informado não confere com o cadastro. Utilize o telefone/WhatsApp registrado.');
     const { data: usuario } = await sb
       .from('usuarios')
       .select('id')
       .eq('colaborador_id', colaborador.id)
       .eq('papel', 'colaborador_radio')
       .maybeSingle();
-    if (!usuario) throw new Error('Você ainda não criou seu cadastro de acesso. Toque em "Criar cadastro" na página inicial.');
+    if (!usuario) throw new Error('O cadastro de acesso ainda não foi concluído. Selecione "Criar cadastro" na página inicial.');
     const { error } = await sb
       .from('usuarios')
       .update({ senha_hash: await hashSenha(novaSenha) })
@@ -846,7 +846,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         usuario = await buscarUsuario(`R${digitos.padStart(3, '0')}`, 'colaborador_radio');
       }
     }
-    if (!usuario) throw new Error('E-mail, CPF ou código não encontrado. Confira o que digitou ou, se ainda não tem cadastro, selecione “Criar cadastro”.');
+    if (!usuario) throw new Error('Não foi localizado cadastro com o e-mail, CPF ou código informado. Verifique as informações ou, caso ainda não possua cadastro, selecione “Criar cadastro”.');
     if (usuario.senha_hash !== (await hashSenha(senha))) throw new Error('Senha incorreta.');
     const sb = requireSupabase();
     const { data } = await sb
@@ -873,7 +873,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     programaId: string;
     senha: string;
   }) {
-    if (dados.senha.length < 6) throw new Error('Crie uma senha com pelo menos 6 caracteres.');
+    if (dados.senha.length < 6) throw new Error('Defina uma senha com, no mínimo, 6 caracteres.');
     const sb = requireSupabase();
     const canonico = nomeCanonicoGrade(dados.nome);
     const { data: colaboradores } = await sb.from('radio_colaboradores').select('*');
@@ -891,7 +891,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('papel', 'colaborador_radio')
         .maybeSingle();
       if (usuarioExistente) {
-        throw new Error('Você já tem acesso de colaborador. Entre com seu e-mail, CPF ou código e sua senha, ou use "Esqueci minha senha".');
+        throw new Error('Seu acesso de colaborador já se encontra habilitado. Autentique-se com e-mail, CPF ou código e senha, ou utilize a opção "Esqueci minha senha".');
       }
       colaborador = await saveRadioColaborador({
         id: existente.id,
@@ -905,7 +905,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: string | null; telefone: string | null; whatsapp: string | null;
       }[] | null) ?? []).find((a) => nomeCanonicoGrade(a.nome) === canonico);
       if (!associado) {
-        throw new Error('Cadastro da direção não encontrado. Confira o nome e o programa ou faça o cadastro completo.');
+        throw new Error('Não foi localizado cadastro registrado pela direção. Verifique o nome e o programa informados ou conclua o cadastro completo.');
       }
       // Mesma pessoa já associada: cria só o vínculo de colaboradora,
       // reaproveitando nome/CPF/contatos já cadastrados (sem duplicar
@@ -1028,7 +1028,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('papel', 'colaborador_radio')
         .maybeSingle();
       if (usuarioExistente) {
-        throw new Error('Você já tem cadastro. Use "Acesso do Colaborador" para entrar.');
+        throw new Error('Seu cadastro já se encontra registrado. Utilize o acesso único para autenticação.');
       }
       colaborador = await saveRadioColaborador({
         id: existente.id,
