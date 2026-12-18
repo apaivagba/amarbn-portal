@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { requireSupabase } from './supabase';
 import { somenteDigitos } from './format';
-import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, registrarNotificacao, saveAssociado, saveRadioColaborador } from './db';
+import { gerarMensalidadesDoCadastro, getTodasConfigs, nomeCanonicoGrade, normalizarTexto, proximaMatricula, registrarAcesso, registrarNotificacao, saveAssociado, saveRadioColaborador } from './db';
+import { autenticarBiometria, desativarBiometria } from './biometria';
 import { podeEntrarPor } from './permissoes';
 
 export type Papel = 'admin' | 'associado' | 'colaborador_radio';
@@ -33,6 +34,11 @@ interface AuthContexto {
    * Rádio e cadastro pessoal); se não for diretoria, entra como
    * pessoa comum no cadastro que tiver. */
   entrarTudo: (login: string, senha: string) => Promise<void>;
+  /** Entrada com digital/Face ID ativada neste aparelho (Alex,
+   * 18/12/2026): o aparelho confirma a biometria e a sessão é
+   * reconstruída a partir do cadastro, pelo mesmo caminho do login
+   * normal. Limitação documentada em lib/biometria.ts. */
+  entrarComBiometria: () => Promise<void>;
   entrarAssociado: (emailCpfOuMatricula: string, senha: string) => Promise<void>;
   criarPrimeiroAdmin: (nome: string, email: string, senha: string) => Promise<void>;
   criarCadastro: (dados: {
@@ -230,9 +236,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCarregando(false);
   }, []);
 
-  function guardar(s: Sessao) {
+  function guardar(s: Sessao, metodoLogin?: 'senha' | 'biometria') {
     setSessao(s);
     localStorage.setItem(CHAVE_SESSAO, JSON.stringify(s));
+    // Registro de acessos (Alex, 18/12/2026): só login de verdade
+    // (senha ou digital/Face ID) entra no registro — criação de
+    // cadastro/sessão restaurada, não. Fire-and-forget: nunca trava
+    // nem quebra a entrada.
+    if (metodoLogin) {
+      void registrarAcesso({
+        usuarioId: s.usuarioId,
+        nome: s.nome,
+        login: s.login,
+        papel: s.papel,
+        metodo: metodoLogin,
+      }).catch(() => undefined);
+    }
   }
 
   /** Cadastro pessoal criado/ativado lá dentro (Alex, 17/12/2026): quem
@@ -311,7 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       nivel: usuario.nivel,
       associadoId: associadoIdDiretor,
       origem: origemFinal,
-    }));
+    }), 'senha');
   }
 
   async function entrarAssociado(emailCpfOuMatricula: string, senha: string) {
@@ -359,7 +378,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       papel: 'associado',
       associadoId: usuario.associado_id,
       matricula: (data as { matricula?: string } | null)?.matricula ?? usuario.login,
-    }));
+    }), 'senha');
   }
 
   /** Login único da pessoa comum: acha a pessoa como associado e/ou
@@ -400,7 +419,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       matricula: associado?.matricula ?? null,
       colaboradorId: colaborador?.id ?? null,
       codigo: colaborador?.codigo ?? null,
-    });
+    }, 'senha');
   }
 
   async function entrarTudo(login: string, senha: string) {
@@ -412,6 +431,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     } catch { /* não é diretoria (ou senha de pessoa comum): segue */ }
     await entrarUnificado(valor, senha);
+  }
+
+  /** Entrada com digital/Face ID (Alex, 18/12/2026): o aparelho
+   * confirma a biometria da credencial ativada nele e a sessão é
+   * reconstruída a partir do cadastro atual no Supabase — mesmo
+   * caminho do login normal (papel, nível, lados da diretoria e
+   * cadastros pessoais ligados por completarCadastros), conferindo
+   * se o usuário continua ativo. Sem servidor de verificação
+   * WebAuthn, a prova é a biometria local do aparelho — limitação
+   * documentada em lib/biometria.ts. */
+  async function entrarComBiometria() {
+    const ativada = await autenticarBiometria();
+    const sb = requireSupabase();
+    const { data } = await sb
+      .from('usuarios')
+      .select('*')
+      .eq('id', ativada.usuarioId)
+      .eq('ativo', true)
+      .maybeSingle();
+    const usuario = data as UsuarioRow | null;
+    if (!usuario) {
+      desativarBiometria();
+      throw new Error('Seu cadastro não foi localizado ou não está ativo. Entre com e-mail/CPF e senha ou procure a administração.');
+    }
+    let base: Sessao;
+    if (usuario.papel === 'admin') {
+      base = {
+        usuarioId: usuario.id,
+        nome: usuario.nome,
+        login: usuario.login,
+        papel: 'admin',
+        nivel: usuario.nivel,
+        origem: usuario.nivel === 'master' ? undefined : podeEntrarPor(usuario.nivel, 'radio') ? 'radio' : 'amarbn',
+      };
+    } else if (usuario.papel === 'associado') {
+      const { data: assoc } = await sb
+        .from('associados')
+        .select('matricula')
+        .eq('id', usuario.associado_id)
+        .maybeSingle();
+      base = {
+        usuarioId: usuario.id,
+        nome: usuario.nome,
+        login: usuario.login,
+        papel: 'associado',
+        associadoId: usuario.associado_id,
+        matricula: (assoc as { matricula?: string } | null)?.matricula ?? usuario.login,
+      };
+    } else {
+      const { data: colab } = await sb
+        .from('radio_colaboradores')
+        .select('codigo')
+        .eq('id', usuario.colaborador_id)
+        .maybeSingle();
+      base = {
+        usuarioId: usuario.id,
+        nome: usuario.nome,
+        login: usuario.login,
+        papel: 'colaborador_radio',
+        colaboradorId: usuario.colaborador_id,
+        codigo: (colab as { codigo?: string } | null)?.codigo ?? usuario.login,
+      };
+    }
+    guardar(await completarCadastros(base), 'biometria');
   }
 
   async function criarPrimeiroAdmin(nome: string, email: string, senha: string) {
@@ -778,7 +861,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       papel: 'colaborador_radio',
       colaboradorId: usuario.colaborador_id,
       codigo: (data as { codigo?: string } | null)?.codigo ?? usuario.login,
-    }));
+    }), 'senha');
   }
 
   /** Quem a direção já cadastrou (pendente da grade ou associada como a
@@ -1012,6 +1095,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         entrarAdmin,
         entrarUnificado,
         entrarTudo,
+        entrarComBiometria,
         entrarAssociado,
         criarPrimeiroAdmin,
         criarCadastro,

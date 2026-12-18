@@ -1919,6 +1919,114 @@ export async function listLogs(limite = 100): Promise<LogAdmin[]> {
   return (data ?? []) as LogAdmin[];
 }
 
+/* -------------------- Registro de acessos (login) --------------------
+ * Cada login — senha ou digital/Face ID (Alex, 18/12/2026) — grava
+ * data/hora, usuário, sistema "AMARBN/Rádio", método e aparelho/
+ * navegador resumido. NUNCA senha nem dado biométrico. Mesmo padrão
+ * do sistema: JSON em configuracoes (sem migração SQL), lista
+ * limitada aos últimos 500 acessos, do mais recente para o mais
+ * antigo. A direção baixa o backup em CSV (Configurações). SQL
+ * opcional de uma tabela própria, se um dia quiserem sair do JSON:
+ * supabase/registro_acessos.sql (não é necessário para funcionar). */
+export interface RegistroAcesso {
+  id: string;
+  data_hora: string;
+  usuario_id: string;
+  usuario_nome: string;
+  usuario_login: string;
+  papel: string;
+  sistema: 'AMARBN/Rádio';
+  metodo: 'senha' | 'biometria';
+  aparelho: string;
+}
+
+const CHAVE_REGISTRO_ACESSOS = 'registro_acessos_amarbn_radio';
+const LIMITE_REGISTRO_ACESSOS = 500;
+
+/** Aparelho/navegador resumido (ex.: "Android · Chrome", "iPhone ·
+ * Safari", "Windows · Edge"), sem guardar o user agent inteiro. */
+export function resumoAparelho(): string {
+  try {
+    const ua = navigator.userAgent ?? '';
+    const aparelho = /iPhone/i.test(ua) ? 'iPhone'
+      : /iPad/i.test(ua) ? 'iPad'
+      : /Android/i.test(ua) ? 'Android'
+      : /Windows/i.test(ua) ? 'Windows'
+      : /Macintosh|Mac OS/i.test(ua) ? 'Mac'
+      : /Linux/i.test(ua) ? 'Linux'
+      : 'Aparelho não identificado';
+    const navegador = /Edg\//i.test(ua) ? 'Edge'
+      : /OPR\/|Opera/i.test(ua) ? 'Opera'
+      : /SamsungBrowser/i.test(ua) ? 'Samsung Internet'
+      : /Firefox\//i.test(ua) ? 'Firefox'
+      : /CriOS|Chrome\//i.test(ua) ? 'Chrome'
+      : /Safari\//i.test(ua) ? 'Safari'
+      : 'Navegador não identificado';
+    return `${aparelho} · ${navegador}`;
+  } catch {
+    return 'Aparelho não identificado';
+  }
+}
+
+export async function listRegistroAcessos(): Promise<RegistroAcesso[]> {
+  try {
+    const lista = JSON.parse((await getConfig(CHAVE_REGISTRO_ACESSOS)) || '[]') as RegistroAcesso[];
+    return Array.isArray(lista) ? lista : [];
+  } catch { return []; }
+}
+
+/** Grava um acesso no topo da lista (máx. 500). Nunca deve quebrar o
+ * login: quem chama usa fire-and-forget com catch. */
+export async function registrarAcesso(dados: {
+  usuarioId: string;
+  nome: string;
+  login: string;
+  papel: string;
+  metodo: 'senha' | 'biometria';
+}): Promise<void> {
+  const novo: RegistroAcesso = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    data_hora: new Date().toISOString(),
+    usuario_id: dados.usuarioId,
+    usuario_nome: dados.nome,
+    usuario_login: dados.login,
+    papel: dados.papel,
+    sistema: 'AMARBN/Rádio',
+    metodo: dados.metodo,
+    aparelho: resumoAparelho(),
+  };
+  const lista = await listRegistroAcessos();
+  await saveConfig(
+    CHAVE_REGISTRO_ACESSOS,
+    JSON.stringify([novo, ...lista].slice(0, LIMITE_REGISTRO_ACESSOS)),
+  );
+}
+
+const ROTULOS_PAPEL_ACESSO: Record<string, string> = {
+  admin: 'Diretoria',
+  associado: 'Associado AMARBN',
+  colaborador_radio: 'Colaborador Rádio Nordeste',
+};
+
+/** CSV do backup de acessos (Excel, separador ";"), mais recente primeiro. */
+export function gerarCsvRegistroAcessos(lista: RegistroAcesso[]): string {
+  const linhas: string[][] = [
+    ['Data/hora', 'Usuário', 'Login', 'Papel', 'Sistema', 'Método', 'Aparelho/Navegador'],
+    ...lista.map((r) => [
+      new Date(r.data_hora).toLocaleString('pt-BR'),
+      r.usuario_nome ?? '',
+      r.usuario_login ?? '',
+      ROTULOS_PAPEL_ACESSO[r.papel] ?? r.papel ?? '',
+      r.sistema ?? 'AMARBN/Rádio',
+      r.metodo === 'biometria' ? 'Digital/Face ID' : 'Senha',
+      r.aparelho ?? '',
+    ]),
+  ];
+  return '\uFEFF' + linhas
+    .map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';'))
+    .join('\n');
+}
+
 /* ----------------------------- Associados ---------------------------- */
 
 export async function listAssociados(busca = ''): Promise<Associado[]> {
