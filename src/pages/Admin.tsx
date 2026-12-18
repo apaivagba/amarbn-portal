@@ -5,6 +5,7 @@ import {
   deleteDocumento, deleteMensalidade, deleteNoticia, deletePagamento, deleteRecibo, exportarBackup,
   gerarMensalidadesPeriodo, gerarParcelasAnoInteiro, atualizarValorDoacaoMensal, getTodasConfigs, listAdmins, listAssociados, listComunicados,
   listDocumentos, listLogs, listMensalidades, listNoticias, listPagamentos, listRecibos, registrarLog,
+  listRegistroAcessos, gerarCsvRegistroAcessos,
   registrarPagamento, saveAssociado, saveComunicado, saveConfig, saveDocumento, saveNoticia, uploadFoto,
   listConfirmacoesPagamento, type ConfirmacaoPagamento, contribuicoesVencidasEmAberto, normalizarTexto,
   baixarContribuicaoManual, listNotificacoes,
@@ -3283,9 +3284,11 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
   const [salvandoAdmin, setSalvandoAdmin] = useState(false);
   const [excluindoAdmin, setExcluindoAdmin] = useState<AdminRow | null>(null);
   const [apagandoAdmin, setApagandoAdmin] = useState(false);
+  const [totalAcessos, setTotalAcessos] = useState<number | null>(null);
   useEffect(() => {
     getTodasConfigs().then(setConfig).catch(() => {});
     listAdmins().then(setAdmins).catch(() => {});
+    listRegistroAcessos().then((l) => setTotalAcessos(l.length)).catch(() => setTotalAcessos(null));
   }, []);
 
   async function salvar(e: FormEvent<HTMLFormElement>) {
@@ -3527,6 +3530,33 @@ function Configuracoes({ aoAvisar, aoErro }: { aoAvisar: (t: string) => void; ao
           }}
         >
           Exportar cópia de segurança (JSON)
+        </Botao>
+      </Cartao>
+
+      <Cartao titulo="Registro de acessos">
+        <p style={{ fontSize: '0.9rem' }}>
+          Cada entrada no portal — com senha ou com digital/Face ID — fica registrada
+          com data/hora, usuário, sistema AMARBN/Rádio, método e aparelho/navegador,
+          sem senha e sem dado biométrico. São guardados os últimos 500 acessos
+          {totalAcessos !== null ? ` (${totalAcessos} registrado${totalAcessos === 1 ? '' : 's'} no momento)` : ''}.
+        </p>
+        <Botao
+          onClick={async () => {
+            try {
+              const acessos = await listRegistroAcessos();
+              setTotalAcessos(acessos.length);
+              baixarArquivo(
+                `backup-acessos-amarbn-radio-${new Date().toISOString().slice(0, 10)}.csv`,
+                gerarCsvRegistroAcessos(acessos),
+                'text/csv;charset=utf-8',
+              );
+              aoAvisar('Backup de acessos (CSV) baixado.');
+            } catch (e) {
+              aoErro(e instanceof Error ? e.message : 'Não foi possível baixar o backup de acessos.');
+            }
+          }}
+        >
+          Baixar backup de acessos (CSV)
         </Botao>
       </Cartao>
     </div>

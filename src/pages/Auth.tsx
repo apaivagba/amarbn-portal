@@ -4,6 +4,7 @@ import { requireSupabase } from '../lib/supabase';
 import { Botao, Campo, Cartao, Aviso, SelectCampo } from '../components/ui';
 import { listRadioProgramas, verificarCadastroDirecaoColaborador, type CadastroDirecaoColaborador, type RadioPrograma } from '../lib/db';
 import { PopupContratoCadastro, registrarAceiteContrato, type TipoAceiteContrato } from '../components/aceite-contrato';
+import { BotaoEntrarBiometria } from '../components/biometria';
 import type { TelaPublica } from '../App';
 
 const TITULOS: Record<TelaPublica, string> = {
@@ -132,6 +133,10 @@ export default function AuthPage({ tela, irPara }: { tela: TelaPublica; irPara: 
             <Campo name="login" required rotulo="E-mail, CPF, matrícula ou código" placeholder="seu@email.com, CPF, 0001 ou R001" autoComplete="username" />
             <Campo name="senha" type="password" required rotulo="Senha" />
             <Botao disabled={carregando}>{carregando ? 'Entrando…' : 'Entrar'}</Botao>
+            {/* Digital/Face ID ativada neste aparelho (Alex, 18/12/2026):
+                botão só aparece para quem já ativou; sem suporte, aviso
+                simples e o login com senha segue igual. */}
+            <BotaoEntrarBiometria />
             <div className="login-links">
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro'); }}>Criar cadastro de Associado AMARBN</a>
               <a href="#" onClick={(ev) => { ev.preventDefault(); irPara('criar-cadastro-colaborador'); }}>Criar cadastro de Colaborador Rádio Nordeste</a>
