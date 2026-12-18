@@ -155,7 +155,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       <section className="acesso-destaque" aria-label="Área de acesso do usuário">
         <h3>👤 Área de acesso</h3>
         <p className="acesso-explica">
-          <b>Acesso único</b> para a diretoria, associados da AMARBN e colaboradores da Rádio Nordeste FM. Após a autenticação, o portal apresenta as áreas correspondentes ao cadastro do usuário.
+          Acesso exclusivo para a diretoria, associados da AMARBN e colaboradores da Rádio Nordeste FM. Informe seu e-mail, CPF ou código e a sua senha para continuar.
         </p>
         <button type="button" className="btn btn-primario acesso-entrar" onClick={() => irPara('login')}>
           Entrar ›
@@ -173,7 +173,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
           <img src="/logo-amarbn.jpg" alt="Logomarca oficial da AMARBN" className="logo-painel" />
           <h3>💚 Área do Associado AMARBN</h3>
           <ul>
-            <li>Consulta de contribuições e histórico, com pagamento via Pix e carnê</li>
+            <li>Consulta de contribuições e histórico, com contribuição via Pix e carnê</li>
             <li>Emissão de recibos e declaração de adimplência</li>
             <li>Carteirinha digital e participação em votações</li>
           </ul>
@@ -182,7 +182,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
           <img src="/logo-nordeste-grande.png" alt="Logomarca da Rádio Nordeste FM 104,9" className="logo-painel" />
           <h3>📻 Área do Colaborador Rádio Nordeste</h3>
           <ul>
-            <li>Informações do programa e da contribuição</li>
+            <li>Dados do programa, da contribuição e da situação cadastral</li>
             <li>Crachá digital, contrato e declarações</li>
             <li>Notificações e envio de matérias</li>
           </ul>
@@ -194,7 +194,7 @@ export default function Home({ irPara }: { irPara: (tela: TelaPublica) => void }
       {!isSupabaseConfigured && (
         <Aviso
           tipo="info"
-          texto="O portal está temporariamente indisponível. Por favor, tente novamente mais tarde ou procure a diretoria."
+          texto="O portal está temporariamente indisponível. Tente novamente mais tarde ou entre em contato com a diretoria."
         />
       )}
 

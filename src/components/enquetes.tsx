@@ -363,7 +363,7 @@ export function VotacoesArea({
                 ...dados,
               });
               setCriando(false);
-              setOk('Enquete enviada! Ela entra em votação depois que a diretoria avaliar e liberar.');
+              setOk('Enquete enviada com sucesso. A votação será disponibilizada após avaliação e liberação pela diretoria.');
               await carregar();
             }}
           />
@@ -373,7 +373,7 @@ export function VotacoesArea({
       {carregando && <p>Carregando enquetes…</p>}
 
       {!carregando && emVotacao.length === 0 && resultados.length === 0 && minhas.length === 0 && (
-        <Cartao titulo="Nenhuma enquete por aqui ainda">
+        <Cartao titulo="Não há enquetes disponíveis no momento">
           <p style={{ margin: 0 }}>Crie a primeira enquete por meio da opção correspondente. A votação será disponibilizada após avaliação da diretoria.</p>
         </Cartao>
       )}
@@ -444,7 +444,7 @@ export function VotacoesArea({
             aoSalvar={async (dados) => {
               await editarEnquete(origem, editando.id, dados);
               setEditando(null);
-              setOk('Enquete atualizada. Continua aguardando a avaliação da diretoria.');
+              setOk('Enquete atualizada com sucesso. Permanece aguardando a avaliação da diretoria.');
               await carregar();
             }}
           />
@@ -453,7 +453,7 @@ export function VotacoesArea({
 
       {excluindo && (
         <Modal titulo="Excluir minha enquete?" aoFechar={() => setExcluindo(null)}>
-          <p>A enquete <strong>{excluindo.pergunta}</strong> será excluída. Não é possível desfazer.</p>
+          <p>A enquete <strong>{excluindo.pergunta}</strong> será excluída. Esta ação não poderá ser desfeita.</p>
           <div className="acoes">
             <button className="btn btn-fantasma-escuro" onClick={() => setExcluindo(null)}>Cancelar</button>
             <button

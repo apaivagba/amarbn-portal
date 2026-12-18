@@ -246,7 +246,7 @@ export function AbaNotificacoesPessoa({
       >
         <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
 {ocultarContribuicao
-            ? 'Comunicados e avisos da diretoria. Na condição de agregado do programa, não são emitidas notificações de contribuição, cuja responsabilidade é do responsável pelo programa.'
+            ? 'Comunicados e avisos da diretoria. Na condição de agregado do programa, não são emitidas notificações de contribuição, de responsabilidade exclusiva do responsável pelo programa.'
             : 'Comunicados da diretoria e registros relativos às contribuições, incluindo comunicação de pagamento, pendência de baixa, baixa realizada, recibo, vencimento e atraso. Consulte esta área para acompanhar a situação cadastral.'}
         </p>
         {erroLocal && <Aviso tipo="erro" texto={erroLocal} />}

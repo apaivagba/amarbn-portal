@@ -29,11 +29,11 @@ export function BotaoAlterarSenha({
     const nova = String(fd.get('nova_senha') ?? '');
     const confirma = String(fd.get('confirma_senha') ?? '');
     if (nova.length < 6) {
-      setErroModal('A nova senha precisa ter pelo menos 6 caracteres.');
+      setErroModal('A nova senha deve conter, no mínimo, 6 caracteres.');
       return;
     }
     if (nova !== confirma) {
-      setErroModal('As senhas não conferem. Digite a mesma senha nos dois campos.');
+      setErroModal('As senhas informadas não conferem. Informe a mesma senha nos dois campos.');
       return;
     }
     setSalvando(true);
@@ -44,7 +44,7 @@ export function BotaoAlterarSenha({
       aoAvisar(
         criado
           ? `Acesso de ${alvo.nome} criado com a nova senha (login: ${alvo.login}).`
-          : `Senha de ${alvo.nome} alterada com sucesso. Vale já no próximo login.`,
+          : `Senha de ${alvo.nome} alterada com sucesso. A nova senha será utilizada a partir da próxima autenticação.`,
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Não foi possível alterar a senha.';
@@ -66,9 +66,9 @@ export function BotaoAlterarSenha({
       {aberto && (
         <Modal titulo={`Alterar senha — ${alvo.nome}`} aoFechar={() => setAberto(false)}>
           <p style={{ fontSize: '0.92rem' }}>
-            Login de acesso: <strong>{alvo.login}</strong>. A nova senha vale já no
-            próximo login da pessoa, no portal da AMARBN, na área da Rádio e no
-            Portal de Notícias.
+            Identificação de acesso: <strong>{alvo.login}</strong>. A nova senha será
+            utilizada a partir da próxima autenticação da pessoa, no portal da AMARBN,
+            na área da Rádio e no Portal de Notícias.
           </p>
           {erroModal && <Aviso tipo="erro" texto={erroModal} />}
           <form onSubmit={salvar}>
@@ -123,9 +123,9 @@ export function BotaoMinhaSenha() {
     const atual = String(fd.get('senha_atual') ?? '');
     const nova = String(fd.get('nova_senha') ?? '');
     const confirma = String(fd.get('confirma_senha') ?? '');
-    if (nova.length < 6) { setErroModal('A nova senha precisa ter pelo menos 6 caracteres.'); return; }
-    if (nova !== confirma) { setErroModal('As senhas não conferem. Digite a mesma nova senha nos dois campos.'); return; }
-    if (nova === atual) { setErroModal('A nova senha é igual à atual. Escolha uma diferente.'); return; }
+    if (nova.length < 6) { setErroModal('A nova senha deve conter, no mínimo, 6 caracteres.'); return; }
+    if (nova !== confirma) { setErroModal('As senhas informadas não conferem. Informe a mesma nova senha nos dois campos.'); return; }
+    if (nova === atual) { setErroModal('A nova senha é idêntica à atual. Defina uma senha diferente.'); return; }
     setSalvando(true); setErroModal(''); setOkModal('');
     try {
       const sb = requireSupabase();
@@ -138,7 +138,7 @@ export function BotaoMinhaSenha() {
       const { error: erroUpdate } = await sb.from('usuarios')
         .update({ senha_hash: await hashSenha(nova) }).eq('id', sessao!.usuarioId);
       if (erroUpdate) throw erroUpdate;
-      setOkModal('Senha alterada com sucesso! Vale já no próximo login.');
+      setOkModal('Senha alterada com sucesso. A nova senha será utilizada a partir da próxima autenticação.');
       e.currentTarget.reset();
     } catch (err) {
       setErroModal(err instanceof Error ? err.message : 'Não foi possível alterar a senha.');

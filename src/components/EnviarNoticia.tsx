@@ -59,8 +59,8 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
               const fonteImagem = String(fd.get('fonteImagem') || '').trim();
               const arquivo = fd.get('imagem') as File | null;
               const temImagemNova = !!arquivo && arquivo.size > 0;
-              if (!fonteNoticia) throw new Error('Informe a fonte da notícia: de onde você buscou essa informação.');
-              if (temImagemNova && !fonteImagem) throw new Error('Informe a fonte da imagem: de onde a imagem foi tirada.');
+              if (!fonteNoticia) throw new Error('Informe a fonte da notícia.');
+              if (temImagemNova && !fonteImagem) throw new Error('Informe a fonte da imagem.');
               let textoBase = String(fd.get('texto')).trim()
                 .replace(/^\[img:[^\]]+\]\s*/, '')
                 .replace(/\n*Fonte:.*$/s, '');
@@ -71,7 +71,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
               } else if (editando) {
                 const m = (editando.texto ?? '').match(/^\[img:[^\]]+\]\s*/);
                 marcadorImg = m ? m[0] : '';
-                if (marcadorImg && !fonteImagem) throw new Error('Informe a fonte da imagem: de onde a imagem foi tirada.');
+                if (marcadorImg && !fonteImagem) throw new Error('Informe a fonte da imagem.');
               }
               const textoFinal = `${marcadorImg}${textoBase}\n\nFonte: ${fonteNoticia}` +
                 (fonteImagem ? `\nImagem: ${fonteImagem}` : '') +
@@ -101,7 +101,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
               setOk(
                 editando
                   ? 'Notícia atualizada.'
-                  : 'Matéria enviada! Ela aguarda a aprovação da diretoria para ser publicada no portal.',
+                  : 'Matéria enviada com sucesso. A publicação aguarda a aprovação da diretoria.',
               );
             } catch (err) {
               setErro(err instanceof Error ? err.message : 'Não foi possível enviar a matéria.');
@@ -119,19 +119,19 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
             <label>Imagem da notícia (anexar foto)</label>
             <input name="imagem" type="file" accept="image/*" />
             <span style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
-              {editando ? 'Envie outra imagem só se quiser trocar a atual. ' : ''}
+              {editando ? 'Envie nova imagem apenas se desejar substituir a atual. ' : ''}
               A imagem aparece na notícia publicada.
             </span>
           </div>
           <Campo
             name="fonteImagem"
-            rotulo="Fonte da imagem (de onde a imagem foi tirada) — obrigatória ao anexar"
+            rotulo="Fonte da imagem — obrigatória ao anexar"
             placeholder="Ex.: Prefeitura de Guarabira / foto de João Silva"
           />
           <Campo
             name="fonteNoticia"
             required
-            rotulo="Fonte da notícia (de onde você buscou essa informação)"
+            rotulo="Fonte da notícia"
             placeholder="Ex.: Governo da Paraíba / assessoria da AMARBN"
           />
           <Campo
@@ -158,7 +158,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
 
       <Cartao titulo="Minhas notícias">
         {lista.length === 0 ? (
-          <p>Você ainda não enviou nenhuma matéria.</p>
+          <p>Não há matérias enviadas no momento.</p>
         ) : (
           <div className="tabela-wrap">
             <table className="tabela">
@@ -187,7 +187,7 @@ export function EnviarNoticia({ nome, autorRef }: { nome: string; autorRef: stri
         <Modal titulo="Excluir notícia?" aoFechar={() => setExcluindo(null)}>
           <p>
             A notícia <strong>{excluindo.titulo}</strong> será excluída do carrossel da página
-            inicial. Não é possível desfazer.
+            inicial. Esta ação não poderá ser desfeita.
           </p>
           <div className="botoes">
             <Botao variante="secundario" onClick={() => setExcluindo(null)}>Cancelar</Botao>

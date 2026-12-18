@@ -231,7 +231,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
         {bloqueado && (
           <Aviso
             tipo="erro"
-            texto={`🔒 Acesso bloqueado: você não confirmou o recebimento da remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a diretoria liberar a remuneração. Sua carteira digital/crachá, o contrato voluntário e os requerimentos de documentação estão bloqueados. Confirme o recebimento na aba Remunerações para restabelecer os acessos correspondentes.`}
+            texto={`🔒 Acesso restrito: não foi confirmada a remuneração de ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)})`).join(', ')} no prazo de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias após a liberação pela diretoria. A carteira digital/crachá, o contrato voluntário e os requerimentos de documentação encontram-se temporariamente indisponíveis. Confirme o recebimento na área de Remunerações para restabelecer os acessos correspondentes.`}
           />
         )}
         {ehResponsavel && confirmacoes.some((c) => c.status === 'aguardando') && (
@@ -280,7 +280,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
             <div className="rotulo">Programa</div>
           </div>
           <div className="cartao indicador">
-            <div className="valor">{ehResponsavel ? brl(colaborador.valor_mensalidade) : 'Sem custo'}</div>
+            <div className="valor">{ehResponsavel ? brl(colaborador.valor_mensalidade) : 'Sem contribuição'}</div>
             <div className="rotulo">{ehOperador ? 'Operador de Áudio' : ehResponsavel ? 'Contribuição mensal — responsável' : 'Agregado do programa'}</div>
           </div>
           <div className={`cartao indicador ${!ehResponsavel || situacao === 'Em dia' ? 'destaque' : 'erro'}`}>
@@ -294,16 +294,17 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
 
         {ehAgregado && (
           <div style={{ marginTop: 14 }}>
-            <Aviso tipo="info" texto={`👥 Você é agregado do programa ${colaborador.programa?.nome ?? ''}, sem custo. A contribuição é uma só e a responsabilidade é só do responsável${colaborador.responsavel_programa_nome ? ` (${colaborador.responsavel_programa_nome})` : ''}. Você não recebe cobrança nem notificação de contribuição.`} />
+            <Aviso tipo="info" texto={`👥 Cadastro vinculado ao programa ${colaborador.programa?.nome ?? ''} na condição de agregado, sem contribuição. A contribuição do programa é única e de responsabilidade exclusiva do responsável${colaborador.responsavel_programa_nome ? ` (${colaborador.responsavel_programa_nome})` : ''}, na condição de doação voluntária à AMARBN. Não são emitidas cobranças nem notificações de contribuição ao agregado.`} />
           </div>
         )}
 
         {(!colaborador.cpf || !colaborador.telefone || !colaborador.email) && (
           <div style={{ marginTop: 14 }}>
-            <Cartao titulo="✏️ Complete seu cadastro">
+            <Cartao titulo="✏️ Conclusão do cadastro">
               <p style={{ marginTop: 0 }}>
-                Seu cadastro foi previamente registrado pela direção e criou sua senha. Agora preencha o
-                restante dos seus dados — nome completo, CPF e contatos — para finalizar.
+                Seu cadastro foi registrado pela direção e a senha de acesso já foi definida.
+                Complete as informações cadastrais — nome completo, CPF e contatos — para
+                concluir o cadastro.
               </p>
               {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
               <form
@@ -325,16 +326,16 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                       whatsapp: String(fd.get('telefone') || '').trim(),
                       situacao: 'ativo',
                     });
-                    setOkMsg('Cadastro completado. Obrigado!');
+                    setOkMsg('Cadastro concluído com sucesso. Agradecemos a colaboração.');
                     await carregar();
                   } catch (err) {
-                    setErro(err instanceof Error ? err.message : 'Não foi possível completar o cadastro.');
+                    setErro(err instanceof Error ? err.message : 'Não foi possível concluir o cadastro.');
                   }
                 }}
               >
                 <Campo name="nome" required rotulo="Nome completo" defaultValue={colaborador.nome} />
                 <Campo name="cpf" required rotulo="CPF" placeholder="000.000.000-00" defaultValue={colaborador.cpf ?? ''} />
-                <Campo name="email" type="email" rotulo="E-mail (recomendado para entrar com e-mail ou CPF)" placeholder="seu@email.com" defaultValue={colaborador.email ?? ''} />
+                <Campo name="email" type="email" rotulo="E-mail (recomendado para o acesso)" placeholder="seu@email.com" defaultValue={colaborador.email ?? ''} />
                 <Campo name="telefone" required rotulo="Telefone / WhatsApp" placeholder="(83) 99999-9999" defaultValue={colaborador.telefone ?? colaborador.whatsapp ?? ''} />
                 <Botao>Salvar meus dados</Botao>
               </form>
@@ -361,10 +362,10 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
 
         {aba === 'programa' && (
         <div style={{ marginTop: 14 }}>
-          <Cartao titulo="Escolha o nome do seu programa para finalizar o seu cadastro completo">
+          <Cartao titulo="Vinculação ao programa para conclusão do cadastro">
             {!ehOperador && (
               <p style={{ marginTop: 0 }}>
-                Escolha o programa que você participa e marque se você é o <b>responsável</b> pela contribuição dele. Se não for, você fica como <b>agregado, sem custo</b> e sem notificação de contribuição.
+                Selecione o programa do qual participa e indique se é o <b>responsável</b> pela contribuição correspondente. Caso não seja, o cadastro será vinculado na condição de <b>agregado, sem contribuição</b> e sem notificações de contribuição.
               </p>
             )}
             {okMsg && <Aviso tipo="sucesso" texto={okMsg} />}
@@ -444,8 +445,8 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                   }
                   setOkMsg(salvoPrograma.aviso_papel_programa
                     ?? (salvoPrograma.papel_programa === 'responsavel'
-                      ? 'Cadastro completo salvo: você é o responsável pela contribuição do programa.'
-                      : 'Programa registrado. Na condição de agregado, não há cobrança nem emissão de notificações de contribuição.'));
+                      ? 'Cadastro concluído com sucesso. Você consta como responsável pela contribuição do programa, na condição de doação voluntária à AMARBN.'
+                      : 'Vinculação ao programa registrada. Na condição de agregado, não há cobrança nem emissão de notificações de contribuição.'));
                   await carregar();
                 } catch (err) {
                   setErro(err instanceof Error ? err.message : 'Não foi possível salvar.');
@@ -454,7 +455,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
             >
               <SelectCampo
                 name="programa"
-                rotulo="Qual programa você participa?"
+                rotulo="Programa do qual participa"
                 value={programaSel}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -485,8 +486,8 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
               <fieldset style={{ border: '1px solid var(--borda)', borderRadius: 10, padding: '10px 12px', margin: '0 0 12px' }}>
                 <legend style={{ fontWeight: 700, color: 'var(--muted)', padding: '0 6px' }}>
                   {ehOperador
-                    ? 'Programas em que você é o operador (pode marcar vários)'
-                    : 'Programas dos quais você participa (pode marcar vários)'}
+                    ? 'Programas nos quais atua como operador (é possível selecionar vários)'
+                    : 'Programas dos quais participa (é possível selecionar vários)'}
                 </legend>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   {programas.map((prog) => (
@@ -504,7 +505,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                 </div>
                 {ehOperador && (
                   <p style={{ color: 'var(--muted)', fontSize: '0.88rem', margin: '6px 0 0' }}>
-                    Operador pode atuar em mais de um programa: marque todos os programas em que você opera.
+                    O operador pode atuar em mais de um programa. Selecione todos os programas nos quais atua.
                   </p>
                 )}
               </fieldset>
@@ -578,17 +579,17 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                         checked={!souResponsavel}
                         onChange={() => setSouResponsavel(false)}
                       />
-                      Não, sou agregado do programa (sem custo)
+                      Não, sou agregado do programa (sem contribuição)
                     </label>
                   </fieldset>
                   {conflitoResponsavel && (
-                    <Aviso tipo="erro" texto={`⚠️ Este programa já tem um responsável pela contribuição (${responsavelSelecionado?.nome}). Ao salvar, você entra como agregado, sem custo — só a diretoria pode transferir a responsabilidade.`} />
+                    <Aviso tipo="erro" texto={`⚠️ Este programa já possui responsável pela contribuição (${responsavelSelecionado?.nome}). Ao salvar, o cadastro será vinculado na condição de agregado, sem contribuição. A transferência de responsabilidade é atribuição exclusiva da diretoria.`} />
                   )}
                   {souResponsavel && (
                     <>
                       <Campo
                         name="valor_contribuicao"
-                        rotulo="Valor da contribuição mensal para a Rádio (R$)"
+                        rotulo="Valor mensal da doação voluntária à AMARBN (R$)"
                         type="number"
                         min="0.01"
                         step="0.01"
@@ -609,12 +610,12 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                         placeholder="Ex.: 50,00"
                       />
                       <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
-                        Os valores ficam registrados separados: quanto vai para a <b>Rádio</b> e
-                        quanto vai para o <b>Operador</b> do programa.
+                        Os valores são registrados separadamente: a <b>doação voluntária destinada
+                        à AMARBN</b> e a remuneração do <b>operador</b> do programa.
                       </p>
                       <p style={{ color: 'var(--muted)', fontSize: '0.92rem' }}>
-                        <b>Vencimento:</b> dia {colaborador.dia_vencimento}. Ao salvar, o cadastro fica completo
-                        e as contribuições do ano são geradas neste valor.
+                        <b>Vencimento:</b> dia {colaborador.dia_vencimento}. Ao salvar, o cadastro será concluído
+                        e as contribuições do ano serão geradas com base neste valor.
                       </p>
                     </>
                   )}
@@ -677,7 +678,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                 .map((ano) => <option key={ano} value={ano}>{ano}</option>)}
             </SelectCampo>
             {mensalidades.length === 0 && !(colaborador.valor_mensalidade > 0) ? (
-              <p>Nenhuma contribuição gerada ainda.</p>
+              <p>Não há contribuições registradas no momento.</p>
             ) : (
               <div className="tabela-wrap">
                 <table className="tabela">
@@ -804,7 +805,7 @@ export default function RadioArea({ colaboradorIdDireto, embutido }: { colaborad
                   tipo={c.status === 'aguardando' ? 'info' : 'erro'}
                   texto={c.status === 'aguardando'
                     ? `⏳ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): aguardando confirmação da diretoria — recibo liberado após a confirmação do recebimento.`
-                    : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): não confirmado pela diretoria (o valor não foi identificado). Verifique o Pix e comunique novamente na contribuição via Pix.`}
+                    : `⚠️ ${competenciaLabel(c.competencia)} (${brl(c.valor)}): recebimento não confirmado pela diretoria, por não ter sido identificado o valor. Verifique a contribuição realizada e comunique-a novamente na área de contribuição via Pix.`}
                 />
               ))}
               {mensalidades.some((m) => m.situacao === 'pago') && (
@@ -946,9 +947,9 @@ function CrachaColaborador({
       const url = await uploadFotoColaborador(colaborador.id, arquivo);
       await saveRadioColaborador({ id: colaborador.id, foto_url: url });
       await aoRecarregar();
-      setMsgFoto('Foto enviada.');
+      setMsgFoto('Fotografia enviada com sucesso.');
     } catch (err) {
-      setErroFoto(err instanceof Error ? err.message : 'Não foi possível enviar a foto.');
+      setErroFoto(err instanceof Error ? err.message : 'Não foi possível enviar a fotografia.');
     } finally {
       setEnviandoFoto(false);
     }
@@ -1061,12 +1062,12 @@ function avisosDerivadosColaborador(
       if (conf) avisos.push({
         id: `pendente-baixa-${m.id}`, icone: '⏳',
         titulo: `Pendente de baixa — ${competenciaLabel(m.competencia)}`,
-        detalhe: `${brl(m.valor)} comunicado${conf.comprovante_url ? ' com comprovante' : ''}; aguardando a diretoria conferir e liberar o recibo.`,
+        detalhe: `${brl(m.valor)} comunicado${conf.comprovante_url ? ' com comprovante' : ''}; aguardando conferência da diretoria e liberação do recibo.`,
       });
       else if (m.vencimento < hoje) avisos.push({
         id: `vencida-${m.id}`, icone: '⚠️',
         titulo: `Contribuição vencida — ${competenciaLabel(m.competencia)}`,
-        detalhe: `${brl(m.valor)} • venceu em ${formatarData(m.vencimento)}. Selecione “Notificar contribuição” nas contribuições para pagar no Pix e anexar o comprovante.`,
+        detalhe: `${brl(m.valor)} • vencimento em ${formatarData(m.vencimento)}. Acesse a área de contribuições para realizar a contribuição via Pix, anexar o comprovante e selecionar “Notificar contribuição”.`,
       });
       else if (m.vencimento === hoje) avisos.push({
         id: `vence-hoje-${m.id}`, icone: '📅',
@@ -1077,7 +1078,7 @@ function avisosDerivadosColaborador(
   pagamentos.slice(0, 3).forEach((pg) => avisos.push({
     id: `recibo-radio-${pg.id}`, icone: '🧾',
     titulo: 'Recibo da contribuição liberado',
-    detalhe: `${pg.mensalidade ? competenciaLabel(pg.mensalidade.competencia) : ''} • ${brl(pg.valor)} • baixe em "Minhas contribuições".`,
+    detalhe: `${pg.mensalidade ? competenciaLabel(pg.mensalidade.competencia) : ''} • ${brl(pg.valor)} • disponível em "Minhas contribuições".`,
     data: formatarData(pg.data_pagamento),
   }));
   return avisos;
@@ -1138,7 +1139,7 @@ function PagarRadioPix({
   if (!config.radio_pix_chave) {
     return (
       <Cartao titulo="Contribuição via Pix">
-        <Aviso tipo="info" texto="A chave Pix da rádio ainda não foi configurada pela administração. Procure a administração ou pague diretamente na sede." />
+        <Aviso tipo="info" texto="A contribuição via Pix está temporariamente indisponível. Entre em contato com a diretoria ou realize a contribuição diretamente na sede." />
         <div className="tabela-wrap">
           <table className="tabela">
             <thead>
@@ -1194,7 +1195,7 @@ function PagarRadioPix({
                 setTimeout(() => setCopiado(false), 2500);
               }}
             >
-              {copiado ? 'Copiado!' : 'Copiar código Pix'}
+              {copiado ? 'Código Pix copiado' : 'Copiar código Pix'}
             </Botao>
           </div>
           {msgConf && <Aviso tipo="sucesso" texto={msgConf} />}
@@ -1230,7 +1231,7 @@ function PagarRadioPix({
                             competencia: mensalidade.competencia, valor: mensalidade.valor,
                             titular_conta: titularConta.trim(),
                           });
-                          setMsgConf('Titular da conta informado. A diretoria já pode identificar o comprovante.');
+                          setMsgConf('Titular da conta informado. A informação auxiliará a diretoria na identificação da contribuição.');
                           await aoConfirmar();
                         } catch (e) {
                           setErroConf(e instanceof Error ? e.message : 'Não foi possível informar o titular.');
@@ -1271,7 +1272,7 @@ function PagarRadioPix({
                   style={{ width: '100%', padding: '14px 16px', fontSize: '1.05rem' }}
                   disabled={confirmando}
                   onClick={async () => {
-                    if (!window.confirm(`Confirma a realização do pagamento via Pix da contribuição de ${brl(mensalidade.valor)} referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria vai verificar o recebimento do valor e só então liberar o recibo.`)) return;
+                    if (!window.confirm(`Confirma a realização da contribuição via Pix, no valor de ${brl(mensalidade.valor)}, referente a ${competenciaLabel(mensalidade.competencia)}? A diretoria verificará o recebimento e, após a confirmação, liberará o recibo.`)) return;
                     setConfirmando(true);
                     setErroConf('');
                     setMsgConf('');
@@ -1290,8 +1291,8 @@ function PagarRadioPix({
                         telefone: colaborador.whatsapp || colaborador.telefone || undefined,
                       });
                       setMsgConf(jaExistia
-                        ? 'Sua confirmação já estava registrada e aguarda a diretoria.'
-                        : 'Contribuição comunicada! Agora aguarde a diretoria verificar o recebimento — o recibo será liberado após a confirmação.');
+                        ? 'A comunicação desta contribuição já se encontra registrada e aguarda a conferência da diretoria.'
+                        : 'Contribuição comunicada com sucesso. Aguarde a verificação do recebimento pela diretoria; o recibo será liberado após a confirmação.');
                       await aoConfirmar();
                     } catch (e) {
                       setErroConf(e instanceof Error ? e.message : 'Não foi possível comunicar a contribuição.');
@@ -1300,18 +1301,18 @@ function PagarRadioPix({
                     }
                   }}
                 >
-                  {confirmando ? 'Comunicando…' : '💬 Notificar contribuição — já fiz o Pix'}
+                  {confirmando ? 'Comunicando…' : '💬 Notificar contribuição realizada via Pix'}
                 </Botao>
               </div>
             </>
           )}
-          <Aviso tipo="info" texto='Depois de fazer a contribuição, anexe o comprovante e selecione “Notificar contribuição”. O registro permanecerá pendente até a conferência e a baixa pela diretoria, com posterior emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.' />
+          <Aviso tipo="info" texto='Após realizar a contribuição, anexe o comprovante e selecione “Notificar contribuição”. O registro permanecerá pendente até a conferência e a baixa pela diretoria, com posterior emissão do recibo. O acompanhamento pode ser realizado na área de Notificações.' />
           {numeroWhatsFinanceiro && (
             <div className="acoes">
               <a
                 className="btn btn-secundario"
                 href={`https://wa.me/${numeroWhatsFinanceiro}?text=${encodeURIComponent(
-                  `Olá! Sou ${colaborador.nome}, código ${colaborador.codigo}. Fiz a contribuição referente a ${competenciaLabel(mensalidade.competencia)} no valor de ${brl(mensalidade.valor)} via Pix. Segue o comprovante para confirmação e emissão do recibo da contribuição.`,
+                  `Prezados, sou ${colaborador.nome}, código ${colaborador.codigo}. Realizei a contribuição referente a ${competenciaLabel(mensalidade.competencia)}, no valor de ${brl(mensalidade.valor)}, via Pix. Encaminho o comprovante para confirmação e emissão do recibo correspondente.`,
                 )}`}
                 target="_blank"
                 rel="noreferrer"
@@ -1376,7 +1377,7 @@ function AlterarSenhaColaborador() {
         try {
           const fd = new FormData(e.currentTarget);
           const nova = String(fd.get('novaSenha'));
-          if (nova.length < 6) throw new Error('A nova senha precisa ter ao menos 6 caracteres.');
+          if (nova.length < 6) throw new Error('A nova senha deve conter, no mínimo, 6 caracteres.');
           const sb = requireSupabase();
           const { error } = await sb
             .from('usuarios')
@@ -1423,8 +1424,8 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
 
   async function solicitar() {
     if (!descricao.trim()) { setErro('Descreva a atividade para solicitar a declaração.'); return; }
-    if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo: são dados essenciais para a declaração ser válida.'); return; }
-    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início: têm que constar na declaração.'); return; }
+    if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo, informações essenciais para a validade da declaração.'); return; }
+    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início, informações que devem constar na declaração.'); return; }
     setEnviando(true); setErro(''); setMsg('');
     try {
       await solicitarDeclaracao({
@@ -1489,7 +1490,7 @@ function SolicitarDeclaracao({ colaborador }: { colaborador: RadioColaborador })
                   Solicitada em {formatarData(s.solicitado_em.slice(0, 10))} —{' '}
                   {s.status === 'aguardando' && '⏳ aguardando aprovação do Diretor Geral'}
                   {s.status === 'aprovada' && '✅ aprovada'}
-                  {s.status === 'recusada' && '❌ não aprovada — procure a direção da rádio'}
+                  {s.status === 'recusada' && '❌ não aprovada — entre em contato com a direção da rádio'}
                 </span>
               </p>
               {s.status === 'aprovada' && (
@@ -1573,7 +1574,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
     try {
       const url = await reduzirImagem(arquivo, 480);
       setSelfie(url);
-    } catch { setErro('Não foi possível ler a selfie. Tente outra foto.'); }
+    } catch { setErro('Não foi possível processar a fotografia enviada. Tente outra imagem.'); }
   }
 
   async function carregar() {
@@ -1586,9 +1587,9 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
 
   async function gerar() {
     if (!descricao.trim()) { setErro('Descreva as atividades que você exerce na rádio.'); return; }
-    if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo: são dados essenciais para o contrato ser válido.'); return; }
-    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início: têm que constar no contrato.'); return; }
-    if (!assinou && !selfie) { setErro('Assine desenhando na tela ou envie uma selfie para assinar o contrato.'); return; }
+    if (!rg.trim() || !endereco.trim()) { setErro('Informe o RG e o endereço completo, informações essenciais para a validade do contrato.'); return; }
+    if (!cargaHoraria.trim() || !dataInicio) { setErro('Informe a carga horária semanal e a data de início, informações que devem constar no contrato.'); return; }
+    if (!assinou && !selfie) { setErro('Registre a assinatura na tela ou envie uma fotografia para a formalização do contrato.'); return; }
     setEnviando(true); setErro(''); setMsg('');
     try {
       await solicitarContrato({
@@ -1609,7 +1610,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
         selfie_url: selfie || undefined,
       });
       setDescricao(''); limparAssinatura(); setSelfie('');
-      setMsg('Contrato gerado! Ele foi enviado para a direção da rádio verificar e validar. Assim que for validado, o PDF fica disponível aqui para baixar.');
+      setMsg('Contrato gerado com sucesso e encaminhado à direção da rádio para verificação e validação. Após a validação, o documento em PDF estará disponível nesta área para download.');
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível gerar o contrato.');
@@ -1666,7 +1667,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
         />
       </label>
       <p style={{ fontSize: '0.9rem', margin: '10px 0 4px' }}>
-        <b>Assine o contrato</b> desenhando com o dedo na tela <b>ou</b> enviando uma selfie:
+        <b>Assine o contrato</b> registrando a assinatura na tela <b>ou</b> enviando uma fotografia:
       </p>
       <canvas
         ref={canvasRef}
@@ -1681,7 +1682,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
       <div className="acoes" style={{ margin: '8px 0' }}>
         <Botao variante="secundario" onClick={limparAssinatura}>Limpar assinatura</Botao>
         <Botao variante="secundario" onClick={() => inputSelfieRef.current?.click()}>
-          {selfie ? 'Trocar selfie' : 'Tirar / enviar selfie'}
+          {selfie ? 'Substituir fotografia' : 'Enviar fotografia'}
         </Botao>
         {selfie && <img src={selfie} alt="Selfie de identificação" style={{ height: 56, borderRadius: 8 }} />}
       </div>
@@ -1707,7 +1708,7 @@ function MeuContrato({ colaborador }: { colaborador: RadioColaborador }) {
                   Gerado em {formatarData(c.solicitado_em.slice(0, 10))} —{' '}
                   {c.status === 'aguardando' && '⏳ aguardando validação da direção da rádio'}
                   {c.status === 'validado' && '✅ validado'}
-                  {c.status === 'recusado' && '❌ não validado — procure a direção da rádio'}
+                  {c.status === 'recusado' && '❌ não validado — entre em contato com a direção da rádio'}
                 </span>
               </p>
               {c.status === 'validado' && (
@@ -1764,7 +1765,7 @@ function BloqueioOperador({ titulo, bloqueantes, aoConfirmar }: {
     <div>
       <Aviso
         tipo="erro"
-        texto={`🔒 ${titulo}: remuneração liberada pela diretoria e não confirmada em até ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias — ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)}${r.pago_em ? `, liberada em ${formatarDataHora(r.pago_em)}` : ''})`).join('; ')}. Só libera após você confirmar o recebimento.`}
+        texto={`🔒 ${titulo}: remuneração liberada pela diretoria e não confirmada no prazo de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias — ${bloqueantes.map((r) => `${brl(r.valor)} (${competenciaLabel(r.competencia)}${r.pago_em ? `, liberada em ${formatarDataHora(r.pago_em)}` : ''})`).join('; ')}. O acesso será restabelecido após a confirmação do recebimento.`}
       />
       {bloqueantes.map((r) => (
         <p key={r.id} style={{ margin: '8px 0 0' }}>
@@ -1772,7 +1773,7 @@ function BloqueioOperador({ titulo, bloqueantes, aoConfirmar }: {
             className="btn btn-secundario"
             disabled={confirmando === r.id}
             onClick={async () => {
-              if (!window.confirm(`O valor de ${brl(r.valor)} referente a ${competenciaLabel(r.competencia)} já caiu para você?`)) return;
+              if (!window.confirm(`Confirma o recebimento do valor de ${brl(r.valor)}, referente a ${competenciaLabel(r.competencia)}?`)) return;
               setConfirmando(r.id);
               try {
                 await confirmarRecebimentoRemuneracao(r.id);
@@ -1812,14 +1813,15 @@ function RemuneracoesOperador({ colaborador, lista, aoRecarregar }: { colaborado
       <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
         Suas remunerações como operador de áudio. Quando a diretoria liberar e o valor cair para
         você, selecione “Confirmar recebimento” em até {PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias:
-        passado esse prazo sem confirmar, sua carteira digital/crachá, o contrato voluntário e os
-        requerimentos de documentação ficam bloqueados até a confirmação. A diretoria verifica do
-        outro lado e só então o recibo é liberado.
+        transcorrido esse prazo sem a confirmação, a carteira digital/crachá, o contrato
+        voluntário e os requerimentos de documentação permanecerão temporariamente
+        indisponíveis até a regularização. Após a verificação pela diretoria, o recibo
+        será liberado.
       </p>
       {msg && <Aviso tipo="sucesso" texto={msg} />}
       {erro && <Aviso tipo="erro" texto={erro} />}
       {lista.length === 0 ? (
-        <p>Nenhuma remuneração lançada ainda. A diretoria define o valor e lança as remunerações mensais.</p>
+        <p>Não há remunerações registradas no momento. Os valores mensais são definidos e registrados pela diretoria.</p>
       ) : (
         <div className="tabela-wrap">
           <table className="tabela">
@@ -1837,12 +1839,12 @@ function RemuneracoesOperador({ colaborador, lista, aoRecarregar }: { colaborado
                     </span>
                     {r.status === 'pendente' && (() => {
                       const prazo = prazoConfirmacaoRemuneracao(r);
-                      if (!prazo) return <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>aguardando a diretoria marcar como paga</div>;
+                      if (!prazo) return <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: 2 }}>aguardando o registro da liberação pela diretoria</div>;
                       return (
                         <div style={{ fontSize: '0.8rem', color: prazo.vencida ? 'var(--erro, #b00020)' : 'var(--muted)', marginTop: 2 }}>
                           {prazo.vencida
-                            ? `🔒 prazo de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias vencido (liberada em ${r.pago_em ? formatarDataHora(r.pago_em) : ''}) — carteira digital, contrato e requerimentos bloqueados até confirmar`
-                            : `liberada em ${r.pago_em ? formatarDataHora(r.pago_em) : ''} — confirme em até ${prazo.diasRestantes} dia(s) para não bloquear sua carteira digital e requerimentos`}
+                            ? `🔒 Prazo de ${PRAZO_CONFIRMACAO_REMUNERACAO_DIAS} dias transcorrido (liberação em ${r.pago_em ? formatarDataHora(r.pago_em) : ''}) — carteira digital, contrato e requerimentos temporariamente indisponíveis até a confirmação do recebimento`
+                            : `liberada em ${r.pago_em ? formatarDataHora(r.pago_em) : ''} — confirme o recebimento em até ${prazo.diasRestantes} dia(s) para manter disponíveis a carteira digital e os requerimentos`}
                         </div>
                       );
                     })()}
@@ -1856,13 +1858,13 @@ function RemuneracoesOperador({ colaborador, lista, aoRecarregar }: { colaborado
                         className="btn btn-secundario"
                         disabled={confirmando === r.id}
                         onClick={async () => {
-                          if (!window.confirm(`O valor de ${brl(r.valor)} referente a ${competenciaLabel(r.competencia)} já caiu para você?`)) return;
+                          if (!window.confirm(`Confirma o recebimento do valor de ${brl(r.valor)}, referente a ${competenciaLabel(r.competencia)}?`)) return;
                           setConfirmando(r.id);
                           setErro('');
                           setMsg('');
                           try {
                             await confirmarRecebimentoRemuneracao(r.id);
-                            setMsg('Recebimento confirmado! Aguarde a diretoria confirmar do outro lado para o recibo ser liberado.');
+                            setMsg('Recebimento confirmado com sucesso. Aguarde a confirmação pela diretoria para a liberação do recibo.');
                             await carregar();
                           } catch (e) {
                             setErro(e instanceof Error ? e.message : 'Não foi possível confirmar.');
