@@ -371,8 +371,8 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
 }) {
   const ehDiretoria = sessao.papel === 'admin';
   const lados: { id: LadoDiretoria; rotulo: string; descricao: string; logo: string; cadastro: string }[] = [];
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) lados.push({ id: 'amarbn', rotulo: '🏛️ AMARBN', descricao: 'Associados AMARBN, contribuições, financeiro e documentos da associação', logo: '/logo-amarbn.jpg', cadastro: sessao.associadoId ? '💚 Cadastro de Associado AMARBN vinculado a este acesso.' : '💚 Cadastro de Associado ainda não vinculado; o registro pode ser concluído nesta área.' });
-  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) lados.push({ id: 'radio', rotulo: '📻 Rádio Nordeste FM', descricao: 'Programas, Colaboradores Rádio Nordeste e financeiro da rádio', logo: '/logo-nordeste-grande.png', cadastro: sessao.colaboradorId ? '🎙️ Cadastro de Colaborador Rádio Nordeste vinculado a este acesso.' : '🎙️ Cadastro de Colaborador ainda não vinculado; o registro pode ser concluído nesta área.' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'amarbn')) lados.push({ id: 'amarbn', rotulo: '🏛️ AMARBN', descricao: 'Associados, contribuições, financeiro e documentos da AMARBN', logo: '/logo-amarbn.jpg', cadastro: sessao.associadoId ? '💚 Cadastro de Associado AMARBN vinculado a este acesso.' : '💚 Cadastro de Associado AMARBN ainda não vinculado a este acesso; o registro pode ser concluído nesta área.' });
+  if (ehDiretoria && podeEntrarPor(sessao.nivel, 'radio')) lados.push({ id: 'radio', rotulo: '📻 Rádio Nordeste FM', descricao: 'Programas, colaboradores e financeiro da Rádio Nordeste FM', logo: '/logo-nordeste-grande.png', cadastro: sessao.colaboradorId ? '🎙️ Cadastro de Colaborador Rádio Nordeste vinculado a este acesso.' : '🎙️ Cadastro de Colaborador Rádio Nordeste ainda não vinculado a este acesso; o registro pode ser concluído nesta área.' });
 
   const areasPessoais: { id: AreaId; rotulo: string }[] = [];
   if (sessao.associadoId) areasPessoais.push({ id: 'associado', rotulo: '💚 Associado AMARBN' });
@@ -402,7 +402,8 @@ function AreaLogada({ sessao, chaveArea, aoSair, aoClicarLogo, identidadeFinance
     <div>
       <Cabecalho interno identidade={identidade} nome={sessao.nome} aoSair={aoSair} aoClicarLogo={aoClicarLogo} />
       {/* Após entrar com senha, oferece ativar a digital/Face ID
-          neste aparelho (Alex, 18/12/2026); dispensável. */}
+          só no smartphone (Alex, 18/12/2026); dispensável. No
+          computador nada é oferecido. */}
       <main className="pagina" style={{ paddingTop: 0, paddingBottom: 0 }}>
         <OfertaBiometria sessao={sessao} />
       </main>
