@@ -4105,6 +4105,10 @@ export async function deleteApoiador(id: string): Promise<void> {
 /** Assinaturas digitais oficiais com verificação por QR Code:
  * AMARBN = José Maurício Evaristo da Silva, presidente;
  * Rádio Nordeste FM = Alex da Silva Paiva, diretor geral.
+ * Regra (Alex, 19/12/2026): declaração e contrato do Diretor Geral
+ * Alex Paiva são assinados pela diretoria da AMARBN (José Maurício);
+ * documentos dos demais colaboradores, subordinados ao Diretor Geral,
+ * mantêm a assinatura de Alex Paiva.
  * Cada documento é registrado uma única vez e o QR leva à página
  * pública de autenticação/veracidade do portal. */
 export const ASSINANTE_AMARBN = {

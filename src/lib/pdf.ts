@@ -476,6 +476,21 @@ function paragrafo(doc: jsPDF, texto: string, y: number, tamanho = 11): number {
   return y + linhas.length * (tamanho * 0.62) + 5;
 }
 
+/** Regra de assinaturas (Alex, 19/12/2026): declaração e contrato do
+ * Diretor Geral Alex Paiva são assinados pela diretoria da AMARBN —
+ * assinatura digital de José Maurício Evaristo da Silva, presidente.
+ * Documentos dos demais colaboradores, subordinados ao Diretor Geral,
+ * mantêm a assinatura digital de Alex Paiva. */
+function ehDiretorGeral(nome: string, cargo: string): boolean {
+  const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const n = norm(nome);
+  return /diretor(a)?\s+geral/.test(norm(cargo)) || (n.includes('alex') && n.includes('paiva'));
+}
+
+function assinanteDeclaracaoContrato(nome: string, cargo: string) {
+  return ehDiretorGeral(nome, cargo) ? ASSINANTE_AMARBN : ASSINANTE_RADIO;
+}
+
 /** Assinatura digital verificável: registra o documento e desenha o
  * QR Code que leva à página de validação do portal. */
 async function assinaturaDigital(
@@ -891,7 +906,9 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
   y += 26;
   const assinaturaId = await assinaturaDigital(doc, y, 'Declaração de trabalho voluntário — Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), ${dados.cargo}, programa ${dados.programa}, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`,
-    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
+    assinanteDeclaracaoContrato(dados.nome, dados.cargo).nome,
+    assinanteDeclaracaoContrato(dados.nome, dados.cargo).cargo,
+    ehDiretorGeral(dados.nome, dados.cargo) ? undefined : opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'declaracao_voluntario', origem: 'radio',
     titulo: `Declaração de trabalho voluntário — ${dados.nome}`,
@@ -903,8 +920,9 @@ export async function gerarDeclaracaoVoluntarioPdf(dados: {
 
 
 /** Declaração solicitada pelo colaborador, em papel timbrado da Rádio
- * Nordeste FM, assinada pelo Diretor Geral (dados informados por Alex
- * em 13/12/2026). */
+ * Nordeste FM, assinada pelo Diretor Geral; se o documento for do próprio
+ * Diretor Geral Alex Paiva, quem assina é José Maurício, presidente
+ * da AMARBN (regra de Alex, 19/12/2026). */
 export async function gerarDeclaracaoColaboradorPdf(dados: {
   nome: string;
   cpf?: string | null;
@@ -946,7 +964,9 @@ export async function gerarDeclaracaoColaboradorPdf(dados: {
   y += 26;
   const assinaturaId = await assinaturaDigital(doc, y, 'Declaração do colaborador da Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}` : ''}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}`,
-    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
+    assinanteDeclaracaoContrato(dados.nome, dados.cargo).nome,
+    assinanteDeclaracaoContrato(dados.nome, dados.cargo).cargo,
+    ehDiretorGeral(dados.nome, dados.cargo) ? undefined : opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'declaracao_colaborador', origem: 'radio',
     titulo: `Declaração — ${dados.nome}`,
@@ -1509,7 +1529,9 @@ export async function gerarContratoVoluntarioPdf(dados: {
   if (y > 245) { doc.addPage(); y = 24; }
   const assinaturaId = await assinaturaDigital(doc, y, 'Contrato de trabalho voluntário — Rádio Nordeste FM 104,9',
     `${dados.nome} (${dados.codigo}), ${dados.cargo}${dados.programa ? `, programa ${dados.programa}` : ''}${dados.dataInicio ? `, desde ${formatarData(dados.dataInicio)}${dados.cargaHoraria ? `, ${dados.cargaHoraria}h semanais` : ''}` : ''}`,
-    ASSINANTE_RADIO.nome, ASSINANTE_RADIO.cargo, opcoes?.assinaturaId);
+    assinanteDeclaracaoContrato(dados.nome, dados.cargo).nome,
+    assinanteDeclaracaoContrato(dados.nome, dados.cargo).cargo,
+    ehDiretorGeral(dados.nome, dados.cargo) ? undefined : opcoes?.assinaturaId);
   await arquivarDocumento(opcoes, {
     tipo: 'contrato_voluntario', origem: 'radio',
     titulo: `Contrato de trabalho voluntário — ${dados.nome}`,
